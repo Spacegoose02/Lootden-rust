@@ -19,11 +19,53 @@ it "works pretty good"; Down in a non-full-screen window moved diagonally, which
 ## Phase 1 in progress (branch `phase-1`, on ai-base)
 
 Milestone 1 (library scanner) was done on Underwood-51; **milestones 2 (sign-in), 3 (file
-downloads) and 4 (settings)** were done on ai-base on 2026-12-19. Phase 1 continues with the
-rest of its ROADMAP list (see Next steps). `cargo fmt`,
+downloads), 4 (settings) and 5 (sign-in screen)** were done on ai-base on 2026-12-19. The owner's
+order for the rest: 6 passkeys, 7 OIDC, 8 metadata sources (and the settings test route),
+9 backups. `cargo fmt`,
 `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` and the wasm check
 (`cargo clippy -p lootden-ui --features web --target wasm32-unknown-unknown -D warnings`) all
 pass on ai-base. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
+
+Done in milestone 5 (sign-in screen):
+
+- `lootden-ui/src/login.rs` ports pages/Login.tsx with its markup and class names, so
+  styles.css draws it as the TS web UI does (screenshot: [phase-1/web-first-run-setup.png](phase-1/web-first-run-setup.png)):
+  first-run "Create the admin account", password sign-in, the two-step code (authenticator or
+  recovery code, Back), "Sign in with a code" (pairing), errors in the server's words, and the
+  raccoon `BrandLogo` (logoSvg with the CSS-variable colours). `LootDen` now asks `/api/me`
+  first: Loading…, the sign-in page on 401, a "Can't reach LootDen / Try again" panel on other
+  errors, else the app with the person's name and **Sign out** in the top bar.
+- Web: session cookie, as the TS web UI. Checked in a browser on ai-base against the Rust server
+  serving the dx build (`LOOTDEN_WEB_DIR`): setup, sign out, sign in, wrong and right
+  authenticator codes all work.
+- Desktop: `lootden_ui::set_token_saver` switches the page to tokens (`client: true`, device
+  "LootDen desktop"; an account with two-step sign-in gets the code field and the password is
+  sent again with the code; pairing asks for a token). The token is kept per server in
+  `%APPDATA%\LootDen\desktop.json` (`$XDG_CONFIG_HOME/lootden/desktop.json` on Linux, mode 600);
+  `LOOTDEN_TOKEN` still overrides it. Sign out forgets it (the token stays listed under the
+  person's API tokens until revoked).
+- `lootden-client`: `providers`, `setup`, `sign_in` (browser, may answer an MFA ticket),
+  `sign_in_code`, `redeem_pairing_code`, `logout`, typed `me()`; the token is shared by clones
+  (`set_token`), so signing in updates every copy; `Error::message()` gives the server's words.
+- **CSP fix**: the TS page policy blocked the Dioxus app (no `wasm-unsafe-eval`; dx's index.html
+  has an inline script). The server now adds `'wasm-unsafe-eval'` and the sha256 of each inline
+  script in the built index.html (still no unsafe-inline/unsafe-eval). Also, **don't use
+  `document::Title` or `document::eval` in the web UI**: dioxus-web runs them through
+  `new Function`, the CSP blocks it, and the exception stops the whole app (it was stuck on
+  "Loading…"). The title comes from index.html (Dioxus.toml).
+- dx's index.html imports the Inter font from Google Fonts, which the CSP blocks (harmless:
+  styles.css has its own font stack).
+
+**To check on Underwood-51 (GPU, native app)** — not run here:
+
+1. Typing in the username, password and code `input`s works in Blitz (focus by click, text
+   entry, Backspace, Enter submits the form). The root `onkeydown` navigation isn't mounted on
+   the sign-in page, so Backspace shouldn't act as Back there.
+2. The raccoon `BrandLogo` draws (inline SVG through `dangerous_inner_html`, colours from CSS
+   variables in `style` attributes; may need fixed colours in native.css if Blitz ignores var()).
+3. Sign in, quit, start again: it stays signed in (desktop.json), and Sign out returns to the
+   sign-in page. With two-step sign-in, the code field appears after the password.
+4. The `.login` page layout (centred panel, background) in Blitz.
 
 Done in milestone 4 (settings):
 
@@ -299,10 +341,11 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 
 ## Next steps (in order)
 
-0. Phase 1, on ai-base: passkeys (WebAuthn, port auth/webauthn.ts and the passkey half of
-   mfa.test.ts) and OIDC (auth/oidc.ts, oidc.test.ts), then the rest of Phase 1 in ROADMAP.md:
-   metadata sources (they plug into `settings::Effective` and the settings test route),
-   download connectors, backups, and the side-by-side check against the TS server.
+0. Phase 1, on ai-base, in the owner's order: passkeys (WebAuthn, port auth/webauthn.ts and the
+   passkey half of mfa.test.ts; then a passkey button on the sign-in page), OIDC (auth/oidc.ts,
+   oidc.test.ts; the SSO button), metadata sources (they plug into `settings::Effective` and the
+   settings test route), backups. Then download connectors and the side-by-side check.
+   On Underwood-51: the native sign-in checks listed under milestone 5.
 1. Profile desktop start (aim ~1 s): time wgpu device creation vs. stylesheet parse vs. first
    layout (`tracing` feature on dioxus-native), and try loading only the CSS the desktop uses.
 2. Phase 2 desktop CSS: write to the subset Blitz draws (list above), keep desktop-only fixes in

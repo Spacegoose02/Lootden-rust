@@ -2,8 +2,8 @@
 //! no webview. Phase 0 spike for judging that renderer.
 //!
 //! `cargo run -p lootden-desktop -- http://server:8080` (default http://localhost:8080).
-//! The server needs sign-in: set `LOOTDEN_TOKEN` to a token from `lootden login` (or the
-//! server's `LOOTDEN_API_TOKEN`) until the app has its own sign-in screen.
+//! The app signs in on its own sign-in screen and keeps the personal API token it gets in
+//! `<config dir>/LootDen/desktop.json`, one per server. `LOOTDEN_TOKEN` overrides it.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -15,10 +15,15 @@ fn main() {
     let server = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "http://localhost:8080".into());
-    lootden_ui::set_server(server);
-    if let Ok(token) = std::env::var("LOOTDEN_TOKEN") {
+    let _ = SERVER.set(server.clone());
+    lootden_ui::set_server(server.clone());
+    let token = std::env::var("LOOTDEN_TOKEN")
+        .ok()
+        .or_else(|| saved_tokens().remove(&server));
+    if let Some(token) = token {
         lootden_ui::set_token(token);
     }
+    lootden_ui::set_token_saver(save_token);
     // reqwest needs a Tokio runtime around the futures Dioxus polls.
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -26,6 +31,62 @@ fn main() {
         .expect("tokio runtime");
     let _guard = rt.enter();
     dioxus_native::launch(App);
+}
+
+static SERVER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+
+/// Where the app keeps its sign-in: `%APPDATA%\LootDen` on Windows, `$XDG_CONFIG_HOME/lootden`
+/// (or `~/.config/lootden`) elsewhere.
+fn token_file() -> Option<std::path::PathBuf> {
+    let dir = if cfg!(windows) {
+        std::env::var_os("APPDATA").map(|d| std::path::PathBuf::from(d).join("LootDen"))
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME")
+            .map(std::path::PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))
+            .map(|d| d.join("lootden"))
+    }?;
+    Some(dir.join("desktop.json"))
+}
+
+/// Server address -> personal API token.
+fn saved_tokens() -> std::collections::BTreeMap<String, String> {
+    token_file()
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| serde_json::from_value(v["tokens"].clone()).ok())
+        .unwrap_or_default()
+}
+
+/// Keeps (or with None, forgets) this server's token. Errors only cost a sign-in next start.
+fn save_token(token: Option<&str>) {
+    let (Some(file), Some(server)) = (token_file(), SERVER.get()) else {
+        return;
+    };
+    let mut tokens = saved_tokens();
+    match token {
+        Some(t) => tokens.insert(server.clone(), t.to_string()),
+        None => tokens.remove(server),
+    };
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let text = serde_json::json!({ "tokens": tokens }).to_string();
+    #[cfg(unix)]
+    {
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        // Readable by this user only: the token signs in as them.
+        let _ = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&file)
+            .and_then(|mut f| f.write_all(text.as_bytes()));
+    }
+    #[cfg(not(unix))]
+    let _ = std::fs::write(&file, text);
 }
 
 /// Fixes for what the native renderer draws differently from a browser.

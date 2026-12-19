@@ -59,6 +59,8 @@ pub struct AppState {
     pub pairing: Arc<auth::PairingCodes>,
     /// Settings, Integrations as in force now (UI values over the environment).
     pub settings: Arc<settings::Live>,
+    /// The web UI page's Content-Security-Policy (set by [`app`] from the built index.html).
+    pub web_csp: Arc<std::sync::RwLock<String>>,
     /// One scan at a time; callers that arrive during a scan wait for the next one.
     scan_lock: Arc<tokio::sync::Mutex<()>>,
 }
@@ -69,6 +71,7 @@ impl AppState {
         let live = settings::Live::load(&conn, config)?;
         Ok(Self {
             settings: Arc::new(live),
+            web_csp: Arc::new(std::sync::RwLock::new(http::web_ui_csp(None))),
             db: Arc::new(Mutex::new(conn)),
             library: Arc::new(Library::new(config.games_dir.clone())),
             data_dir: Arc::new(config.data_dir.clone()),
@@ -143,6 +146,7 @@ impl AppState {
 
 /// The API, plus the web UI when `web_dir` is given.
 pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
+    *state.web_csp.write().unwrap_or_else(|e| e.into_inner()) = http::web_ui_csp(web_dir);
     let api = Router::new()
         .route("/api/health", get(health))
         .merge(auth_routes::routes())

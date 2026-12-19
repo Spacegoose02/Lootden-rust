@@ -103,6 +103,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 Every route must keep its path, method and JSON shape: the Android app, the Playnite plugin and the TS desktop app call them.
 Also in app.ts: `GET /api/health`, served by Rust already (same `status`, `version`, `apiVersion` as TS, plus `schemaVersion`).
+The Dioxus web UI needs two additions to the TS page policy, both still without `'unsafe-inline'` or `'unsafe-eval'`: `'wasm-unsafe-eval'` (compile the app's WebAssembly) and a `'sha256-…'` hash of each inline script in the built index.html, worked out when the server starts.
 The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=`), the `gm_session` cookie, forward-auth headers from trusted proxies, the same public routes, %-decoded paths, the security headers and the web UI's Content-Security-Policy.
 
 ### achievements.ts

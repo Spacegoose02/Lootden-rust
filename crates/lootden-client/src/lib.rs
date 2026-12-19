@@ -1,9 +1,11 @@
 //! A client for the LootDen server API. Works natively and in the browser (wasm),
 //! where reqwest uses `fetch`.
 
-use lootden_shared::{ApiError, GameDetail, GameSummary, Health, User};
-use serde::Deserialize;
+use std::sync::{Arc, RwLock};
+
+use lootden_shared::{ApiError, AuthProviders, GameDetail, GameSummary, Health, Role, User};
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -17,6 +19,24 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+impl Error {
+    /// The server's own words for an API error (what the web UI shows), else the whole error.
+    pub fn message(&self) -> String {
+        match self {
+            Error::Api { message, .. } => message.clone(),
+            e => e.to_string(),
+        }
+    }
+
+    /// The HTTP status of an API error.
+    pub fn status(&self) -> Option<u16> {
+        match self {
+            Error::Api { status, .. } => Some(*status),
+            _ => None,
+        }
+    }
+}
+
 /// Talks to one LootDen server.
 #[derive(Debug, Clone)]
 pub struct Client {
@@ -24,7 +44,43 @@ pub struct Client {
     http: reqwest::Client,
     /// A personal API token (`gmt_...`) or the service token, sent as `Authorization: Bearer`.
     /// Without one, the browser's session cookie signs requests in (web UI on the same origin).
-    token: Option<String>,
+    /// Shared by clones, so signing in or out updates every copy.
+    token: Arc<RwLock<Option<String>>>,
+}
+
+/// `GET /api/me`: who is signed in. `user` is None for the service token.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Me {
+    pub user: Option<User>,
+    pub role: Role,
+    pub via: String,
+}
+
+/// The second step `POST /api/auth/login` asks for.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct MfaTicket {
+    pub ticket: String,
+    pub totp: bool,
+    pub passkey: bool,
+}
+
+/// What a browser-style password sign-in answers: signed in (a session cookie was set), or a
+/// second step to do.
+#[derive(Debug, Clone, PartialEq)]
+pub enum SignIn {
+    Done(User),
+    Mfa(MfaTicket),
+}
+
+#[derive(Deserialize)]
+struct SignInAnswer {
+    user: Option<User>,
+    mfa: Option<MfaTicket>,
+}
+
+#[derive(Deserialize)]
+struct UserAnswer {
+    user: User,
 }
 
 /// `POST /api/auth/login` with `client: true`: a personal API token for this device.
@@ -40,14 +96,23 @@ impl Client {
         Self {
             base: base.into().trim_end_matches('/').to_string(),
             http: reqwest::Client::new(),
-            token: None,
+            token: Arc::new(RwLock::new(None)),
         }
     }
 
     /// Signs requests in with this token.
-    pub fn with_token(mut self, token: impl Into<String>) -> Self {
-        self.token = Some(token.into()).filter(|t: &String| !t.is_empty());
+    pub fn with_token(self, token: impl Into<String>) -> Self {
+        self.set_token(Some(token.into()));
         self
+    }
+
+    /// Changes (or with None, forgets) the token for this client and its clones.
+    pub fn set_token(&self, token: Option<String>) {
+        *self.token.write().unwrap_or_else(|e| e.into_inner()) = token.filter(|t| !t.is_empty());
+    }
+
+    pub fn token(&self) -> Option<String> {
+        self.token.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     pub fn base(&self) -> &str {
@@ -62,7 +127,7 @@ impl Client {
             return path.to_string();
         }
         let url = self.join(path);
-        match &self.token {
+        match &self.token() {
             Some(t) => format!("{url}{}token={}", if url.contains('?') { '&' } else { '?' }, encode(t)),
             None => url,
         }
@@ -80,8 +145,80 @@ impl Client {
         if let Some(c) = code {
             body["code"] = c.into();
         }
-        let res = self.http.post(self.join("/api/auth/login")).json(&body).send().await?;
-        Self::answer(res).await
+        self.post("/api/auth/login", &body).await
+    }
+
+    /// How people can sign in, and whether the first admin still has to be made.
+    pub async fn providers(&self) -> Result<AuthProviders> {
+        self.get("/api/auth/providers").await
+    }
+
+    /// First run: makes the admin account (and a browser session).
+    pub async fn setup(&self, username: &str, password: &str) -> Result<User> {
+        self.post(
+            "/api/auth/setup",
+            &serde_json::json!({ "username": username, "password": password }),
+        )
+        .await
+    }
+
+    /// Password sign-in for a browser: the server sets a session cookie, or asks for a code.
+    pub async fn sign_in(&self, username: &str, password: &str) -> Result<SignIn> {
+        let a: SignInAnswer = self
+            .post(
+                "/api/auth/login",
+                &serde_json::json!({ "username": username, "password": password }),
+            )
+            .await?;
+        match (a.mfa, a.user) {
+            (Some(m), _) => Ok(SignIn::Mfa(m)),
+            (None, Some(u)) => Ok(SignIn::Done(u)),
+            (None, None) => Err(Error::Api {
+                status: 500,
+                message: "The server answered neither a user nor a second step".into(),
+            }),
+        }
+    }
+
+    /// The second step of a browser sign-in: an authenticator or recovery code.
+    pub async fn sign_in_code(&self, ticket: &str, code: &str) -> Result<User> {
+        let a: UserAnswer = self
+            .post(
+                "/api/auth/login/mfa",
+                &serde_json::json!({ "ticket": ticket, "code": code }),
+            )
+            .await?;
+        Ok(a.user)
+    }
+
+    /// Trades a pairing code from a signed-in device for a session (browsers) or, with
+    /// `device`, a personal API token.
+    pub async fn redeem_pairing_code(&self, code: &str, device: Option<&str>) -> Result<(User, Option<String>)> {
+        let body = match device {
+            Some(d) => serde_json::json!({ "code": code, "client": true, "device": d }),
+            None => serde_json::json!({ "code": code }),
+        };
+        #[derive(Deserialize)]
+        struct A {
+            user: User,
+            token: Option<String>,
+        }
+        let a: A = self.post("/api/auth/pair/redeem", &body).await?;
+        Ok((a.user, a.token))
+    }
+
+    /// Ends the browser session (the token, if any, stays valid until revoked).
+    pub async fn logout(&self) -> Result<()> {
+        let _: serde_json::Value = self.post("/api/auth/logout", &serde_json::json!({})).await?;
+        Ok(())
+    }
+
+    async fn post<T: DeserializeOwned>(&self, path: &str, body: &serde_json::Value) -> Result<T> {
+        let mut req = self.http.post(self.join(path)).json(body);
+        if let Some(t) = self.token() {
+            req = req.bearer_auth(t);
+        }
+        Self::answer(req.send().await?).await
     }
 
     /// Downloads one of a game's files (`GET /api/games/{id}/files/{index}`) to `dest`,
@@ -101,7 +238,7 @@ impl Client {
         let mut req = self
             .http
             .get(self.join(&format!("/api/games/{}/files/{index}", encode(game_id))));
-        if let Some(t) = &self.token {
+        if let Some(t) = self.token() {
             req = req.bearer_auth(t);
         }
         if have > 0 {
@@ -164,8 +301,8 @@ impl Client {
         Ok(written)
     }
 
-    /// Who the token belongs to.
-    pub async fn me(&self) -> Result<serde_json::Value> {
+    /// Who is signed in (401 when nobody).
+    pub async fn me(&self) -> Result<Me> {
         self.get("/api/me").await
     }
 
@@ -183,7 +320,7 @@ impl Client {
 
     async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
         let mut req = self.http.get(self.join(path));
-        if let Some(t) = &self.token {
+        if let Some(t) = self.token() {
             req = req.bearer_auth(t);
         }
         Self::answer(req.send().await?).await

@@ -306,7 +306,36 @@ const SECURITY_HEADERS: [(&str, &str); 3] = [
 /// The web UI's Content-Security-Policy, sent with its HTML page (app.ts `WEB_UI_CSP`).
 pub const WEB_UI_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; media-src 'self' data: blob: http: https:; font-src 'self' data:; connect-src 'self'; frame-src 'self' https://www.youtube-nocookie.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
 
-fn finish(mut res: Response, path: &str) -> Response {
+/// The CSP for the Dioxus web UI: the TS policy, plus `'wasm-unsafe-eval'` (compiling the app's
+/// WebAssembly; it does not allow JavaScript eval) and the hashes of the inline scripts in the
+/// built `index.html` (dx adds one), so no other inline script runs.
+pub fn web_ui_csp(web_dir: Option<&std::path::Path>) -> String {
+    use base64::Engine;
+    use sha2::Digest;
+    let html = web_dir
+        .and_then(|d| std::fs::read_to_string(d.join("index.html")).ok())
+        .unwrap_or_default();
+    let mut extra = String::from(" 'wasm-unsafe-eval'");
+    let mut rest = html.as_str();
+    while let Some(at) = rest.find("<script") {
+        rest = &rest[at..];
+        let Some(open_end) = rest.find('>') else { break };
+        let tag = &rest[..open_end];
+        let body = &rest[open_end + 1..];
+        let Some(close) = body.find("</script>") else { break };
+        if !tag.contains("src=") {
+            let hash = sha2::Sha256::digest(&body.as_bytes()[..close]);
+            extra.push_str(&format!(
+                " 'sha256-{}'",
+                base64::engine::general_purpose::STANDARD.encode(hash)
+            ));
+        }
+        rest = &body[close..];
+    }
+    WEB_UI_CSP.replacen("script-src 'self'", &format!("script-src 'self'{extra}"), 1)
+}
+
+fn finish(mut res: Response, path: &str, csp: &str) -> Response {
     let h = res.headers_mut();
     for (k, v) in SECURITY_HEADERS {
         h.insert(k, HeaderValue::from_static(v));
@@ -315,8 +344,11 @@ fn finish(mut res: Response, path: &str) -> Response {
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .is_some_and(|ct| ct.starts_with("text/html"));
-    if html && !path.starts_with("/api/") {
-        h.insert("content-security-policy", HeaderValue::from_static(WEB_UI_CSP));
+    if html
+        && !path.starts_with("/api/")
+        && let Ok(v) = HeaderValue::from_str(csp)
+    {
+        h.insert("content-security-policy", v);
     }
     res
 }
@@ -325,9 +357,10 @@ fn finish(mut res: Response, path: &str) -> Response {
 /// and adds the security headers to every answer.
 pub async fn authenticate(State(state): State<AppState>, mut req: Request, next: Next) -> Response {
     let path = decoded_path(req.uri().path());
+    let csp = state.web_csp.read().unwrap_or_else(|e| e.into_inner()).clone();
     match identify(&state, &mut req, &path).await {
-        Ok(()) => finish(next.run(req).await, &path),
-        Err(e) => finish(e.into_response(), &path),
+        Ok(()) => finish(next.run(req).await, &path, &csp),
+        Err(e) => finish(e.into_response(), &path, &csp),
     }
 }
 

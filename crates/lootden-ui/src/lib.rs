@@ -5,10 +5,14 @@
 //! styles.css (the default Wavelength theme), driven by mouse, keyboard or a
 //! controller through [`Nav`].
 
+mod login;
+
 use std::sync::OnceLock;
 
 use dioxus::prelude::*;
-use lootden_client::Client;
+use lootden_client::{Client, Me};
+
+pub use login::{BrandLogo, Login, logo_svg};
 use lootden_shared::{GameDetail, GameSummary};
 
 /// The web app's stylesheet, copied from packages/web/src (theme tokens, shell, cards, game page).
@@ -26,10 +30,42 @@ pub fn set_server(url: impl Into<String>) {
     let _ = SERVER.set(url.into());
 }
 
-/// The API token to sign requests (and cover images) in with. Call once, before launching.
-/// The web UI needs none: the browser's session cookie signs it in.
+static TOKEN_SAVER: OnceLock<fn(Option<&str>)> = OnceLock::new();
+
+/// The API token to sign requests (and cover images) in with, e.g. one the desktop app kept
+/// from its last sign-in. Call once, before launching. The web UI needs none: the browser's
+/// session cookie signs it in.
 pub fn set_token(token: impl Into<String>) {
     let _ = TOKEN.set(token.into());
+}
+
+/// Makes the sign-in page ask for a personal API token (the desktop app, which has no cookie
+/// jar) and hands each new token, or None after signing out, to `save`. Call before launching.
+pub fn set_token_saver(save: fn(Option<&str>)) {
+    let _ = TOKEN_SAVER.set(save);
+}
+
+/// Whether this app signs in with API tokens rather than a session cookie.
+pub(crate) fn token_mode() -> bool {
+    TOKEN_SAVER.get().is_some()
+}
+
+/// Uses `token` from now on and keeps it (desktop), or forgets it.
+pub(crate) fn save_token(client: &Client, token: Option<String>) {
+    client.set_token(token.clone());
+    if let Some(save) = TOKEN_SAVER.get() {
+        save(token.as_deref());
+    }
+}
+
+/// Who the app is signed in as, as far as it knows.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Session {
+    Checking,
+    SignedOut,
+    SignedIn(Me),
+    /// The server couldn't be reached or answered an error.
+    Unreachable(String),
 }
 
 fn client() -> Client {
@@ -135,6 +171,22 @@ impl Nav {
 #[component]
 pub fn LootDen(children: Element) -> Element {
     let client = use_context_provider(client);
+    // Bumped to ask the server again who we are (after signing in or out).
+    let mut recheck = use_signal(|| 0u32);
+    let me = use_resource({
+        let client = client.clone();
+        move || {
+            let client = client.clone();
+            let _ = recheck();
+            async move { client.me().await }
+        }
+    });
+    let session = match &*me.read_unchecked() {
+        None => Session::Checking,
+        Some(Ok(m)) => Session::SignedIn(m.clone()),
+        Some(Err(e)) if e.status() == Some(401) => Session::SignedOut,
+        Some(Err(e)) => Session::Unreachable(e.message()),
+    };
     let nav = use_context_provider(|| Nav {
         route: Signal::new(Route::Library),
         focused: Signal::new(0),
@@ -147,11 +199,70 @@ pub fn LootDen(children: Element) -> Element {
     let mut sink_gen = use_signal(|| 0u32);
     let sink_gen_now = *sink_gen.read();
 
-    rsx! {
-        document::Title { "LootDen" }
+    let styles = rsx! {
+        // No document::Title: on the web it sets the title through JS eval (`new Function`),
+        // which the server's Content-Security-Policy blocks, and the failure stops the app.
+        // index.html already says "LootDen". Avoid document::eval for the same reason.
         document::Style { {STYLES} }
         document::Style { {FX} }
         document::Style { {SPIKE} }
+    };
+    let me = match session {
+        Session::SignedIn(me) => me,
+        Session::Checking => {
+            return rsx! { {styles} p { class: "muted", "Loading…" } {children} };
+        }
+        Session::SignedOut => {
+            return rsx! {
+                {styles}
+                Login {
+                    on_signed_in: move |_| {
+                        let mut r = nav.route;
+                        r.set(Route::Library);
+                        recheck += 1;
+                    },
+                }
+                {children}
+            };
+        }
+        Session::Unreachable(err) => {
+            return rsx! {
+                {styles}
+                div { class: "login",
+                    div { class: "panel login-panel",
+                        BrandLogo { size: 88 }
+                        h1 { "Can't reach LootDen" }
+                        p { class: "error", "{err}" }
+                        p { class: "muted small", "{client.base()}" }
+                        button { class: "primary", onclick: move |_| recheck += 1, "Try again" }
+                    }
+                }
+                {children}
+            };
+        }
+    };
+    let name = me
+        .user
+        .as_ref()
+        .map(|u| u.display_name.clone())
+        .unwrap_or_else(|| "Service token".into());
+    let sign_out = {
+        let client = client.clone();
+        move |_| {
+            let client = client.clone();
+            spawn(async move {
+                // The browser session ends on the server; the desktop forgets its token.
+                let _ = client.logout().await;
+                if token_mode() {
+                    save_token(&client, None);
+                }
+                recheck += 1;
+            });
+        }
+    };
+
+    rsx! {
+        {styles}
         div {
             class: "spike-root",
             tabindex: 0,
@@ -190,6 +301,8 @@ pub fn LootDen(children: Element) -> Element {
                 }
                 div { class: "topbar-right",
                     span { class: "spike-hint", "Arrows / d-pad to move, Enter / A to open, Esc / B to go back · {client.base()}" }
+                    span { class: "muted small", "{name}" }
+                    button { class: "ghost", onclick: sign_out, "Sign out" }
                 }
             }
             main {

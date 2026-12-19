@@ -3900,6 +3900,7 @@ dependencies = [
  "futures-util",
  "gilrs",
  "lootden-ui",
+ "serde_json",
  "tokio",
 ]
 

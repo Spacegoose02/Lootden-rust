@@ -644,7 +644,17 @@ async fn sends_headers_against_sniffing_framing_and_referrer_leaks() {
 #[tokio::test]
 async fn sends_a_content_security_policy_with_the_web_ui_page() {
     let web = tempfile::tempdir().unwrap();
-    std::fs::write(web.path().join("index.html"), "<!doctype html><title>LootDen</title>").unwrap();
+    let inline = "window.x = 1;";
+    std::fs::write(
+        web.path().join("index.html"),
+        format!("<!doctype html><title>LootDen</title><script>{inline}</script><script type=\"module\" src=\"/app.js\"></script>"),
+    )
+    .unwrap();
+    let hash = {
+        use base64::Engine;
+        use sha2::Digest;
+        base64::engine::general_purpose::STANDARD.encode(sha2::Sha256::digest(inline.as_bytes()))
+    };
     std::fs::write(web.path().join("app.js"), "// ui").unwrap();
     let base = make_app(|_| {}).await;
     let t = T {
@@ -659,7 +669,13 @@ async fn sends_a_content_security_policy_with_the_web_ui_page() {
             .get("content-security-policy")
             .and_then(|v| v.to_str().ok())
             .unwrap_or("");
-        assert!(csp.contains("script-src 'self';"), "{url}: {csp}");
+        // The TS policy, plus what a WebAssembly UI needs: compiling wasm and dx's inline
+        // loader script by hash. Still no 'unsafe-inline' or 'unsafe-eval'.
+        assert!(
+            csp.contains(&format!("script-src 'self' 'wasm-unsafe-eval' 'sha256-{hash}';")),
+            "{url}: {csp}"
+        );
+        assert!(!csp.contains("'unsafe-eval'") && !csp.contains("script-src 'self' 'unsafe-inline'"));
         assert!(csp.contains("object-src 'none'"), "{url}");
         assert!(csp.contains("frame-ancestors 'self'"), "{url}");
     }
