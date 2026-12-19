@@ -110,7 +110,9 @@ pub fn list(data_dir: &Path) -> Vec<BackupInfo> {
             valid_name(&name).then(|| BackupInfo {
                 name,
                 bytes: meta.len(),
-                created_at: iso_time(meta.modified().unwrap_or(SystemTime::UNIX_EPOCH)),
+                created_at: iso_time(crate::scanner::round_ms(
+                    meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+                )),
             })
         })
         .collect();
@@ -139,7 +141,7 @@ pub fn create(c: &Connection, data_dir: &Path, kind: &str) -> Result<BackupInfo,
     Ok(BackupInfo {
         name,
         bytes: meta.len(),
-        created_at: iso_time(meta.modified().unwrap_or(SystemTime::now())),
+        created_at: iso_time(crate::scanner::round_ms(meta.modified().unwrap_or(SystemTime::now()))),
     })
 }
 

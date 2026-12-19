@@ -21,10 +21,37 @@ it "works pretty good"; Down in a non-full-screen window moved diagonally, which
 Milestone 1 (library scanner) was done on Underwood-51; **milestones 2 (sign-in), 3 (file
 downloads), 4 (settings), 5 (sign-in screen), 6 (passkeys), 7 (OIDC), 8 (metadata sources) and
 9 (backups)** were done on ai-base on 2026-12-19; that is the whole list the owner gave. Then
-**milestone 10 (download connectors)**, from the next list (10 connectors, 11 side-by-side check). `cargo fmt`,
+**milestones 10 (download connectors) and 11 (side-by-side check)**, from the owner's next list. `cargo fmt`,
 `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` and the wasm check
 (`cargo clippy -p lootden-ui --features web --target wasm32-unknown-unknown -D warnings`) all
 pass on ai-base. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
+
+Done in milestone 11 (side-by-side check):
+
+- `scripts/compare-servers.mjs` (`node scripts/compare-servers.mjs`, Node 22+; tested with
+  Node 24 on ai-base): exports the TS server at `origin/main` from `../lootden` (git archive, so
+  the checkout is never touched), links that checkout's `node_modules` (nothing is installed),
+  builds it with tsc, builds the Rust server, builds a realistic test library (folders, a GOG
+  installer, a FitGirl repack, multi-part RARs, zips, an update and a DLC, an ISO, ROMs for five
+  systems, local cover art, things a scan skips), seeds a data folder through the TS server
+  (admin, adult, kid, tokens, install and play activity, title/kid-safe/controller/together
+  overrides, download tools and a downloads folder, backup settings and a backup, IGDB-style
+  metadata rows), copies it twice and runs both servers on the copies. It then GETs 80 requests
+  as the admin and as the kid (lists with sorts and filters, every game's detail, cover and first
+  file, settings, connectors, downloads, backups incl. the backup file) and diffs the JSON (or
+  the bytes). Report: `target/compare/report.md`; exit code 1 on a difference not listed in its
+  `KNOWN` table. Options: `--data <copy of /data> --user <admin> --password <pw>` and
+  `--games <dir>` to run on real data (only copies are written).
+- Found and fixed: `baseTitle` was missing from game JSON; file order inside a game (and so file
+  indexes) now follows `localeCompare` (new `lootden_shared::collate::locale_compare`, also used
+  for title sorting); file and backup times are rounded to the nearest millisecond like Node's
+  `stat()` (they were truncated, 1 ms off); `deluge.username` was shown in `GET /api/connectors`.
+- Intended differences: `/api/health` `version` (Rust's own) and `schemaVersion` (added);
+  request times (`lastUsedAt`), each server's own scan time (`lastScanAt`, `lastScanMs`) and
+  free disk space.
+- Not covered: routes that need the network (metadata search, connector tests against real
+  services), live data from the owner's server (a copy of the real /data would exercise far more
+  of the library code; the script takes it with `--data`).
 
 Done in milestone 10 (download connectors):
 
@@ -310,9 +337,8 @@ Left out of milestone 1 (pick up later):
   `archive_peeks` table), `replaceGame`, `refreshPlan`, `retire`, `deleteGame`, `setSavePath`.
 - Images are not downloaded and cached by the server (TS `metadata.imageFile`); uncached art
   redirects to its source.
-- Sorting uses lowercase comparison, not ICU `localeCompare`; file order inside a game (and so
-  file indexes) can differ from the TS server for names with punctuation or accents. Check in
-  the side-by-side comparison.
+- Sorting follows ICU `localeCompare` through `collate::locale_compare`, which covers ASCII and
+  common Latin accents; other scripts sort by code point after them and may differ from Node.
 
 ## Owner decisions
 
@@ -462,10 +488,10 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 
 ## Next steps (in order)
 
-0. Phase 1, on ai-base: the side-by-side check against the TS server on a copy of a data
-   folder (milestone 11, scripts/compare-servers; diff the JSON of every ported GET route).
-   Download connectors (milestone 10) are done; the file-host Download Manager is still to port.
-   On Underwood-51: the native sign-in checks listed under milestone 5.
+0. On Underwood-51: the native sign-in checks listed under milestone 5. On ai-base: run
+   `node scripts/compare-servers.mjs --data <copy of the real /data> --games <copy or the games
+   folder>` once the owner provides a copy, fix what it finds; port the file-host Download
+   Manager; then the rest of PARITY.md.
 1. Profile desktop start (aim ~1 s): time wgpu device creation vs. stylesheet parse vs. first
    layout (`tracing` feature on dioxus-native), and try loading only the CSS the desktop uses.
 2. Phase 2 desktop CSS: write to the subset Blitz draws (list above), keep desktop-only fixes in
@@ -474,8 +500,7 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 3. Phase 1 starts with the catalogue: port `packages/server/src/catalog` and its tests (library
    scan, game ids, layouts, packed games, updates/DLC) so `GET /api/games` returns the full
    `GameSummary` identical to TS; then auth (`routes/auth.ts`, sessions, API tokens).
-4. Add a parity harness: run the TS and Rust servers on the same copy of /data and diff the JSON
-   of each ported route.
+4. Parity harness: done (scripts/compare-servers.mjs); add routes to its lists as they are ported.
 
 ## Environment notes (Underwood-51, household gaming PC)
 

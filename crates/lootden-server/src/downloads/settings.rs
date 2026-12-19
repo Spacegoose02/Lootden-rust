@@ -385,6 +385,10 @@ pub fn masked(s: &ConnectorSettings) -> Value {
         let set = v[section][field].as_str().is_some_and(|x| !x.is_empty());
         v[section][field] = json!(if set { SECRET } else { "" });
     }
+    // Deluge signs in with a password only; TS has no username there.
+    if v["deluge"]["username"] == "" {
+        v["deluge"].as_object_mut().map(|o| o.remove("username"));
+    }
     v
 }
 

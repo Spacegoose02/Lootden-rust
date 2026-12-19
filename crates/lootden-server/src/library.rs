@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
+use lootden_shared::collate::locale_compare;
 use lootden_shared::packages::{ContentSays, FULL_GAME_SIZE_RATIO, content_hint};
 use lootden_shared::platforms::{PC_PLATFORM, platform_order};
 use lootden_shared::{
@@ -910,6 +911,7 @@ fn build_views(conn: &Connection, scan: &Scan, key: (u64, i64)) -> rusqlite::Res
             } else {
                 None
             },
+            base_title: g.base_title.clone(),
             base_game_id: v.base_game_id.clone(),
             kind_reason: v.reason.clone(),
             latest_version: if v.kind == PackageKind::Game {
@@ -1053,10 +1055,10 @@ fn filter(views: &Views, q: &GameQuery) -> Vec<GameSummary> {
             "release" => release_key(a).cmp(&release_key(b)),
             "rating" => a.rating.unwrap_or(-1).cmp(&b.rating.unwrap_or(-1)),
             "size" => a.size_bytes.cmp(&b.size_bytes),
-            _ => a.title.to_lowercase().cmp(&b.title.to_lowercase()),
+            _ => locale_compare(&a.title, &b.title),
         };
         let c = if q.desc { c.reverse() } else { c };
-        c.then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+        c.then_with(|| locale_compare(&a.title, &b.title))
     });
     if let Some(n) = q.limit.filter(|n| *n > 0) {
         out.truncate(n);

@@ -6,6 +6,7 @@
 //! package's pure functions; keep them in step with it.
 
 pub mod archives;
+pub mod collate;
 pub mod links;
 pub mod packages;
 pub mod platforms;
@@ -138,6 +139,9 @@ pub struct GameSummary {
     pub kind: PackageKind,
     pub version: Option<String>,
     pub from_version: Option<String>,
+    /// For updates and DLC: the game's name without the update wording (the scanner's guess).
+    #[serde(default)]
+    pub base_title: String,
     pub base_game_id: Option<String>,
     pub kind_reason: Option<KindReason>,
     pub latest_version: Option<String>,

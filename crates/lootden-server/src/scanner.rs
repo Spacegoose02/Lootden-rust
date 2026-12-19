@@ -129,8 +129,19 @@ pub fn now() -> String {
     iso_time(SystemTime::now())
 }
 
-fn mtime(meta: &std::fs::Metadata) -> String {
-    iso_time(meta.modified().unwrap_or(SystemTime::UNIX_EPOCH))
+/// A file's "Date modified" as Node's `stat().mtime` gives it: rounded to the nearest millisecond.
+pub fn mtime(meta: &std::fs::Metadata) -> String {
+    iso_time(round_ms(meta.modified().unwrap_or(SystemTime::UNIX_EPOCH)))
+}
+
+/// Rounds a file time to the nearest millisecond, as Node does for `stat()` dates.
+pub fn round_ms(t: SystemTime) -> SystemTime {
+    match t.duration_since(SystemTime::UNIX_EPOCH) {
+        Ok(d) => {
+            SystemTime::UNIX_EPOCH + std::time::Duration::from_millis(((d.as_nanos() + 500_000) / 1_000_000) as u64)
+        }
+        Err(_) => t,
+    }
 }
 
 /// Names in a folder, sorted the way the TS server lists them (case-insensitive, then as is).
@@ -141,7 +152,8 @@ fn sorted_entries(dir: &Path) -> std::io::Result<Vec<std::fs::DirEntry>> {
             a.file_name().to_string_lossy().into_owned(),
             b.file_name().to_string_lossy().into_owned(),
         );
-        a.to_lowercase().cmp(&b.to_lowercase()).then(a.cmp(&b))
+        // `localeCompare`, like the TS scanner, so file indexes match.
+        lootden_shared::collate::locale_compare(&a, &b)
     });
     Ok(entries)
 }
