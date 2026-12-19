@@ -12,6 +12,10 @@ pub struct Config {
     pub data_dir: PathBuf,
     /// A built web UI to serve next to the API (`LOOTDEN_WEB_DIR`), if any.
     pub web_dir: Option<PathBuf>,
+    /// Full rescan every this many minutes (`LOOTDEN_SCAN_INTERVAL_MINUTES`, 30; 0 = never).
+    pub scan_interval_minutes: u64,
+    /// Notice new, renamed or removed games within seconds (`LOOTDEN_WATCH`, on).
+    pub watch: bool,
 }
 
 impl Config {
@@ -32,6 +36,8 @@ impl Config {
             games_dir: var("GAMES_DIR").unwrap_or_else(|| "/games".into()).into(),
             data_dir: var("DATA_DIR").unwrap_or_else(|| "/data".into()).into(),
             web_dir: var("WEB_DIR").map(PathBuf::from),
+            scan_interval_minutes: var("SCAN_INTERVAL_MINUTES").and_then(|v| v.parse().ok()).unwrap_or(30),
+            watch: var("WATCH").map(|v| bool_var(&v)).unwrap_or(true),
         }
     }
 
@@ -44,6 +50,11 @@ impl Config {
             self.data_dir.join("lootden.db")
         }
     }
+}
+
+/// A yes/no setting as the TS server reads one: 1, true, yes or on.
+fn bool_var(v: &str) -> bool {
+    matches!(v.to_lowercase().as_str(), "1" | "true" | "yes" | "on")
 }
 
 #[cfg(test)]
@@ -64,6 +75,9 @@ mod tests {
         assert_eq!(c.games_dir, PathBuf::from("/games"));
         assert_eq!(c.host, "0.0.0.0");
         assert_eq!(c.web_dir, None);
+        assert_eq!(c.scan_interval_minutes, 30);
+        assert!(c.watch);
+        assert!(!config(&[("GM_WATCH", "false")]).watch);
     }
 
     #[test]

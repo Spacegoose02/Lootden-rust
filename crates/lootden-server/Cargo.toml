@@ -9,6 +9,10 @@ repository.workspace = true
 
 [dependencies]
 lootden-shared.workspace = true
+fancy-regex = "0.14"
+fs4 = { version = "0.13", features = ["sync"] }
+sha1 = "0.10"
+unicode-normalization = "0.1"
 anyhow.workspace = true
 axum.workspace = true
 rusqlite.workspace = true

@@ -16,6 +16,55 @@ below), the game page was made readable with desktop-only CSS, and startup is ~1
 [GPU test](#gpu-test-underwood-51-2026-12-19) below. The owner then tested the Xbox controller:
 it "works pretty good"; Down in a non-full-screen window moved diagonally, which is now fixed.
 
+## Phase 1 in progress (branch `phase-1`, stopped 2026-12-19 on Underwood-51)
+
+Phase 1 moved to ai-base (it needs no GPU). Work stopped at the **end of milestone 1 (library
+scanner)**; milestones 2 (sign-in), 3 (file downloads) and 4 (settings) are not started.
+`cargo fmt`, `cargo clippy --workspace --all-targets -D warnings` and `cargo test --workspace` all
+pass (the wasm check was not run: no wasm target on Underwood-51). The TS app was read from a clone
+of Spacegoose02/lootden `main` at 5957aa6.
+
+Done in milestone 1:
+
+- `lootden-shared`: `GameSummary` / `GameDetail` now have the TS shape (layout, sizeBytes,
+  fileCount, packed, needsSetup, kind, version, fromVersion, baseGameId, kindReason,
+  latestVersion, storeVersion, together; detail: files, metadata, overrides, savePath, addons,
+  baseGame, packageOverrides). Ports of the TS shared helpers: `archives.rs` (archive kinds,
+  split sets, `setup_kind_of`, `safe_folder_name`), `packages.rs` (`package_info`,
+  `version_from_name/files`, `compare_version`, `content_hint`), `platforms.rs` (folder aliases,
+  `rom_title`, arcade profiles), play-together tags. Regexes use `fancy-regex` (lookbehind).
+- `lootden-server`: `scanner.rs` (port of catalog/scanner.ts: ids = sha1(source)[..12], same
+  titles, Emulation/Android/Updates/DLC folders, JS-style ISO dates), `titles.rs` (cleanTitle,
+  titleSimilarity, kid-safe ratings), `library.rs` (port of catalog/library.ts: package verdicts
+  by name/folder/size/content, base-game matching, latest versions, store versions, overrides,
+  views cached per scan + `total_changes()`), `images.rs` (cover/background: uploads and the TS
+  cache files from `<data>/covers|backgrounds`, else a 307 redirect to the source URL),
+  `disk.rs`. Routes: `GET /api/games` (all TS filters and sorts), `GET/PATCH /api/games/{id}`,
+  `PUT /api/games/{id}/package`, `GET /api/games/{id}/cover|background`, `GET /api/genres`,
+  `GET /api/platforms`, `GET /api/library/stats`, `POST /api/library/rescan`. Rescans: at start,
+  every `LOOTDEN_SCAN_INTERVAL_MINUTES` (30), and within ~15 s of a change in the folder's top two
+  levels (`LOOTDEN_WATCH`, polling instead of a file watcher, so network shares work).
+- `--demo` now makes stand-in game folders in an **empty** games folder and gives them metadata
+  after the first scan (the games now come from the scanner, not database rows).
+- Tests: `tests/api.rs` ports server.test.ts (scanner, catalog list/search/sort/filter/overrides)
+  and packages.test.ts (versions, update/DLC matching, admin package fixes); unit tests in each
+  module.
+- The UI reads description and age ratings from `detail.metadata` now; the desktop app was rebuilt
+  and checked against the new server (library, game page, keys all work).
+
+Half-done or left out (pick up here):
+
+- **No auth yet**: every route is open, including `PATCH /api/games/{id}`, `PUT .../package`
+  and `POST /api/library/rescan`, which must become admin-only, and `GET /api/games` must hide
+  non-kid-safe games from kid profiles (`kidOnly` in routes/games.ts). That is milestone 2.
+- Not ported from library.ts: archive peeking with 7-Zip (installers inside archives;
+  `archive_peeks` table), `replaceGame`, `refreshPlan`, `retire`, `deleteGame`, `setSavePath`.
+- Images are not downloaded and cached by the server (TS `metadata.imageFile`); uncached art
+  redirects to its source.
+- Sorting uses lowercase comparison, not ICU `localeCompare`; file order inside a game (and so
+  file indexes) can differ from the TS server for names with punctuation or accents. Check in
+  the side-by-side comparison.
+
 ## Owner decisions
 
 - **UI**: Dioxus for web and desktop (plan doc). Desktop stays on the native renderer (Blitz)
@@ -163,6 +212,10 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 
 ## Next steps (in order)
 
+0. Phase 1, on ai-base: milestone 2 sign-in (first-run admin setup, sessions/cookies `gm_session`,
+   API tokens, users and kid profiles, same password hashing as packages/server/src/auth; then
+   gate the routes above), milestone 3 file downloads (`GET /api/games/{id}/files/{index}` with
+   ranges, port `parseRange` and its test), milestone 4 settings. See "Phase 1 in progress".
 1. Profile desktop start (aim ~1 s): time wgpu device creation vs. stylesheet parse vs. first
    layout (`tracing` feature on dioxus-native), and try loading only the CSS the desktop uses.
 2. Phase 2 desktop CSS: write to the subset Blitz draws (list above), keep desktop-only fixes in

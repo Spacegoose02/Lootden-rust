@@ -47,8 +47,8 @@ The Rust server replaces the TS server in place, so:
 
 | Crate | Role |
 | --- | --- |
-| `crates/lootden-shared` | serde types for the API. No I/O. |
-| `crates/lootden-server` | binary + lib. `config.rs` (env), `db.rs` (open, migrate), `games.rs` (queries), `demo.rs` (sample games), `lib.rs` (axum router, `AppState`, `AppError`). `build.rs` embeds `migrations/*.sql`. |
+| `crates/lootden-shared` | serde types for the API, plus ports of the TS shared helpers (`archives.rs`, `packages.rs`, `platforms.rs`). No I/O; compiles for wasm. |
+| `crates/lootden-server` | binary + lib. `config.rs` (env), `db.rs` (open, migrate), `scanner.rs` (games folder scan), `library.rs` (catalog: package verdicts, views, overrides), `titles.rs`, `images.rs`, `demo.rs` (stand-in games), `lib.rs` (axum router, `AppState`, `AppError`). `build.rs` embeds `migrations/*.sql`. |
 | `crates/lootden-client` | reqwest API client; compiles for native and wasm32. |
 | `crates/lootden-cli` | the `lootden` binary (clap). |
 | `crates/lootden-ui` | Dioxus 0.7 components shared by web and desktop. `assets/styles.css` and `fx.css` are copied verbatim from the TS `packages/web/src`; spike-only CSS lives in `assets/spike.css`. Binary `lootden-web` (feature `web`) is the browser app. `Nav` / `NavKey` is the keyboard and controller navigation model. |

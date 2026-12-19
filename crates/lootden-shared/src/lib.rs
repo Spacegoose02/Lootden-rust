@@ -1,10 +1,23 @@
-//! Types shared by the LootDen server, client and apps.
+//! Types and helpers shared by the LootDen server, client and apps.
 //!
 //! Field names are camelCase on the wire to match the TypeScript server
-//! (`packages/shared/src/index.ts`), so the existing web UI and the Rust apps can
-//! read either server during the rewrite.
+//! (`packages/shared/src/index.ts`), so the existing apps can read either server.
+//! The helpers ([`archives`], [`packages`], [`platforms`]) are ports of the TS shared
+//! package's pure functions; keep them in step with it.
+
+pub mod archives;
+pub mod packages;
+pub mod platforms;
 
 use serde::{Deserialize, Serialize};
+
+pub use archives::{
+    ArchiveKind, ArchiveSet, SetupKind, archive_kind_of, group_archive_sets, safe_folder_name, setup_kind_of,
+};
+pub use packages::{
+    KindReason, PackageInfo, PackageKind, compare_version, package_info, version_from_files, version_from_name,
+    version_label,
+};
 
 /// The HTTP API version the TS server reports (`API_VERSION` in packages/shared).
 pub const API_VERSION: u32 = 1;
@@ -22,7 +35,7 @@ pub struct Health {
 }
 
 /// Controller support, as metadata or an admin states it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ControllerSupport {
     Full,
@@ -39,6 +52,14 @@ impl ControllerSupport {
             _ => None,
         }
     }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::Partial => "partial",
+            Self::None => "none",
+        }
+    }
 }
 
 /// A rating board's verdict, e.g. ESRB E10+.
@@ -48,11 +69,41 @@ pub struct AgeRating {
     pub rating: String,
 }
 
-/// One library game, as `GET /api/games` lists it.
-///
-/// Phase 0 serves the part of the TypeScript `GameSummary` that lives in the
-/// database. Fields the TS server works out by scanning the games folder (size,
-/// file count, layout, packages, versions) arrive with the scanner in a later phase.
+/// One file of a game.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameFile {
+    /// Position in the game's file list; download URLs use it so no paths travel over the wire.
+    pub index: usize,
+    /// Path relative to the game's root, with forward slashes.
+    pub path: String,
+    pub size: u64,
+    /// Last modified time, ISO 8601.
+    pub modified_at: String,
+    /// Set when the file is an archive (or a volume of one) the client should unpack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub archive: Option<ArchiveKind>,
+}
+
+/// "folder": a directory of files; "archive": one archive file; "file": one ROM or disc image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Layout {
+    Folder,
+    Archive,
+    File,
+}
+
+/// The store's side of a game's version, from the daily update check.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StoreVersion {
+    pub latest: Option<String>,
+    /// "gog", "steam" or "itch".
+    pub source: String,
+    pub behind: bool,
+}
+
+/// One library entry, as `GET /api/games` lists it: the TS `GameSummary`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameSummary {
@@ -61,34 +112,198 @@ pub struct GameSummary {
     pub title: String,
     /// Folder or file name relative to the games folder.
     pub source: String,
+    pub layout: Layout,
     /// "pc", or the emulated system from `Emulation/<platform>/`.
     pub platform: String,
-    /// When the server first saw this game.
+    pub size_bytes: u64,
+    pub file_count: usize,
+    /// True when at least one file needs unpacking after download.
+    pub packed: bool,
+    pub needs_setup: Option<SetupKind>,
+    pub modified_at: String,
+    /// When the game arrived (its folder's Date modified).
     pub added_at: String,
     pub cover_url: Option<String>,
     pub genres: Vec<String>,
     pub release_year: Option<i32>,
-    /// 0-100 critic/user rating when known.
-    pub rating: Option<f64>,
+    #[serde(default)]
+    pub release_date: Option<String>,
+    /// 0-100 critic/user rating, rounded.
+    pub rating: Option<i64>,
     pub controller_support: Option<ControllerSupport>,
-    /// The admin's override; null when unknown.
     pub kid_safe: Option<bool>,
+    pub kind: PackageKind,
+    pub version: Option<String>,
+    pub from_version: Option<String>,
+    pub base_game_id: Option<String>,
+    pub kind_reason: Option<KindReason>,
+    pub latest_version: Option<String>,
+    #[serde(default)]
+    pub store_version: Option<StoreVersion>,
+    /// Ways to play together ("couch", "split", "coop", "online", "party").
+    #[serde(default)]
+    pub together: Vec<String>,
 }
 
-/// One game with its details, as `GET /api/games/{id}` returns it.
+/// What a metadata provider knows about a game.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameMetadata {
+    pub provider: String,
+    pub provider_id: String,
+    pub name: String,
+    pub summary: Option<String>,
+    pub cover_url: Option<String>,
+    pub screenshots: Vec<String>,
+    pub genres: Vec<String>,
+    pub themes: Vec<String>,
+    pub game_modes: Vec<String>,
+    pub release_date: Option<String>,
+    pub rating: Option<f64>,
+    pub age_ratings: Vec<AgeRating>,
+    pub controller_support: Option<ControllerSupport>,
+    pub steam_app_id: Option<String>,
+    pub locked: bool,
+    pub fetched_at: String,
+}
+
+/// Admin overrides; null means "use metadata" (or the file names).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GameOverrides {
+    pub title: Option<String>,
+    pub kid_safe: Option<bool>,
+    pub controller_support: Option<ControllerSupport>,
+    pub cover: Option<String>,
+    pub background: Option<String>,
+    pub together: Option<Vec<String>>,
+    pub version: Option<String>,
+}
+
+/// An admin's word on whether a PC game needs setting up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SetupOverride {
+    Disc,
+    Installer,
+    None,
+}
+
+impl SetupOverride {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "disc" => Some(Self::Disc),
+            "installer" => Some(Self::Installer),
+            "none" => Some(Self::None),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Disc => "disc",
+            Self::Installer => "installer",
+            Self::None => "none",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackageOverrides {
+    pub kind: Option<PackageKind>,
+    pub base_game_id: Option<String>,
+    #[serde(default)]
+    pub setup: Option<SetupOverride>,
+}
+
+/// The game an update or DLC belongs to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BaseGameRef {
+    pub id: String,
+    pub title: String,
+    pub cover_url: Option<String>,
+    pub version: Option<String>,
+}
+
+/// One game with its files and details, as `GET /api/games/{id}` returns it: the TS `GameDetail`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GameDetail {
     #[serde(flatten)]
     pub summary: GameSummary,
-    pub description: Option<String>,
+    pub files: Vec<GameFile>,
+    pub metadata: Option<GameMetadata>,
     pub background_url: Option<String>,
-    pub screenshots: Vec<String>,
-    pub themes: Vec<String>,
-    pub game_modes: Vec<String>,
-    pub release_date: Option<String>,
-    pub age_ratings: Vec<AgeRating>,
-    pub steam_app_id: Option<String>,
+    pub overrides: GameOverrides,
+    /// Where the game keeps saves on a player's PC, for save sync.
+    pub save_path: Option<String>,
+    /// Updates and DLC on the server for this game, newest version first.
+    pub addons: Vec<GameSummary>,
+    /// For an update or DLC: the game it belongs to.
+    pub base_game: Option<BaseGameRef>,
+    pub package_overrides: PackageOverrides,
+}
+
+/// `GET /api/library/stats`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryStats {
+    pub game_count: usize,
+    pub total_bytes: u64,
+    pub last_scan_at: Option<String>,
+    pub last_scan_ms: Option<u64>,
+    pub disk: Option<DiskSpace>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DiskSpace {
+    pub free_bytes: u64,
+    pub total_bytes: u64,
+}
+
+/// Play-together tags, in the TS TOGETHER_TAGS order.
+pub const TOGETHER_TAGS: &[&str] = &["couch", "split", "coop", "online", "party"];
+
+/// Known tags only, each once, in the order given.
+pub fn clean_together<S: AsRef<str>>(tags: &[S]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for t in tags {
+        let t = t.as_ref();
+        if TOGETHER_TAGS.contains(&t) && !out.iter().any(|o| o == t) {
+            out.push(t.to_string());
+        }
+    }
+    out
+}
+
+/// Tags from the metadata's game modes ("Co-operative", "Split screen"...) and genres.
+pub fn together_from_metadata(modes: &[String], genres: &[String]) -> Vec<String> {
+    let lower: Vec<String> = modes.iter().chain(genres).map(|s| s.to_lowercase()).collect();
+    let has = |f: &dyn Fn(&str) -> bool| lower.iter().any(|s| f(s));
+    let mut tags = Vec::new();
+    if has(&|s| s.contains("splitscreen") || s.contains("split screen") || s.contains("split-screen")) {
+        tags.extend(["couch", "split"]);
+    }
+    if has(&|s| s.contains("coop") || s.contains("co-op")) {
+        tags.push("coop");
+    }
+    if has(&|s| {
+        ["multiplayer", "massively", "online", "battle royale"]
+            .iter()
+            .any(|w| s.contains(w))
+    }) {
+        tags.push("online");
+    }
+    if genres.iter().any(|g| {
+        let g = g.to_lowercase();
+        g.contains("party") || g.contains("fighting")
+    }) {
+        tags.push("party");
+    }
+    clean_together(&tags)
 }
 
 /// An error body: `{ "error": "..." }`, as the TS server sends.
@@ -102,24 +317,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn summary_uses_camel_case() {
-        let g = GameSummary {
-            id: "abc".into(),
-            title: "Celeste".into(),
-            source: "Celeste".into(),
-            platform: "pc".into(),
-            added_at: "2026-01-01T00:00:00.000Z".into(),
-            cover_url: None,
-            genres: vec!["Platform".into()],
-            release_year: Some(2018),
-            rating: None,
-            controller_support: Some(ControllerSupport::Full),
-            kid_safe: Some(true),
+    fn files_leave_out_a_missing_archive_kind() {
+        let f = GameFile {
+            index: 0,
+            path: "a.exe".into(),
+            size: 1,
+            modified_at: "t".into(),
+            archive: None,
         };
-        let v = serde_json::to_value(&g).unwrap();
-        assert_eq!(v["releaseYear"], 2018);
-        assert_eq!(v["controllerSupport"], "full");
-        assert_eq!(v["kidSafe"], true);
-        assert!(v.get("release_year").is_none());
+        let v = serde_json::to_value(&f).unwrap();
+        assert!(v.get("archive").is_none());
+        assert_eq!(v["modifiedAt"], "t");
+        let z = GameFile {
+            archive: Some(ArchiveKind::SevenZ),
+            ..f
+        };
+        assert_eq!(serde_json::to_value(&z).unwrap()["archive"], "7z");
+    }
+
+    #[test]
+    fn together_tags_from_metadata() {
+        let modes = vec!["Split screen".to_string(), "Co-operative".to_string()];
+        assert_eq!(
+            together_from_metadata(&modes, &["Fighting".into()]),
+            vec!["couch", "split", "coop", "party"]
+        );
+        assert_eq!(clean_together(&["coop", "nope", "coop"]), vec!["coop"]);
     }
 }

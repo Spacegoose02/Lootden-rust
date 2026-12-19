@@ -313,9 +313,9 @@ Also in app.ts: `GET /api/health`, served by Rust already (same `status`, `versi
 
 ### games.ts
 
-- [~] `GET /api/games`
-- [ ] `GET /api/genres`
-- [ ] `GET /api/platforms`
+- [~] `GET /api/games` (full GameSummary from the scanner; no auth or kid filtering yet)
+- [~] `GET /api/genres`
+- [~] `GET /api/platforms`
 - [ ] `GET /api/home`
 - [~] `GET /api/games/:id`
 - [ ] `GET /api/games/:id/updates`
@@ -334,15 +334,17 @@ Also in app.ts: `GET /api/health`, served by Rust already (same `status`, `versi
 - [ ] `POST /api/games/:id/refresh`
 - [ ] `POST /api/library/refresh/:ticket/fail`
 - [ ] `DELETE /api/games/:id`
-- [ ] `PUT /api/games/:id/package`
+- [~] `PATCH /api/games/:id` (overrides; not admin-only yet)
+- [~] `GET /api/games/:id/cover`, `GET /api/games/:id/background` (uploads and the TS image cache from disk; otherwise a redirect, no server-side download yet)
+- [~] `PUT /api/games/:id/package`
 - [ ] `GET /api/metadata/status`
 - [ ] `POST /api/metadata/refresh`
 - [ ] `POST /api/games/:id/metadata/refresh`
 - [ ] `GET /api/games/:id/metadata/search`
 - [ ] `PUT /api/games/:id/metadata`
 - [ ] `DELETE /api/games/:id/metadata`
-- [ ] `GET /api/library/stats`
-- [ ] `POST /api/library/rescan`
+- [~] `GET /api/library/stats`
+- [~] `POST /api/library/rescan`
 
 ### helper.ts
 

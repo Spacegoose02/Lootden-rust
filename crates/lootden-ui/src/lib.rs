@@ -308,7 +308,7 @@ fn GamePage(id: String) -> Element {
             let facts = [
                 s.release_year.map(|y| y.to_string()),
                 Some(s.platform.to_uppercase()),
-                s.rating.map(|r| format!("Rated {r:.0}")),
+                s.rating.map(|r| format!("Rated {r}")),
                 s.controller_support
                     .map(|c| format!("Controller: {c:?}").to_lowercase()),
             ]
@@ -330,11 +330,11 @@ fn GamePage(id: String) -> Element {
                             div { class: "badges",
                                 for genre in s.genres.iter() { span { class: "badge", "{genre}" } }
                             }
-                            if let Some(text) = &g.description { p { class: "summary", "{text}" } }
-                            if !g.age_ratings.is_empty() {
+                            if let Some(text) = g.metadata.as_ref().and_then(|m| m.summary.as_ref()) { p { class: "summary", "{text}" } }
+                            if let Some(ratings) = g.metadata.as_ref().map(|m| &m.age_ratings).filter(|r| !r.is_empty()) {
                                 p { class: "muted small",
                                     "Age ratings: "
-                                    {g.age_ratings.iter().map(|r| format!("{} {}", r.organization, r.rating)).collect::<Vec<_>>().join(", ")}
+                                    {ratings.iter().map(|r| format!("{} {}", r.organization, r.rating)).collect::<Vec<_>>().join(", ")}
                                 }
                             }
                             div { class: "install panel",

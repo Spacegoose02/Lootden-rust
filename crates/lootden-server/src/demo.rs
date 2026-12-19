@@ -1,10 +1,16 @@
-//! A handful of demo games for trying the apps without a real library.
+//! Demo games for trying the apps without a real library: `lootden-server --demo`.
+//!
+//! When the games folder is empty (or missing), small stand-in game folders are made in it,
+//! and once they are scanned, each gets Steam metadata so covers and genres show.
+
+use std::path::Path;
 
 use rusqlite::{Connection, params};
 
-/// (id, source, name, steam app id, genres, release date, rating, controller support)
+use crate::scanner::game_id_for;
+
+/// (folder, name, steam app id, genres, release date, rating, controller support)
 type DemoGame = (
-    &'static str,
     &'static str,
     &'static str,
     &'static str,
@@ -16,7 +22,6 @@ type DemoGame = (
 
 const GAMES: &[DemoGame] = &[
     (
-        "demo-celeste",
         "Celeste",
         "Celeste",
         "504230",
@@ -26,7 +31,6 @@ const GAMES: &[DemoGame] = &[
         "full",
     ),
     (
-        "demo-hades",
         "Hades",
         "Hades",
         "1145360",
@@ -36,7 +40,6 @@ const GAMES: &[DemoGame] = &[
         "full",
     ),
     (
-        "demo-hollow-knight",
         "Hollow Knight",
         "Hollow Knight",
         "367520",
@@ -46,7 +49,6 @@ const GAMES: &[DemoGame] = &[
         "full",
     ),
     (
-        "demo-stardew",
         "Stardew Valley",
         "Stardew Valley",
         "413150",
@@ -56,7 +58,6 @@ const GAMES: &[DemoGame] = &[
         "full",
     ),
     (
-        "demo-terraria",
         "Terraria",
         "Terraria",
         "105600",
@@ -66,7 +67,6 @@ const GAMES: &[DemoGame] = &[
         "partial",
     ),
     (
-        "demo-portal2",
         "Portal 2",
         "Portal 2",
         "620",
@@ -76,7 +76,6 @@ const GAMES: &[DemoGame] = &[
         "full",
     ),
     (
-        "demo-slay",
         "Slay the Spire",
         "Slay the Spire",
         "646570",
@@ -86,7 +85,6 @@ const GAMES: &[DemoGame] = &[
         "full",
     ),
     (
-        "demo-bg3",
         "Baldurs.Gate.3",
         "Baldur's Gate 3",
         "1086940",
@@ -97,46 +95,49 @@ const GAMES: &[DemoGame] = &[
     ),
 ];
 
-/// Fills an empty library with the demo games; does nothing when it has games already.
-pub fn seed(conn: &Connection) -> rusqlite::Result<usize> {
-    let have: i64 = conn.query_row("SELECT count(*) FROM games", [], |r| r.get(0))?;
-    if have > 0 {
+/// One console game without metadata, to show the fallback title and placeholder cover.
+const UNMATCHED: &str = "Emulation/snes/Mystery Cart (USA).sfc";
+
+/// Makes the demo game folders when `games_dir` is empty or missing; returns how many it made.
+pub fn prepare_folder(games_dir: &Path) -> std::io::Result<usize> {
+    if games_dir.exists() && std::fs::read_dir(games_dir)?.next().is_some() {
         return Ok(0);
     }
+    for (folder, name, ..) in GAMES {
+        let dir = games_dir.join(folder);
+        std::fs::create_dir_all(&dir)?;
+        std::fs::write(dir.join(format!("{}.exe", name.replace(['\'', ' '], ""))), b"demo")?;
+    }
+    let rom = games_dir.join(UNMATCHED);
+    std::fs::create_dir_all(rom.parent().expect("has a folder"))?;
+    std::fs::write(rom, b"demo")?;
+    Ok(GAMES.len() + 1)
+}
+
+/// Gives the demo games their metadata (once); call after the first scan.
+pub fn seed_metadata(conn: &Connection) -> rusqlite::Result<usize> {
     let now = "2026-12-19T00:00:00.000Z";
-    for (id, source, name, app, genres, date, rating, pad) in GAMES {
-        conn.execute(
-            "INSERT INTO games (id, source, added_at) VALUES (?1, ?2, ?3)",
-            params![id, source, now],
-        )?;
+    let mut added = 0;
+    for (folder, name, app, genres, date, rating, pad) in GAMES {
+        let id = game_id_for(folder);
+        let exists: bool = conn.query_row("SELECT count(*) FROM games WHERE id = ?1", params![id], |r| {
+            r.get::<_, i64>(0)
+        })? > 0;
+        if !exists {
+            continue;
+        }
         let cover = format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{app}/library_600x900.jpg");
         let hero = format!("https://cdn.cloudflare.steamstatic.com/steam/apps/{app}/library_hero.jpg");
-        conn.execute(
-            "INSERT INTO metadata (game_id, provider, provider_id, name, summary, cover_url, screenshots, genres,
+        added += conn.execute(
+            "INSERT OR IGNORE INTO metadata (game_id, provider, provider_id, name, summary, cover_url, screenshots, genres,
                                    release_date, rating, controller_support, steam_app_id, fetched_at)
              VALUES (?1, 'steam', ?2, ?3, ?4, ?5, '[]', ?6, ?7, ?8, ?9, ?2, ?10)",
-            params![
-                id,
-                app,
-                name,
-                format!("{name} is a demo entry for trying LootDen."),
-                cover,
-                genres,
-                date,
-                rating,
-                pad,
-                now
-            ],
+            params![id, app, name, format!("{name} is a demo entry for trying LootDen."), cover, genres, date, rating, pad, now],
         )?;
         conn.execute(
-            "UPDATE games SET background_override = ?2 WHERE id = ?1",
+            "UPDATE games SET background_override = ?2 WHERE id = ?1 AND background_override IS NULL",
             params![id, hero],
         )?;
     }
-    // One game without metadata, to show the fallback title and placeholder cover.
-    conn.execute(
-        "INSERT INTO games (id, source, added_at) VALUES ('demo-unmatched', 'Emulation/snes/Mystery_Cart.sfc', ?1)",
-        params![now],
-    )?;
-    Ok(GAMES.len() + 1)
+    Ok(added)
 }
