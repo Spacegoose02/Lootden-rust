@@ -32,6 +32,7 @@ fn App() -> Element {
         LootDen {
             style { {NATIVE_CSS} }
             Gamepad {}
+            WindowWidth {}
         }
     }
 }
@@ -72,4 +73,53 @@ fn Gamepad() -> Element {
         });
     });
     rsx! {}
+}
+
+/// Reports the window's width to [`Nav`], because the native renderer doesn't send
+/// `onresize` (dioxus-native 0.7: "requires support in blitz"). A full-width, 1px-high
+/// `<canvas>` is drawn by a custom paint source, and Blitz tells that source the canvas's size
+/// on every frame it paints, resizes included. It draws nothing.
+#[component]
+fn WindowWidth() -> Element {
+    let nav = use_context::<Nav>();
+    let (tx, rx) = use_hook(|| {
+        let (tx, rx) = futures_channel::mpsc::unbounded::<f64>();
+        (tx, std::rc::Rc::new(std::cell::RefCell::new(Some(rx))))
+    });
+    let source = dioxus_native::use_wgpu(move || WidthProbe { tx, last: 0.0 });
+    use_hook(move || {
+        let rx = rx.borrow_mut().take();
+        if let Some(mut rx) = rx {
+            spawn(async move {
+                while let Some(width) = rx.next().await {
+                    nav.set_window_width(width);
+                }
+            });
+        }
+    });
+    rsx! { canvas { class: "width-probe", "src": "{source}" } }
+}
+
+struct WidthProbe {
+    tx: futures_channel::mpsc::UnboundedSender<f64>,
+    last: f64,
+}
+
+impl dioxus_native::CustomPaintSource for WidthProbe {
+    fn resume(&mut self, _device: &dioxus_native::DeviceHandle) {}
+    fn suspend(&mut self) {}
+    fn render(
+        &mut self,
+        _ctx: dioxus_native::CustomPaintCtx<'_>,
+        width: u32,
+        _height: u32,
+        scale: f64,
+    ) -> Option<dioxus_native::TextureHandle> {
+        let css_width = width as f64 / scale.max(0.01);
+        if (css_width - self.last).abs() >= 1.0 {
+            self.last = css_width;
+            let _ = self.tx.unbounded_send(css_width);
+        }
+        None
+    }
 }

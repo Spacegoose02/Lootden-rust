@@ -13,8 +13,8 @@ wasm32. The TypeScript app is still the product; nothing here is ready for users
 (Underwood-51, RTX 4070 SUPER). Interactions are fast (20–100 ms), keyboard input now works (fix
 below), the game page was made readable with desktop-only CSS, and startup is ~1.8 s. Verdict:
 **keep the Dioxus native renderer for the desktop app**, with the conditions in
-[GPU test](#gpu-test-underwood-51-2026-12-19) below. The controller was not tested (it was
-switched off).
+[GPU test](#gpu-test-underwood-51-2026-12-19) below. The owner then tested the Xbox controller:
+it "works pretty good"; Down in a non-full-screen window moved diagonally, which is now fixed.
 
 ## Owner decisions
 
@@ -81,7 +81,7 @@ about ±30 ms), three runs. Screenshots: [phase-0/native-gpu-library.png](phase-
 | Click (open a game, back) | ~100 ms | 20–55 ms to the next frame; game page complete in 130–180 ms | Pass |
 | Keys (arrows, Enter, Esc) | work, ~100 ms | Work after the fix below; 20–120 ms | Pass |
 | Game page | blurred background, full-width top bar, no stray lines | Top bar full width and art behind the text after desktop-only CSS fixes; no blur or soft fade; thin stray lines remain | Partial |
-| Controller d-pad | moves selection | **Not tested**: the paired Xbox Wireless Controller (Bluetooth) was off; XInput reported no controller in any slot | – |
+| Controller d-pad | moves selection | Owner tested the Xbox Wireless Controller (Bluetooth): works. Down/Up went diagonally when the window wasn't full screen (wrong column count); fixed, see below | Pass |
 | Memory | – | ~260 MB working set, ~490 MB private | |
 | CPU | – | ~2.2 s CPU to start and do the test run; 0 ms over 10 s idle | |
 
@@ -100,6 +100,16 @@ What was fixed, on `phase-0`:
   inside the root `div`; its key events bubble up to the root's `onkeydown`. The root's `onclick`
   bumps a counter that is the button's `key`, so after each click a new button is mounted and
   autofocused. On the web it is harmless.
+- **Up/Down column count** (`lootden-ui` `grid_columns_for_window`, `Nav::set_window_width`;
+  `lootden-desktop` `WindowWidth`): Up/Down move by the grid's column count, which the web app
+  gets from `onresize`. dioxus-native doesn't send `onresize` (unimplemented, "requires support
+  in blitz"), so the desktop stayed at the default 6 columns and Down landed diagonally at most
+  window sizes. The desktop now draws an invisible full-width 1px `<canvas>` with a custom paint
+  source; Blitz passes it the canvas size every frame it paints (resizes included), and the
+  column count is worked out from the window width with styles.css's numbers (main padding,
+  1600px max width, 160px cards, 0.6rem gap). Unit-tested; checked at 800 px (4 columns),
+  1400 px (7) and after resizing from one to the other, with keys. If styles.css changes the
+  grid or `main`, update `grid_columns_for_window`.
 - **Top bar inset** (`crates/lootden-desktop/assets/native.css`): dioxus-native mounts the app
   in `<main id="main">` (web: `<div id="main">`), so styles.css's `main { padding; max-width }`
   wrapped the whole app. `#main { padding: 0; max-width: none }` fixes it.
@@ -113,7 +123,7 @@ Blitz 0.2 CSS found unsupported or different so far (write desktop CSS to avoid 
 `filter` (blur, brightness), `mask-image`, `transform` on positioned layers (translate),
 `position: fixed` + `z-index: -1` backgrounds, `::after` on the art layer did not paint, `top`
 offsets on that layer land lower than in a browser, `onmouseenter` does not fire, and `onresize`
-is unconfirmed. `document::Style` sheets go to `<head>` later than a `<style>` in the body, so
+is never sent (nor `onmounted` data). `document::Style` sheets go to `<head>` later than a `<style>` in the body, so
 cascade order differs from the browser (use specificity, e.g. `#main ...`, to win).
 
 ### Recommendation (before the GPU test)
@@ -140,6 +150,9 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
   `.detail::before` end in hard edges. Thin stray horizontal lines under "9 games", under each
   card's meta line and near the bottom of the page are still there (cause not found).
 - Desktop: hovering a card does not move the selection (`onmouseenter` never fires in Blitz).
+- Desktop grid navigation copies the grid's CSS numbers into Rust (`grid_columns_for_window`);
+  Phase 2's spatial navigation should use real card positions once Blitz exposes layout
+  (`onmounted`/`onresize` are unimplemented in dioxus-native 0.7).
 
 - No auth: the server serves the library to anyone who can reach it. Run on a copy of /data only.
 - One SQLite connection behind a mutex; fine for reads, needs a pool or writer thread in Phase 1.
@@ -150,19 +163,15 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 
 ## Next steps (in order)
 
-1. Owner: test the controller on Underwood-51: switch the Xbox controller on, run
-   `target\release\lootden-desktop.exe http://localhost:8080` (server: `lootden-server --demo`)
-   and press the d-pad, A and B. Record the result here. The gilrs bridge bypasses DOM focus, so
-   it should work.
-2. Profile desktop start (aim ~1 s): time wgpu device creation vs. stylesheet parse vs. first
+1. Profile desktop start (aim ~1 s): time wgpu device creation vs. stylesheet parse vs. first
    layout (`tracing` feature on dioxus-native), and try loading only the CSS the desktop uses.
-3. Phase 2 desktop CSS: write to the subset Blitz draws (list above), keep desktop-only fixes in
+2. Phase 2 desktop CSS: write to the subset Blitz draws (list above), keep desktop-only fixes in
    `crates/lootden-desktop/assets/native.css`, and track down the stray lines. Consider a
    pre-blurred background image from the server for the game page.
-4. Phase 1 starts with the catalogue: port `packages/server/src/catalog` and its tests (library
+3. Phase 1 starts with the catalogue: port `packages/server/src/catalog` and its tests (library
    scan, game ids, layouts, packed games, updates/DLC) so `GET /api/games` returns the full
    `GameSummary` identical to TS; then auth (`routes/auth.ts`, sessions, API tokens).
-5. Add a parity harness: run the TS and Rust servers on the same copy of /data and diff the JSON
+4. Add a parity harness: run the TS and Rust servers on the same copy of /data and diff the JSON
    of each ported route.
 
 ## Environment notes (Underwood-51, household gaming PC)

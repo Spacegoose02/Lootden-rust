@@ -59,7 +59,32 @@ pub struct Nav {
     columns: Signal<usize>,
 }
 
+/// How many columns the library grid has in a window `width` CSS pixels wide, following
+/// styles.css: `main` has `max-width: 1600px` and side padding `clamp(1rem, 3vw, 2.5rem)`,
+/// and `.grid` is `repeat(auto-fill, minmax(160px, 1fr))` with a 0.6rem gap.
+pub fn grid_columns_for_window(width: f64) -> usize {
+    let padding = (width * 0.03).clamp(16.0, 40.0);
+    let content = width.min(1600.0) - 2.0 * padding;
+    grid_columns_for_width(content)
+}
+
+/// Columns of `.grid` (min 160px cards, 0.6rem gap) in a box `width` CSS pixels wide.
+pub fn grid_columns_for_width(width: f64) -> usize {
+    const CARD: f64 = 160.0;
+    const GAP: f64 = 9.6;
+    ((width + GAP) / (CARD + GAP)).floor().max(1.0) as usize
+}
+
 impl Nav {
+    /// Tells navigation the window width (CSS px), for renderers that don't send `onresize`
+    /// (the native desktop app), so Up and Down move straight up and down the grid.
+    pub fn set_window_width(mut self, width: f64) {
+        let cols = grid_columns_for_window(width);
+        if *self.columns.peek() != cols {
+            self.columns.set(cols);
+        }
+    }
+
     pub fn press(mut self, key: NavKey) {
         let route = self.route.read().clone();
         match (route, key) {
@@ -175,9 +200,7 @@ fn Library() -> Element {
     // The grid's width decides how many columns Up and Down move across.
     let onresize = move |e: ResizeEvent| {
         if let Ok(size) = e.get_content_box_size() {
-            // Cards are at least 160px plus a 0.6rem gap (styles.css .grid).
-            let cols = ((size.width + 9.6) / (160.0 + 9.6)).floor().max(1.0) as usize;
-            nav.columns.set(cols);
+            nav.columns.set(grid_columns_for_width(size.width));
         }
     };
 
@@ -322,5 +345,29 @@ fn GamePage(id: String) -> Element {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grid_columns_follow_the_window() {
+        // 1400px window: 40px padding each side, 1320px grid, 7 columns of >= 160px.
+        assert_eq!(grid_columns_for_window(1400.0), 7);
+        // Narrow window: 3vw = 24px padding, 752px grid, 4 columns.
+        assert_eq!(grid_columns_for_window(800.0), 4);
+        // Tiny window: still one column.
+        assert_eq!(grid_columns_for_window(200.0), 1);
+        // Past 1600px the grid stops growing.
+        assert_eq!(grid_columns_for_window(3440.0), grid_columns_for_window(1600.0));
+    }
+
+    #[test]
+    fn grid_columns_for_exact_fits() {
+        assert_eq!(grid_columns_for_width(160.0), 1);
+        assert_eq!(grid_columns_for_width(330.0), 2);
+        assert_eq!(grid_columns_for_width(320.0), 1);
     }
 }

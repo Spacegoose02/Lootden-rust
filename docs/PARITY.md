@@ -31,7 +31,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 ### Desktop app (Windows and Linux)
 
 _Phase 0 (2026-12-19): the native desktop window shows the library and a game page, driven by
-mouse and keyboard (controller bridge written, not yet tested). None of the features below exist
+mouse, keyboard and an Xbox controller (tested on Underwood-51). None of the features below exist
 yet; the renderer verdict and its limits are in HANDOFF.md._
 
 - [ ] Desktop app for Windows and Linux: download with resume, unpack zip/7z/rar, delete the archives, play, track play time, uninstall.

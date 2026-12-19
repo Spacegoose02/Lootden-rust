@@ -17,7 +17,7 @@ this file tracks phases.
 - [x] UI spike: library grid and game page in Dioxus, web (wasm) and native desktop, with the web app's styles.css
 - [x] Verdict on the Dioxus native renderer (docs/HANDOFF.md)
 - [x] Native desktop test on a GPU PC: keep the native renderer (clicks ~40 ms, start ~1.8 s); keyboard input fixed
-- [ ] Controller d-pad test on the GPU PC (controller was off)
+- [x] Controller d-pad test on the GPU PC (works; Up/Down column count fixed for any window size)
 - [ ] Release builds: Windows and Linux binaries and a published Docker image on tags
 - [x] Decide: freeze new features in the TS app: bug fixes only until the Rust version reaches parity (2026-12-19)
 

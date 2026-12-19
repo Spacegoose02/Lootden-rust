@@ -44,3 +44,13 @@ body > main {
   left: calc(50% - 50vw);
   transform: none;
 }
+
+/* The window-width probe (WindowWidth in main.rs): full width, invisible, out of the way. */
+#main .width-probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  pointer-events: none;
+}
