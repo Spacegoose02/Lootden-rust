@@ -4,7 +4,8 @@ Read this first, then [ROADMAP.md](ROADMAP.md) and [PARITY.md](PARITY.md). Updat
 
 ## Status (2026-12-19, end of Phase 0)
 
-Phase 0 is done on branch `phase-0` (not merged; no PR). The workspace builds on Windows,
+Phase 0 is done on branch `phase-0` (not merged; no PR). CI passes (fmt; clippy + tests on Ubuntu
+and Windows; Docker build). The workspace builds on Windows,
 `cargo test --workspace` passes, clippy is clean with `-D warnings`, and the web UI also builds for
 wasm32. The TypeScript app is still the product; nothing here is ready for users.
 
@@ -74,19 +75,16 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 - `dx serve` first load in a hidden/background browser tab can look stuck on "Loading…" until the
   tab is visible; that is the browser throttling the tab, not the app.
 - Release builds for Windows/Linux and a published Docker image are not set up yet (ROADMAP, Phase 0 leftover).
-- CI has not run yet; the first push of `phase-0` triggers it. The Linux apt package list for the
-  desktop crate is a best guess.
 
 ## Next steps (in order)
 
-1. Check the first CI run of `phase-0` and fix anything Linux-specific.
-2. Owner: run the native desktop test on a GPU PC with a controller (step 1 of the recommendation)
+1. Owner: run the native desktop test on a GPU PC with a controller (step 1 of the recommendation)
    and decide the desktop UI approach. Record the result here.
-3. Owner: decide whether new features freeze in the TS app.
-4. Phase 1 starts with the catalogue: port `packages/server/src/catalog` and its tests (library
+2. Owner: decide whether new features freeze in the TS app.
+3. Phase 1 starts with the catalogue: port `packages/server/src/catalog` and its tests (library
    scan, game ids, layouts, packed games, updates/DLC) so `GET /api/games` returns the full
    `GameSummary` identical to TS; then auth (`routes/auth.ts`, sessions, API tokens).
-5. Add a parity harness: run the TS and Rust servers on the same copy of /data and diff the JSON
+4. Add a parity harness: run the TS and Rust servers on the same copy of /data and diff the JSON
    of each ported route.
 
 ## Environment notes (ai-base)
