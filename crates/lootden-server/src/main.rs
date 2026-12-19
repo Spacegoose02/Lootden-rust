@@ -51,6 +51,16 @@ async fn main() -> anyhow::Result<()> {
     );
     spawn_rescans(state.clone(), &config);
     spawn_daily_backups(state.clone());
+    // Finished downloads are imported every minute.
+    let reconciler = state.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            if let Err(e) = reconciler.reconcile().await {
+                tracing::warn!("Download import failed: {e:?}");
+            }
+        }
+    });
 
     let router = app(state, config.web_dir.as_deref());
     let addr = format!("{}:{}", config.host, config.port);

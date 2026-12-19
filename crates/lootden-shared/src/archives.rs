@@ -279,3 +279,127 @@ mod tests {
         assert_eq!(safe_folder_name("..."), "game-untitled");
     }
 }
+
+/// Volumes a split archive set is missing, going by the numbering: a gap ("part3" of
+/// part1..part5), or the first volume when only later ones are there. A missing last volume
+/// can't be told from the names; 7-Zip notices that when it unpacks. (TS `missingArchiveVolumes`.)
+pub fn missing_archive_volumes<S: AsRef<str>>(paths: &[S]) -> Vec<String> {
+    struct Volumes {
+        numbers: std::collections::BTreeSet<u64>,
+        head: bool,
+        make: Box<dyn Fn(u64) -> String>,
+        head_name: Option<String>,
+    }
+    static ZIP_VOL: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^(.*)\.(zip|z(\d{2}))$"));
+    static RAR_VOL: LazyLock<Regex> = LazyLock::new(|| re(r"(?i)^(.*)\.(rar|r(\d{2}))$"));
+    let mut order: Vec<String> = Vec::new();
+    let mut sets: BTreeMap<String, Volumes> = BTreeMap::new();
+    let mut get = |key: String, init: &dyn Fn() -> Volumes| -> String {
+        if !sets.contains_key(&key) {
+            sets.insert(key.clone(), init());
+            order.push(key.clone());
+        }
+        key
+    };
+    let mut adds: Vec<(String, Option<u64>)> = Vec::new();
+    for p in paths {
+        let p = p.as_ref();
+        if let Ok(Some(m)) = PART_RAR.captures(p) {
+            let (base, num) = (m[1].to_string(), m[2].to_string());
+            let width = num.len();
+            let k = get(format!("part:{}", base.to_lowercase()), &|| Volumes {
+                numbers: Default::default(),
+                head: true,
+                make: Box::new({
+                    let base = base.clone();
+                    move |n| format!("{base}.part{n:0width$}.rar")
+                }),
+                head_name: None,
+            });
+            adds.push((k, num.parse().ok()));
+        } else if let Ok(Some(m)) = RAR_VOL.captures(p) {
+            let base = m[1].to_string();
+            let k = get(format!("rar:{}", base.to_lowercase()), &|| Volumes {
+                numbers: Default::default(),
+                head: false,
+                make: Box::new({
+                    let base = base.clone();
+                    move |n| format!("{base}.r{:02}", n - 1)
+                }),
+                head_name: Some(format!("{base}.rar")),
+            });
+            // Old-style RAR: .rar first, then .r00, .r01 ...; numbered here from 1 so .r00 is 1.
+            adds.push((k, m.get(3).and_then(|n| n.as_str().parse::<u64>().ok()).map(|n| n + 1)));
+        } else if let Ok(Some(m)) = NUMBERED.captures(p) {
+            let (base, ext, num) = (m[1].to_string(), m[2].to_string(), m[3].to_string());
+            let k = get(format!("{}:{}", ext.to_lowercase(), base.to_lowercase()), &|| Volumes {
+                numbers: Default::default(),
+                head: true,
+                make: Box::new({
+                    let (base, ext) = (base.clone(), ext.clone());
+                    move |n| format!("{base}.{ext}.{n:03}")
+                }),
+                head_name: None,
+            });
+            adds.push((k, num.parse().ok()));
+        } else if let Ok(Some(m)) = ZIP_VOL.captures(p) {
+            let base = m[1].to_string();
+            let k = get(format!("zip:{}", base.to_lowercase()), &|| Volumes {
+                numbers: Default::default(),
+                head: false,
+                make: Box::new({
+                    let base = base.clone();
+                    move |n| format!("{base}.z{n:02}")
+                }),
+                head_name: Some(format!("{base}.zip")),
+            });
+            adds.push((k, m.get(3).and_then(|n| n.as_str().parse::<u64>().ok())));
+        }
+    }
+    for (k, n) in adds {
+        let s = sets.get_mut(&k).expect("set made above");
+        match n {
+            Some(n) => {
+                s.numbers.insert(n);
+            }
+            None => s.head = true,
+        }
+    }
+    let mut missing = Vec::new();
+    for k in order {
+        let s = &sets[&k];
+        // A plain .rar or .zip on its own isn't split.
+        let Some(&max) = s.numbers.iter().next_back() else {
+            continue;
+        };
+        for n in 1..=max {
+            if !s.numbers.contains(&n) {
+                missing.push((s.make)(n));
+            }
+        }
+        // Old-style RAR needs its .rar (the first volume); a .z01 set needs its .zip (the last one).
+        if !s.head
+            && let Some(h) = &s.head_name
+        {
+            missing.push(h.clone());
+        }
+    }
+    missing
+}
+
+#[cfg(test)]
+mod missing_tests {
+    use super::missing_archive_volumes as m;
+
+    #[test]
+    fn finds_gaps_and_missing_first_volumes() {
+        assert_eq!(m(&["A.part1.rar", "A.part3.rar"]), ["A.part2.rar"]);
+        assert_eq!(m(&["A.part4.rar"]), ["A.part1.rar", "A.part2.rar", "A.part3.rar"]);
+        assert!(m(&["A.part1.rar", "A.part2.rar"]).is_empty());
+        assert_eq!(m(&["G.r00", "G.r02"]), ["G.r01", "G.rar"]);
+        assert!(m(&["G.rar", "G.r00"]).is_empty());
+        assert!(m(&["solo.rar", "solo.zip"]).is_empty());
+        assert_eq!(m(&["x.7z.002"]), ["x.7z.001"]);
+        assert_eq!(m(&["P.z01"]), ["P.zip"]);
+    }
+}

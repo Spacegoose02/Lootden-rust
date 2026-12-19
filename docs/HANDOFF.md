@@ -20,10 +20,33 @@ it "works pretty good"; Down in a non-full-screen window moved diagonally, which
 
 Milestone 1 (library scanner) was done on Underwood-51; **milestones 2 (sign-in), 3 (file
 downloads), 4 (settings), 5 (sign-in screen), 6 (passkeys), 7 (OIDC), 8 (metadata sources) and
-9 (backups)** were done on ai-base on 2026-12-19; that is the whole list the owner gave. `cargo fmt`,
+9 (backups)** were done on ai-base on 2026-12-19; that is the whole list the owner gave. Then
+**milestone 10 (download connectors)**, from the next list (10 connectors, 11 side-by-side check). `cargo fmt`,
 `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` and the wasm check
 (`cargo clippy -p lootden-ui --features web --target wasm32-unknown-unknown -D warnings`) all
 pass on ai-base. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
+
+Done in milestone 10 (download connectors):
+
+- `src/downloads/` ports packages/server/src/connectors and routes/downloads.ts:
+  `settings.rs` (the "connectors" settings row, TS defaults, merge, validation messages, secrets
+  masked as `********` and kept when sent back), `torrent.rs` (magnet / .torrent info hash,
+  following indexer links hop by hop without auto-redirects, release rules and judging),
+  `clients.rs` (qBittorrent, Transmission, Deluge, SABnzbd, Prowlarr; whole-number JSON like JS),
+  `tidy.rs` (junk removal, unpacking with 7-Zip, repack to zip/folder, Inno Setup installers via
+  innoextract, incomplete-download and fake-archive checks), `manager.rs` (path mappings, grab,
+  list, pause/resume/remove, reconcile = import finished downloads, the downloads folder list,
+  import and skip, staging folders `.import-<id>` kept for retry after a failed move, adopting an
+  older random-id staging folder), `mod.rs` (routes). Reconcile runs every 60 s (main.rs) and
+  in the background after `GET /api/downloads`.
+- New config: `LOOTDEN_TORRENT_VERIFY_MS` (TS `GM_TORRENT_VERIFY_MS`, default 1000).
+- Shared: `links.rs` (download link kind and title), `missing_archive_volumes` in archives.rs.
+- Tests: `tests/downloads.rs` ports downloads.test.ts (17 tests) against the same fake
+  qBittorrent / SABnzbd / Prowlarr, through a fake `Fetch`. The Inno Setup test uses a fake
+  innoextract (`.cmd` on Windows, shell script elsewhere). 7-Zip tests skip when 7-Zip is missing.
+- Not ported (on purpose, listed in PARITY): the Download Manager for file-host links
+  (`POST /api/downloads/link` refuses them with a message), the virus scan before import
+  (scan.ts), wanted list / alerts / itch / Nexus / HLTB sections (kept as raw JSON in settings).
 
 Done in milestone 9 (backups):
 
@@ -439,9 +462,9 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 
 ## Next steps (in order)
 
-0. Phase 1, on ai-base: download connectors (routes/downloads.ts, connectors/*, the biggest
-   remaining Phase 1 item), then the side-by-side check against the TS server on a copy of
-   /data (diff the JSON of every ported route). The owner's list (milestones 2-9) is done.
+0. Phase 1, on ai-base: the side-by-side check against the TS server on a copy of a data
+   folder (milestone 11, scripts/compare-servers; diff the JSON of every ported GET route).
+   Download connectors (milestone 10) are done; the file-host Download Manager is still to port.
    On Underwood-51: the native sign-in checks listed under milestone 5.
 1. Profile desktop start (aim ~1 s): time wgpu device creation vs. stylesheet parse vs. first
    layout (`tracing` feature on dioxus-native), and try loading only the CSS the desktop uses.

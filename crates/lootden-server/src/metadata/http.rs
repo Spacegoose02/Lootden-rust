@@ -18,6 +18,8 @@ pub struct Req {
     pub headers: Vec<(String, String)>,
     pub body: Option<Vec<u8>>,
     pub timeout: Duration,
+    /// Follow redirects (the default); off to see a redirect's Location (torrent links).
+    pub follow_redirects: bool,
 }
 
 impl Req {
@@ -28,6 +30,7 @@ impl Req {
             headers: Vec::new(),
             body: None,
             timeout: Duration::from_secs(20),
+            follow_redirects: true,
         }
     }
 
@@ -41,6 +44,11 @@ impl Req {
 
     pub fn header(mut self, k: &str, v: impl Into<String>) -> Self {
         self.headers.push((k.to_string(), v.into()));
+        self
+    }
+
+    pub fn no_redirects(mut self) -> Self {
+        self.follow_redirects = false;
         self
     }
 
@@ -82,15 +90,22 @@ pub trait Fetch: Send + Sync {
 /// The network, through reqwest.
 pub struct Network {
     client: reqwest::Client,
+    /// The same, without following redirects.
+    manual: reqwest::Client,
 }
 
 impl Default for Network {
     fn default() -> Self {
-        Self {
-            client: reqwest::Client::builder()
+        let make = |policy| {
+            reqwest::Client::builder()
                 .user_agent(concat!("LootDen/", env!("CARGO_PKG_VERSION")))
+                .redirect(policy)
                 .build()
-                .unwrap_or_default(),
+                .unwrap_or_default()
+        };
+        Self {
+            client: make(reqwest::redirect::Policy::default()),
+            manual: make(reqwest::redirect::Policy::none()),
         }
     }
 }
@@ -99,7 +114,12 @@ impl Fetch for Network {
     fn fetch(&self, req: Req) -> BoxFuture<'_, Result<Resp, String>> {
         Box::pin(async move {
             let method = reqwest::Method::from_bytes(req.method.as_bytes()).map_err(|e| e.to_string())?;
-            let mut r = self.client.request(method, &req.url).timeout(req.timeout);
+            let client = if req.follow_redirects {
+                &self.client
+            } else {
+                &self.manual
+            };
+            let mut r = client.request(method, &req.url).timeout(req.timeout);
             for (k, v) in &req.headers {
                 r = r.header(k, v);
             }

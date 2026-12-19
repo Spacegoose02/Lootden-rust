@@ -6,6 +6,7 @@
 //! package's pure functions; keep them in step with it.
 
 pub mod archives;
+pub mod links;
 pub mod packages;
 pub mod platforms;
 pub mod raccoon;
@@ -13,7 +14,8 @@ pub mod raccoon;
 use serde::{Deserialize, Serialize};
 
 pub use archives::{
-    ArchiveKind, ArchiveSet, SetupKind, archive_kind_of, group_archive_sets, safe_folder_name, setup_kind_of,
+    ArchiveKind, ArchiveSet, SetupKind, archive_kind_of, group_archive_sets, missing_archive_volumes, safe_folder_name,
+    setup_kind_of,
 };
 pub use packages::{
     KindReason, PackageInfo, PackageKind, compare_version, package_info, version_from_files, version_from_name,

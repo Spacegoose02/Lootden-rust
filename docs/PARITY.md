@@ -12,7 +12,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 
 - [x] Scans and watches a games folder, one folder or archive per game.
 - [x] Pulls covers, descriptions, genres, age ratings and controller support from IGDB, RAWG, Steam, PCGamingWiki and SteamGridDB, and for console games ScreenScra...
-- [ ] Installers and disc images: Inno Setup installers (most GOG games) are installed on the server while a download is imported.
+- [~] Installers and disc images: Inno Setup installers (most GOG games) are installed on the server while a download is imported.
 - [ ] Updates and DLC are kept on their own page and applied over an installed game with a backup, so they can be undone.
 - [ ] Time to beat from HowLongToBeat, with IGDB's times as the fallback.
 - [ ] ProtonDB and Steam Deck badges on Steam games' pages.
@@ -84,7 +84,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 ### Wishlist, downloads and backups
 
 - [ ] Wishlist prices: with a free IsThereAnyDeal key, each wishlist game shows its cheapest shop right now and its lowest price ever, and LootDen alerts you (bell...
-- [ ] Optional download tools for admins: Prowlarr search, qBittorrent, Transmission, Deluge and SABnzbd, a download manager for direct file-host links, import cle...
+- [~] Optional download tools for admins: Prowlarr search, qBittorrent, Transmission, Deluge and SABnzbd, a download manager for direct file-host links, import cle...
 - [~] Export and backup: download your library as a spreadsheet (CSV) or JSON from Profile; daily database backups (kept for as many days as you choose), download,...
 
 ### Bandit (AI helper)
@@ -213,16 +213,16 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### downloads.ts
 
-- [ ] `GET /api/connectors`
-- [ ] `POST /api/connectors/:name/test`
-- [ ] `GET /api/downloads/search`
-- [ ] `POST /api/downloads`
-- [ ] `POST /api/downloads/link`
-- [ ] `GET /api/downloads/folder`
-- [ ] `POST /api/downloads/folder/import`
-- [ ] `POST /api/downloads/folder/skip`
-- [ ] `GET /api/downloads`
-- [ ] `POST /api/downloads/:id`
+- [x] `GET /api/connectors`
+- [x] `POST /api/connectors/:name/test`
+- [x] `GET /api/downloads/search`
+- [x] `POST /api/downloads`
+- [~] `POST /api/downloads/link` (torrents and NZBs; file-host links wait for the Download Manager)
+- [x] `GET /api/downloads/folder`
+- [x] `POST /api/downloads/folder/import`
+- [x] `POST /api/downloads/folder/skip`
+- [x] `GET /api/downloads`
+- [x] `POST /api/downloads/:id`
 
 ### emulation.ts
 

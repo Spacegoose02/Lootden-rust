@@ -33,6 +33,9 @@ pub struct Config {
     pub oidc: Oidc,
     /// Metadata service keys from the environment; Settings, Integrations can override them.
     pub keys: ServiceKeys,
+    /// How long to wait between checks that a torrent client listed a new torrent
+    /// (`LOOTDEN_TORRENT_VERIFY_MS`, 1000; tests make it short).
+    pub torrent_verify_ms: u64,
     /// Look up metadata for new games automatically (`LOOTDEN_METADATA_AUTO`, on).
     pub metadata_auto: bool,
     /// Trusted reverse-proxy login (TinyAuth, Authelia, Authentik forward auth).
@@ -128,6 +131,7 @@ impl Config {
                 thegamesdb_api_key: var("THEGAMESDB_API_KEY").unwrap_or_default(),
                 launchbox: var("LAUNCHBOX").map(|v| bool_var(&v)).unwrap_or(false),
             },
+            torrent_verify_ms: var("TORRENT_VERIFY_MS").and_then(|v| v.parse().ok()).unwrap_or(1000),
             metadata_auto: var("METADATA_AUTO").map(|v| bool_var(&v)).unwrap_or(true),
             header_auth: HeaderAuth {
                 user_header: var("AUTH_HEADER_USER").unwrap_or_default().to_lowercase(),

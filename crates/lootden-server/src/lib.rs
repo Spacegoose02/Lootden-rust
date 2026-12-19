@@ -9,6 +9,7 @@ pub mod config;
 pub mod db;
 pub mod demo;
 pub mod disk;
+pub mod downloads;
 pub mod files;
 pub mod http;
 pub mod images;
@@ -71,6 +72,8 @@ pub struct AppState {
     pub web_csp: Arc<std::sync::RwLock<String>>,
     /// Metadata sources, the lookup queue and outgoing HTTP.
     pub metadata: Arc<metadata::MetadataService>,
+    /// Imports in flight from the download clients and the downloads folder.
+    pub downloads: Arc<downloads::DownloadManager>,
     /// One scan at a time; callers that arrive during a scan wait for the next one.
     scan_lock: Arc<tokio::sync::Mutex<()>>,
 }
@@ -87,6 +90,7 @@ impl AppState {
         let meta = metadata::MetadataService::new(fetch, &live.get(), &config.data_dir);
         Ok(Self {
             metadata: Arc::new(meta),
+            downloads: Default::default(),
             settings: Arc::new(live),
             web_csp: Arc::new(std::sync::RwLock::new(http::web_ui_csp(None))),
             db: Arc::new(Mutex::new(conn)),
@@ -179,6 +183,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(oidc::routes())
         .merge(metadata::routes::routes())
         .merge(backups::routes())
+        .merge(downloads::routes())
         .route("/api/games", get(list_games))
         .route("/api/games/{id}", get(get_game).patch(patch_game))
         .route("/api/games/{id}/package", put(put_package))
