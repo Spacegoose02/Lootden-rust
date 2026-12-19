@@ -1,0 +1,557 @@
+# Parity with the TypeScript app
+
+What the Rust rewrite has of the TS app (github.com/Spacegoose02/lootden, `main`).
+Status: `[ ]` not started, `[~]` in progress (exists, not yet identical to TS), `[x]` done (same behaviour and JSON as TS, with the TS tests for it ported).
+
+Update this file with every change that adds or completes a feature or route.
+Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/routes/*.ts`; when the TS app gains features, add them here.
+
+## Features (from docs/FEATURES.md)
+
+### Library and metadata
+
+- [ ] Scans and watches a games folder, one folder or archive per game.
+- [ ] Pulls covers, descriptions, genres, age ratings and controller support from IGDB, RAWG, Steam, PCGamingWiki and SteamGridDB, and for console games ScreenScra...
+- [ ] Installers and disc images: Inno Setup installers (most GOG games) are installed on the server while a download is imported.
+- [ ] Updates and DLC are kept on their own page and applied over an installed game with a backup, so they can be undone.
+- [ ] Time to beat from HowLongToBeat, with IGDB's times as the fallback.
+- [ ] ProtonDB and Steam Deck badges on Steam games' pages.
+- [ ] Manuals: PDFs that come with a game show as "Read the manual" on its page and open full screen (B closes them).
+- [ ] Organizing: your own tags and custom fields (like "Mods installed"), favourites, hiding games, and Select… on the Library page to tag, favourite, hide, set a...
+- [ ] Admins can delete a game from its page.
+- [ ] Steam Workshop items for PC games, added to the game's mods folder by the desktop app (games whose Workshop allows anonymous downloads).
+
+### Web UI
+
+- [ ] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes.
+- [ ] Video previews and attract mode: resting on a game in the library plays its trailer muted (from Steam, IGDB or RAWG), and its page shows the trailer.
+- [ ] Other languages: menus and the main pages in Spanish, French, German or Portuguese, picked per device under Settings, Appearance (the default follows the dev...
+- [ ] Install it as an app: on a phone or PC, Add to Home Screen or Install app in the browser menu.
+
+### Desktop app (Windows and Linux)
+
+- [ ] Desktop app for Windows and Linux: download with resume, unpack zip/7z/rar, delete the archives, play, track play time, uninstall.
+- [ ] Download queue, speed limit and overnight downloads (desktop app, Profile, This computer): downloads run one at a time (or two or three), can be moved to the...
+- [ ] Copy games between PCs at home: when another PC in the house has a game installed (at the library's version) and was last signed in by an admin or by you, th...
+- [ ] Verify files and Repair: a game's page checks every file against the list made when it was installed, and downloads only the missing or damaged ones again.
+- [ ] Windows games on Linux: the app downloads Proton-GE from GitHub (checked against its SHA-512) and starts each Windows game through Proton or Wine with its ow...
+- [ ] Add to Steam: puts the PC's LootDen games in Steam as non-Steam games with their covers, so they show in Big Picture and the Steam Deck's Game Mode.
+- [ ] Launch options (desktop app, per PC): extra ways to start a game, such as SMAPI for Stardew Valley or a mod launcher that has to wait for GTA V to load first...
+- [ ] Discord status, launch splash and pause: show what you're playing on Discord, cover the screen with the game's art while it loads (handheld mode or always), ...
+- [ ] Philips Hue Sync while you play (Windows): LootDen opens the Hue Sync PC app when a game starts and closes it when the last game closes, so the lights sync o...
+- [ ] Screenshots on this PC: a game's Steam and Xbox Game Bar screenshots show on its page in the app, one click from the family wall.
+
+### Android, command line and Playnite
+
+- [ ] Android app for handhelds like the Retroid Pocket: installs console games and plays them in RetroArch or standalone emulators, RetroArch saves shared with yo...
+- [ ] `lootden` command-line client and a Playnite plugin.
+
+### Emulation
+
+- [ ] Emulation: console games in their own section.
+- [ ] ROM checks: upload No-Intro and Redump DATs under Emulation, Emulators and BIOS, and each console game gets a "Verified dump" badge when its files match a kn...
+- [ ] Save states follow you: in the browser player, Save State and Load State use a slot on your profile, so a state saved on the laptop loads on the TV.
+- [ ] Recomps: native PC versions of console games (Zelda 64: Recompiled, Star Fox 64: Recompiled).
+
+### Family, kids and PCs
+
+- [ ] Profiles: local accounts, OIDC or forward-auth sign-in, kid profiles that only see kid-safe games, per-profile play time, backlog and journal.
+- [ ] Two-step sign-in: an authenticator app (with recovery codes) or passkeys under Profile.
+- [ ] Playing now: Home shows who is playing what, on which PC, for how long and with how much play time left, including Steam, Epic, GOG and other launchers' game...
+- [ ] Send to PC: on a game's page, pick a PC in the house and its app downloads and installs the game by itself, or when that PC next comes on.
+- [ ] PCs: which PCs are on, free space per drive, and Wake-on-LAN to switch one on.
+- [ ] Game night: pick who's playing and get games you can all play together (co-op, kid-safe when kids play, installed for most of you first), a "Surprise us" spi...
+- [ ] Family wall: press Ctrl+Shift+S while playing to share a screenshot with the family (or upload one from a phone), with emoji reactions.
+- [ ] Game requests: anyone can ask for a game, and an admin approves it onto the wanted list.
+
+### Saves, achievements and play history
+
+- [ ] Save backups to the server when a game closes, restored on another PC.
+- [ ] Save backups for other stores' games: the app finds Steam, GOG, Epic, Rockstar and other games' saves through Ludusavi's list of save locations, backs them u...
+- [ ] Game achievements from Steam, Xbox (OpenXBL) and RetroAchievements (for emulated games) on each game's page, with rarity, a profile summary and a family "Ach...
+- [ ] Play history: every session per game (when, which PC, how long), and charts of play time per day, weekday, hour, genre and PC on Library, Stats.
+
+### Other stores and streaming
+
+- [ ] More stores: Amazon Games, Battle.net, the Rockstar Games Launcher and the Riot Client's installed games show up and start from LootDen; Humble Bundle (DRM-f...
+- [ ] Stream to the TV: with Sunshine on the gaming PC, LootDen adds its games to Sunshine; a TV PC or laptop with Moonlight gets a 📺 Stream button on game pages.
+- [ ] Xbox remote play: stream the games on your own Xbox to the desktop app, in LootDen's own player.
+
+### Wishlist, downloads and backups
+
+- [ ] Wishlist prices: with a free IsThereAnyDeal key, each wishlist game shows its cheapest shop right now and its lowest price ever, and LootDen alerts you (bell...
+- [ ] Optional download tools for admins: Prowlarr search, qBittorrent, Transmission, Deluge and SABnzbd, a download manager for direct file-host links, import cle...
+- [ ] Export and backup: download your library as a spreadsheet (CSV) or JSON from Profile; daily database backups (kept for as many days as you choose), download,...
+
+### Bandit (AI helper)
+
+- [ ] Bandit, an AI gaming helper (a raccoon, of course) in the corner of every page: tips and hints for the game you're looking at, with kid-safe answers on kid p...
+
+### Chat, smart home and alerts
+
+- [ ] Den Duty link (the family chore tracker): Den Duty time-outs can lock games (or only Roblox), games can wait until today's chores are done, game time bought ...
+- [ ] Family chat (Dendrop): Share to chat and "Who wants to play?" on game pages, requests with Approve and Decline buttons, kids' more-time asks answered with +1...
+- [ ] Home Assistant: sensors over MQTT (with discovery) for who's playing what, games, PCs online and downloads, plus controls: a "games allowed" switch and a +30...
+- [ ] Discord: a channel webhook gets new games, game nights (with a reminder an hour before), rare achievements and finished games.
+- [ ] More alerts: a game installed on a PC, a kid reaching today's play time while playing, game night starting within the hour, and a save backup that failed.
+
+## Server API routes (from packages/server/src/routes)
+
+Every route must keep its path, method and JSON shape: the Android app, the Playnite plugin and the TS desktop app call them.
+Also in app.ts: `GET /api/health`, served by Rust already (same `status`, `version`, `apiVersion` as TS, plus `schemaVersion`).
+
+### achievements.ts
+
+- [ ] `GET /api/games/:id/achievements`
+- [ ] `GET /api/store-games/:addon/:id/achievements`
+- [ ] `GET /api/me/achievements`
+- [ ] `GET /api/family/achievements`
+- [ ] `GET /api/games/:id/sessions`
+- [ ] `GET /api/me/play-history`
+
+### addons.ts
+
+- [ ] `GET /api/addons`
+- [ ] `POST /api/addons/:id/sync`
+- [ ] `DELETE /api/addons/:id/account`
+- [ ] `PUT /api/addons/:id`
+- [ ] `POST /api/addons/steam/signin`
+- [ ] `GET /api/store-games`
+- [ ] `GET /api/store-games/plays`
+- [ ] `POST /api/store-games/:addon/:externalId/played`
+- [ ] `GET /api/store-games/custom`
+- [ ] `GET /api/store-games/:addon/:externalId`
+- [ ] `PUT /api/store-games/:addon/:externalId`
+- [ ] `POST /api/store-games/:addon/:externalId/refresh`
+- [ ] `GET /api/store-games/:addon/:externalId/matches`
+- [ ] `GET /api/store-games/:addon/:externalId/artwork/:kind`
+- [ ] `PUT /api/store-games/:addon/:externalId/artwork/:kind`
+- [ ] `DELETE /api/store-games/:addon/:externalId/artwork/:kind`
+
+### arcade.ts
+
+- [ ] `GET /api/arcade/link/:id`
+- [ ] `POST /api/arcade/link/:id/join`
+- [ ] `POST /api/arcade/link/:id/leave`
+
+### auth.ts
+
+- [ ] `GET /api/auth/providers`
+- [ ] `POST /api/auth/setup`
+- [ ] `POST /api/auth/login`
+- [ ] `POST /api/auth/login/mfa`
+- [ ] `POST /api/auth/passkey/options`
+- [ ] `POST /api/auth/passkey`
+- [ ] `GET /api/me/security`
+- [ ] `POST /api/me/security/totp`
+- [ ] `POST /api/me/security/totp/confirm`
+- [ ] `POST /api/me/security/totp/off`
+- [ ] `POST /api/me/security/recovery`
+- [ ] `POST /api/me/security/passkeys/options`
+- [ ] `POST /api/me/security/passkeys`
+- [ ] `DELETE /api/me/security/passkeys/:id`
+- [ ] `DELETE /api/users/:id/mfa`
+- [ ] `POST /api/auth/pair`
+- [ ] `POST /api/auth/pair/redeem`
+- [ ] `POST /api/auth/logout`
+- [ ] `GET /api/auth/oidc/login`
+- [ ] `GET /api/auth/oidc/link`
+- [ ] `GET /api/auth/oidc/callback`
+- [ ] `GET state`
+- [ ] `GET /api/auth/oidc/app`
+
+### chat.ts
+
+- [ ] `GET /api/chat`
+- [ ] `GET /api/chat/channels`
+- [ ] `POST /api/chat/test`
+- [ ] `GET /api/chat/status`
+- [ ] `GET /api/chat/family`
+- [ ] `POST /api/chat/family`
+- [ ] `POST /api/chat/share`
+- [ ] `POST /api/chat/lfg`
+
+### clients.ts
+
+- [ ] `GET /api/clients`
+- [ ] `GET /api/clients/source`
+- [ ] `GET /api/clients/:name`
+- [ ] `PUT /api/clients/:name`
+- [ ] `DELETE /api/clients/:name`
+- [ ] `POST /api/clients/github`
+- [ ] `GET /api/clients/github`
+
+### denduty.ts
+
+- [ ] `GET /api/denduty`
+- [ ] `POST /api/denduty/sync`
+
+### direct.ts
+
+- [ ] `GET /api/direct`
+- [ ] `POST /api/direct/check`
+- [ ] `POST /api/direct`
+- [ ] `POST /api/direct/:id`
+
+### discover.ts
+
+- [ ] `GET /api/calendar`
+- [ ] `POST /api/calendar/entries`
+- [ ] `DELETE /api/calendar/entries/:id`
+- [ ] `GET /api/discover/free`
+- [ ] `POST /api/discover/free/itch`
+- [ ] `GET /api/discover`
+- [ ] `GET /api/discover/game/:provider/:id`
+- [ ] `GET /api/discover/search`
+- [ ] `GET /api/videos`
+- [ ] `GET /api/videos/groups`
+
+### downloads.ts
+
+- [ ] `GET /api/connectors`
+- [ ] `POST /api/connectors/:name/test`
+- [ ] `GET /api/downloads/search`
+- [ ] `POST /api/downloads`
+- [ ] `POST /api/downloads/link`
+- [ ] `GET /api/downloads/folder`
+- [ ] `POST /api/downloads/folder/import`
+- [ ] `POST /api/downloads/folder/skip`
+- [ ] `GET /api/downloads`
+- [ ] `POST /api/downloads/:id`
+
+### emulation.ts
+
+- [ ] `GET /api/emulation`
+- [ ] `GET /api/recomps`
+- [ ] `GET /api/recomps/:id/release`
+- [ ] `GET /api/recomps/:id/file`
+- [ ] `POST /api/recomps`
+- [ ] `DELETE /api/recomps/:id`
+- [ ] `GET /api/emulation/ps2-browser`
+- [ ] `GET /api/games/:id/play`
+- [ ] `GET /api/emulation/bios`
+- [ ] `GET /api/emulation/bios/:name`
+- [ ] `PUT /api/emulation/bios/:name`
+- [ ] `DELETE /api/emulation/bios/:name`
+- [ ] `GET /api/emulation/dats`
+- [ ] `POST /api/emulation/dats`
+- [ ] `DELETE /api/emulation/dats/:id`
+- [ ] `POST /api/emulation/rom-check`
+- [ ] `GET /api/games/:id/rom-check`
+- [ ] `POST /api/games/:id/rom-check`
+
+### extras.ts
+
+- [ ] `GET /api/alerts`
+- [ ] `POST /api/alerts/read`
+- [ ] `POST /api/alerts/test`
+- [ ] `GET /api/scans`
+- [ ] `POST /api/scans/:id`
+- [ ] `POST /api/scans/test`
+- [ ] `POST /api/wanted/run`
+- [ ] `PUT /api/wishlist/:id`
+- [ ] `POST /api/wishlist/:id/search`
+- [ ] `POST /api/wishlist/:id/grab`
+- [ ] `PUT /api/wishlist/steam/auto`
+- [ ] `GET /api/updates`
+- [ ] `GET /api/games/:id/version`
+- [ ] `POST /api/games/:id/version`
+- [ ] `GET /api/games/:id/journal`
+- [ ] `PUT /api/games/:id/journal`
+- [ ] `POST /api/games/:id/journal/entries`
+- [ ] `DELETE /api/journal/entries/:id`
+- [ ] `GET /api/backlog`
+- [ ] `GET /api/backlog/roulette`
+- [ ] `GET /api/games/:id/time-to-beat`
+- [ ] `GET /api/games/:id/mods`
+- [ ] `POST /api/mods/test`
+- [ ] `GET /api/stats/library`
+
+### family.ts
+
+- [ ] `GET /api/family/settings`
+- [ ] `GET /api/me/allowance`
+- [ ] `GET /api/users/:id/limits`
+- [ ] `PUT /api/users/:id/limits`
+- [ ] `POST /api/users/:id/bonus`
+- [ ] `PUT /api/users/:id/paused`
+- [ ] `GET /api/family/paused`
+- [ ] `GET /api/games/:id/earners`
+- [ ] `PUT /api/games/:id/earners`
+- [ ] `GET /api/games/:id/lock`
+- [ ] `GET /api/time-requests`
+- [ ] `POST /api/time-requests`
+- [ ] `POST /api/time-requests/:id/approve`
+- [ ] `POST /api/time-requests/:id/decline`
+- [ ] `GET /api/me/progress`
+- [ ] `GET /api/users/:id/card`
+- [ ] `GET /api/me/celebrations`
+- [ ] `POST /api/me/celebrations/seen`
+- [ ] `POST /api/me/roulette`
+- [ ] `GET /api/family/recap`
+- [ ] `GET /api/shelves`
+- [ ] `POST /api/shelves`
+- [ ] `PATCH /api/shelves/:id`
+- [ ] `DELETE /api/shelves/:id`
+- [ ] `PUT /api/shelves/:id/games/:gameId`
+- [ ] `DELETE /api/shelves/:id/games/:gameId`
+- [ ] `GET /api/games/:id/shelves`
+
+### gamenight.ts
+
+- [ ] `GET /api/game-nights`
+- [ ] `POST /api/game-nights/suggest`
+- [ ] `POST /api/game-nights/share-pick`
+- [ ] `PUT /api/game-nights/:id/players/:userId`
+- [ ] `DELETE /api/game-nights/:id`
+- [ ] `POST /api/game-nights/feed/reset`
+- [ ] `GET /api/game-nights/feed/:key/game-nights.ics`
+
+### games.ts
+
+- [~] `GET /api/games`
+- [ ] `GET /api/genres`
+- [ ] `GET /api/platforms`
+- [ ] `GET /api/home`
+- [~] `GET /api/games/:id`
+- [ ] `GET /api/games/:id/updates`
+- [ ] `GET /api/games/:id/screenshots/:index`
+- [ ] `GET /api/games/:id/artwork/:kind`
+- [ ] `PUT /api/games/:id/artwork/:kind`
+- [ ] `DELETE /api/games/:id/artwork/:kind`
+- [ ] `PUT /api/games/:id/prepared`
+- [ ] `GET /api/games/:id/prepared/parts/:upload`
+- [ ] `PUT /api/games/:id/prepared/parts/:upload`
+- [ ] `POST /api/games/:id/prepared/parts/:upload/finish`
+- [ ] `GET /api/library/dlc`
+- [ ] `POST /api/games/:id/share-dlc`
+- [ ] `POST /api/library/dlc/:ticket/fail`
+- [ ] `GET /api/library/refresh`
+- [ ] `POST /api/games/:id/refresh`
+- [ ] `POST /api/library/refresh/:ticket/fail`
+- [ ] `DELETE /api/games/:id`
+- [ ] `PUT /api/games/:id/package`
+- [ ] `GET /api/metadata/status`
+- [ ] `POST /api/metadata/refresh`
+- [ ] `POST /api/games/:id/metadata/refresh`
+- [ ] `GET /api/games/:id/metadata/search`
+- [ ] `PUT /api/games/:id/metadata`
+- [ ] `DELETE /api/games/:id/metadata`
+- [ ] `GET /api/library/stats`
+- [ ] `POST /api/library/rescan`
+
+### helper.ts
+
+- [ ] `GET /api/helper/settings`
+- [ ] `GET /api/helper/usage`
+- [ ] `GET /api/users/:id/helper`
+- [ ] `PUT /api/users/:id/helper`
+- [ ] `GET /api/me/helper`
+- [ ] `PUT /api/me/helper`
+- [ ] `POST /api/helper/chat`
+- [ ] `POST /api/helper/action`
+
+### integrations.ts
+
+- [ ] `GET /api/compat/steam/:appId`
+- [ ] `GET /api/wishlist/prices`
+- [ ] `POST /api/wishlist/prices/check`
+- [ ] `PUT /api/wishlist/:id/target`
+- [ ] `GET /api/homeassistant`
+- [ ] `POST /api/homeassistant/test`
+- [ ] `GET /api/homeassistant/pcs`
+- [ ] `GET /api/discord`
+- [ ] `POST /api/discord/test`
+
+### licences.ts
+
+- [ ] `GET /api/games/:id/licences`
+- [ ] `GET /api/games/:id/licences/:name`
+- [ ] `PUT /api/games/:id/licences/:name`
+- [ ] `DELETE /api/games/:id/licences/:name`
+
+### live.ts
+
+- [ ] `GET /api/events`
+
+### media.ts
+
+- [ ] `GET /api/games/:id/manuals`
+- [ ] `GET /api/games/:id/manual`
+- [ ] `GET /api/games/:id/manuals/:index/:name`
+- [ ] `PUT /api/games/:id/manual`
+- [ ] `DELETE /api/games/:id/manual`
+- [ ] `GET /api/games/:id/preview`
+
+### news.ts
+
+- [ ] `GET /api/news`
+- [ ] `GET /api/news/feeds`
+- [ ] `POST /api/news/feeds`
+- [ ] `DELETE /api/news/feeds/:id`
+
+### organize.ts
+
+- [ ] `GET /api/me/marks`
+- [ ] `GET /api/me/tags`
+- [ ] `PATCH /api/me/marks/:key`
+- [ ] `POST /api/me/marks/bulk`
+- [ ] `GET /api/me/export/library.json`
+- [ ] `GET /api/me/export/library.csv`
+- [ ] `GET /api/backups`
+- [ ] `PUT /api/backups/settings`
+- [ ] `POST /api/backups`
+- [ ] `POST /api/backups/upload`
+- [ ] `GET /api/backups/:name`
+- [ ] `DELETE /api/backups/:name`
+- [ ] `POST /api/backups/:name/restore`
+- [ ] `DELETE /api/backups/restore`
+
+### presence.ts
+
+- [ ] `POST /api/me/presence`
+- [ ] `GET /api/family/now-playing`
+- [ ] `POST /api/pcs/:device/message`
+- [ ] `POST /api/pcs/:device/close`
+- [ ] `POST /api/family/now-playing/:id/bonus`
+- [ ] `POST /api/pcs/:device/install`
+- [ ] `POST /api/games/:id/peer-source`
+- [ ] `GET /api/pcs/targets`
+- [ ] `GET /api/games/:id/stream-hosts`
+- [ ] `POST /api/games/:id/stream-pick`
+- [ ] `GET /api/pcs`
+- [ ] `POST /api/pcs/:device/wake`
+- [ ] `PUT /api/pcs/:device/mac`
+- [ ] `DELETE /api/pcs/:device`
+
+### push.ts
+
+- [ ] `GET /api/push`
+- [ ] `POST /api/push/subscribe`
+- [ ] `POST /api/push/unsubscribe`
+- [ ] `POST /api/push/test`
+
+### requests.ts
+
+- [ ] `GET /api/requests`
+- [ ] `POST /api/requests`
+- [ ] `POST /api/requests/:id/approve`
+- [ ] `POST /api/requests/:id/decline`
+- [ ] `DELETE /api/requests/:id`
+
+### roblox.ts
+
+- [ ] `GET /api/roblox`
+- [ ] `POST /api/roblox/lookup`
+- [ ] `POST /api/roblox`
+- [ ] `PUT /api/roblox/:id`
+- [ ] `PUT /api/roblox/:id/cover`
+- [ ] `DELETE /api/roblox/:id/cover`
+- [ ] `POST /api/roblox/:id/refresh`
+- [ ] `DELETE /api/roblox/:id`
+
+### saves.ts
+
+- [ ] `GET /api/saves`
+- [ ] `GET /api/games/:id/saves`
+- [ ] `POST /api/games/:id/saves`
+- [ ] `GET /api/games/:id/saves/:saveId`
+- [ ] `DELETE /api/games/:id/saves/:saveId`
+- [ ] `POST /api/games/:id/saves/failed`
+- [ ] `PUT /api/games/:id/save-path`
+- [ ] `GET /api/games/:id/save-path/suggest`
+- [ ] `GET /api/store-games/:addon/:id/save-paths`
+- [ ] `GET /api/store-games/:addon/:id/saves`
+- [ ] `POST /api/store-games/:addon/:id/saves`
+- [ ] `GET /api/store-games/:addon/:id/saves/:saveId`
+- [ ] `DELETE /api/store-games/:addon/:id/saves/:saveId`
+
+### screenshots.ts
+
+- [ ] `POST /api/screenshots`
+- [ ] `GET /api/screenshots`
+- [ ] `GET /api/screenshots/:id/image`
+- [ ] `POST /api/screenshots/:id/react`
+- [ ] `DELETE /api/screenshots/:id`
+- [ ] `GET /api/family/wall`
+
+### settings.ts
+
+- [ ] `GET /api/settings/integrations`
+- [ ] `POST /api/settings/integrations/:name/test`
+
+### sources.ts
+
+- [ ] `GET /api/sources`
+- [ ] `POST /api/sources/:id/test`
+- [ ] `GET /api/sources/latest`
+- [ ] `POST /api/sources/download`
+- [ ] `GET /api/sources/for`
+
+### stardewmods.ts
+
+- [ ] `GET /api/stardew-mods`
+- [ ] `POST /api/stardew-mods`
+- [ ] `GET /api/stardew-mods/:id/file`
+- [ ] `PATCH /api/stardew-mods/:id`
+- [ ] `DELETE /api/stardew-mods/:id`
+- [ ] `PUT /api/stardew-mods/report`
+- [ ] `DELETE /api/stardew-mods/pcs/:device`
+
+### truckmodlist.ts
+
+- [ ] `GET /api/truck-mod-list`
+- [ ] `POST /api/truck-mod-list/import`
+- [ ] `POST /api/truck-mod-list/workshop`
+- [ ] `POST /api/truck-mod-list/check-workshop`
+- [ ] `DELETE /api/truck-mod-list/:id`
+- [ ] `GET /api/truck-load-orders`
+- [ ] `PUT /api/truck-load-orders`
+- [ ] `DELETE /api/truck-load-orders/:id`
+
+### truckmods.ts
+
+- [ ] `GET /api/truck-mods`
+- [ ] `POST /api/truck-mods`
+- [ ] `GET /api/truck-mods/:id/file`
+- [ ] `PATCH /api/truck-mods/:id`
+- [ ] `DELETE /api/truck-mods/:id`
+
+### users.ts
+
+- [ ] `GET /api/avatars/:seed`
+- [ ] `GET /api/me`
+- [ ] `PATCH /api/me`
+- [ ] `POST /api/me/password`
+- [ ] `GET /api/me/sso`
+- [ ] `POST /api/me/sso/header`
+- [ ] `DELETE /api/me/sso`
+- [ ] `GET /api/me/browser`
+- [ ] `GET /api/me/tokens`
+- [ ] `POST /api/me/tokens`
+- [ ] `DELETE /api/me/tokens/:id`
+- [ ] `GET /api/me/games`
+- [ ] `GET /api/me/export/yamtrack.csv`
+- [ ] `GET /api/users`
+- [ ] `GET /api/users/:id/browser`
+- [ ] `GET /api/users/:id/merge`
+- [ ] `POST /api/users/:id/merge`
+- [ ] `DELETE /api/users/:id`
+
+### wishlist.ts
+
+- [ ] `GET /api/wishlist`
+- [ ] `POST /api/wishlist`
+- [ ] `DELETE /api/wishlist/:id`
+- [ ] `POST /api/wishlist/sync`
+- [ ] `PUT /api/wishlist/steam`
+- [ ] `POST /api/wishlist/feeds`
+- [ ] `DELETE /api/wishlist/feeds/:id`
+
+### workshop.ts
+
+- [ ] `GET /api/games/:id/workshop`
+- [ ] `PUT /api/games/:id/workshop`
+- [ ] `GET /api/games/:id/workshop/items`
+- [ ] `GET /api/store-games/steam/:appId/workshop`
+- [ ] `GET /api/store-games/steam/:appId/workshop/items`

@@ -1,0 +1,60 @@
+# Roadmap
+
+From the plan doc, "LootDen full Rust rewrite plan" (https://claude.ai/artifact/4H6nzynGrFyJcfRXqqSn3Y).
+Estimates there are guesses from code size: core usable in 4 to 5 months, full parity in 6 to 9.
+
+Tick items as they land, and keep [PARITY.md](PARITY.md) in step. Feature-level tracking lives there;
+this file tracks phases.
+
+## Phase 0. Setup (1 to 2 weeks)
+
+- [x] New repository (Spacegoose02/Lootden-rust) and Cargo workspace with the six crates
+- [x] Server reads the existing SQLite database (all 49 TS migrations mirrored) and serves `/api/health`, `/api/games`, `/api/games/{id}`
+- [x] Same environment variables as the TS server (`LOOTDEN_*`, legacy `GM_*`)
+- [x] `lootden` CLI on `lootden-client` (health, games, game)
+- [x] CI: fmt, clippy, tests on Windows and Linux, wasm check, Docker build
+- [x] Dockerfile: multi-stage, distroless runtime
+- [x] UI spike: library grid and game page in Dioxus, web (wasm) and native desktop, with the web app's styles.css
+- [x] Verdict on the Dioxus native renderer (docs/HANDOFF.md)
+- [ ] Release builds: Windows and Linux binaries and a published Docker image on tags
+- [ ] Decide: freeze new features in the TS app (0.47), or keep landing them (each adds to Phase 5)
+
+## Phase 1. Server core (4 to 6 weeks)
+
+- [ ] Port the TS server's tests as the spec, suite by suite, before each feature
+- [ ] Auth: sessions, API tokens, OIDC and forward-auth, kid profiles, MFA (TOTP, passkeys)
+- [ ] Catalogue: library scan and folder watcher, game ids, layouts, packed games, updates and DLC
+- [ ] Full `GameSummary` / `GameDetail` JSON shapes, identical to the TS server
+- [ ] Metadata sources (IGDB, RAWG...), covers and artwork serving, uploads
+- [ ] File downloads for clients (ranges, resume)
+- [ ] Downloads (torrent and usenet clients), settings, backups and restore
+- [ ] Side-by-side check: same requests against TS and Rust servers on a copy of /data, compare responses
+
+## Phase 2. UI core (6 to 8 weeks)
+
+- [ ] Sign-in, Home, Library (grid, cover wall, list, filters), game page, Settings
+- [ ] Router with real URLs (dioxus-router) on web; history on desktop
+- [ ] Themes: all 50 from packages/web, with the theme picker
+- [ ] Controller navigation (spatial focus, scrolling into view) shared by web and desktop
+- [ ] Serve the built web UI from the server and the Docker image
+
+## Phase 3. Client and CLI (4 to 6 weeks)
+
+- [ ] Downloads with resume, unpack zip/7z/rar, installers and disc images
+- [ ] Install, update, verify and repair, launch, play time, saves
+- [ ] CLI parity with the TS `lootden` CLI
+
+## Phase 4. Desktop app (3 to 5 weeks)
+
+- [ ] Native window, tray, gamepad (gilrs), handheld mode, auto-update, offline library
+- [ ] Windows and Linux packages
+
+## Phase 5. Parity (2 to 4 months)
+
+- [ ] Emulation, family features, requests, mods, achievements, integrations, Bandit, and the rest of the TS FEATURES.md (see PARITY.md)
+
+## Switch-over
+
+- [ ] Run the Rust server next to the TS one on a copy of /data and the games folder
+- [ ] Compare API responses until they match
+- [ ] Publish the Rust image under a new tag; make it the default once Phase 5 covers what is used
