@@ -29,7 +29,7 @@ this file tracks phases.
 - [x] Full `GameSummary` / `GameDetail` JSON shapes, identical to the TS server (needs the side-by-side check)
 - [ ] Metadata sources (IGDB, RAWG...), covers and artwork serving, uploads
 - [x] File downloads for clients (ranges, resume)
-- [ ] Downloads (torrent and usenet clients), settings, backups and restore
+- [~] Downloads (torrent and usenet clients), settings, backups and restore (Settings, Integrations done; connectors, backups not yet)
 - [ ] Side-by-side check: same requests against TS and Rust servers on a copy of /data, compare responses
 
 ## Phase 2. UI core (6 to 8 weeks)

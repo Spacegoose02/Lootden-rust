@@ -28,10 +28,43 @@ pub struct Config {
     /// (`LOOTDEN_ADMIN_USERNAME`, `LOOTDEN_ADMIN_PASSWORD`).
     pub admin_username: String,
     pub admin_password: String,
-    /// OIDC is not ported yet: only the button label is read, for `/api/auth/providers`.
-    pub oidc_name: String,
+    /// OIDC sign-in settings (`LOOTDEN_OIDC_*`). Sign-in itself is not ported yet; these feed
+    /// the Settings page and `/api/auth/providers`.
+    pub oidc: Oidc,
+    /// Metadata service keys from the environment; Settings, Integrations can override them.
+    pub keys: ServiceKeys,
     /// Trusted reverse-proxy login (TinyAuth, Authelia, Authentik forward auth).
     pub header_auth: HeaderAuth,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Oidc {
+    pub issuer: String,
+    pub client_id: String,
+    pub client_secret: String,
+    /// Button label on the login page.
+    pub name: String,
+    pub scopes: String,
+    /// Create accounts on first OIDC login.
+    pub auto_create: bool,
+    /// Members of this group (from the "groups" claim) become admins.
+    pub admin_group: String,
+}
+
+/// Keys for the metadata services, as the TS `ServerConfig` has them.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ServiceKeys {
+    pub igdb_client_id: String,
+    pub igdb_client_secret: String,
+    pub rawg_api_key: String,
+    pub steamgriddb_api_key: String,
+    pub screenscraper_dev_id: String,
+    pub screenscraper_dev_password: String,
+    pub screenscraper_username: String,
+    pub screenscraper_password: String,
+    pub thegamesdb_api_key: String,
+    /// LaunchBox Games Database: no key, the whole database is downloaded (`LOOTDEN_LAUNCHBOX`).
+    pub launchbox: bool,
 }
 
 /// Forward-auth login: off while `user_header` is empty. Header names are lowercase.
@@ -72,7 +105,27 @@ impl Config {
             secret_key: var("SECRET_KEY").unwrap_or_default(),
             admin_username: var("ADMIN_USERNAME").unwrap_or_default(),
             admin_password: var("ADMIN_PASSWORD").unwrap_or_default(),
-            oidc_name: var("OIDC_NAME").unwrap_or_else(|| "Single sign-on".into()),
+            oidc: Oidc {
+                issuer: var("OIDC_ISSUER").unwrap_or_default(),
+                client_id: var("OIDC_CLIENT_ID").unwrap_or_default(),
+                client_secret: var("OIDC_CLIENT_SECRET").unwrap_or_default(),
+                name: var("OIDC_NAME").unwrap_or_else(|| "Single sign-on".into()),
+                scopes: var("OIDC_SCOPES").unwrap_or_else(|| "openid profile email groups".into()),
+                auto_create: var("OIDC_AUTO_CREATE").map(|v| bool_var(&v)).unwrap_or(true),
+                admin_group: var("OIDC_ADMIN_GROUP").unwrap_or_default(),
+            },
+            keys: ServiceKeys {
+                igdb_client_id: var("IGDB_CLIENT_ID").unwrap_or_default(),
+                igdb_client_secret: var("IGDB_CLIENT_SECRET").unwrap_or_default(),
+                rawg_api_key: var("RAWG_API_KEY").unwrap_or_default(),
+                steamgriddb_api_key: var("STEAMGRIDDB_API_KEY").unwrap_or_default(),
+                screenscraper_dev_id: var("SCREENSCRAPER_DEV_ID").unwrap_or_default(),
+                screenscraper_dev_password: var("SCREENSCRAPER_DEV_PASSWORD").unwrap_or_default(),
+                screenscraper_username: var("SCREENSCRAPER_USER").unwrap_or_default(),
+                screenscraper_password: var("SCREENSCRAPER_PASSWORD").unwrap_or_default(),
+                thegamesdb_api_key: var("THEGAMESDB_API_KEY").unwrap_or_default(),
+                launchbox: var("LAUNCHBOX").map(|v| bool_var(&v)).unwrap_or(false),
+            },
             header_auth: HeaderAuth {
                 user_header: var("AUTH_HEADER_USER").unwrap_or_default().to_lowercase(),
                 email_header: var("AUTH_HEADER_EMAIL")

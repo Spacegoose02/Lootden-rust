@@ -18,11 +18,31 @@ it "works pretty good"; Down in a non-full-screen window moved diagonally, which
 
 ## Phase 1 in progress (branch `phase-1`, on ai-base)
 
-Milestone 1 (library scanner) was done on Underwood-51; **milestones 2 (sign-in) and 3 (file
-downloads)** were done on ai-base on 2026-12-19. Milestone 4 (settings) is next. `cargo fmt`,
+Milestone 1 (library scanner) was done on Underwood-51; **milestones 2 (sign-in), 3 (file
+downloads) and 4 (settings)** were done on ai-base on 2026-12-19. Phase 1 continues with the
+rest of its ROADMAP list (see Next steps). `cargo fmt`,
 `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` and the wasm check
 (`cargo clippy -p lootden-ui --features web --target wasm32-unknown-unknown -D warnings`) all
 pass on ai-base. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
+
+Done in milestone 4 (settings):
+
+- `settings.rs` ports settings/integrations.ts and routes/settings.ts: `GET`/`PUT
+  /api/settings/integrations` (admin only) read and write the TS server's `settings` row
+  "integrations" (same JSON), mask secrets as `********` (sending the mask back keeps the stored
+  value), trim the public address and OIDC issuer and check they start with http(s)://, and list
+  `fromEnvironment`, `callbackUrl` and `ready`. The source order helpers (`normalize_entries`,
+  `enabled_ids`) port metadata/sources.ts.
+- The live values (UI over environment, as the TS `apply()`) sit in `AppState::settings`
+  (`settings::Live`); secure cookies and the OIDC button name read them, so a public address
+  saved in Settings takes effect without a restart. Config now reads every TS key variable
+  (`LOOTDEN_IGDB_*`, `_RAWG_API_KEY`, `_STEAMGRIDDB_API_KEY`, `_SCREENSCRAPER_*`,
+  `_THEGAMESDB_API_KEY`, `_LAUNCHBOX`, `_OIDC_*`) into `Config::keys` / `Config::oidc`.
+- `POST /api/settings/integrations/{name}/test` runs the TS "enter the key first" checks; a
+  configured source answers 502 "This server can't test <name> yet" until the metadata sources
+  and OIDC are ported (then call their real tests here).
+- Tests: `tests/settings.rs` (5): masking, source order and `ready`, environment fallback,
+  reading a row the TS server saved, admin-only.
 
 Done in milestone 3 (file downloads):
 
@@ -279,8 +299,10 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 
 ## Next steps (in order)
 
-0. Phase 1, on ai-base: milestone 4 settings (`/api/settings/integrations`). Then passkeys and
-   OIDC, then the rest of Phase 1 in ROADMAP.md (metadata, downloads/connectors, backups).
+0. Phase 1, on ai-base: passkeys (WebAuthn, port auth/webauthn.ts and the passkey half of
+   mfa.test.ts) and OIDC (auth/oidc.ts, oidc.test.ts), then the rest of Phase 1 in ROADMAP.md:
+   metadata sources (they plug into `settings::Effective` and the settings test route),
+   download connectors, backups, and the side-by-side check against the TS server.
 1. Profile desktop start (aim ~1 s): time wgpu device creation vs. stylesheet parse vs. first
    layout (`tracing` feature on dioxus-native), and try loading only the CSS the desktop uses.
 2. Phase 2 desktop CSS: write to the subset Blitz draws (list above), keep desktop-only fixes in

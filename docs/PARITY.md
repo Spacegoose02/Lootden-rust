@@ -484,9 +484,9 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### settings.ts
 
-- [ ] `GET /api/settings/integrations`
-- [ ] `PUT /api/settings/integrations`
-- [ ] `POST /api/settings/integrations/:name/test`
+- [x] `GET /api/settings/integrations`
+- [x] `PUT /api/settings/integrations` (same stored JSON, masking, environment fallback and checks; the live values feed secure cookies and the OIDC button name)
+- [~] `POST /api/settings/integrations/:name/test` (the "enter the key first" checks; a configured source answers 502 until the metadata sources and OIDC are ported)
 
 ### sources.ts
 

@@ -41,7 +41,7 @@ async fn with_session(state: &AppState, client: &Client, user_id: i64, body: Val
     let token = state
         .with_db(move |c, _| Ok(auth::create_session(c, user_id, agent.as_deref())?))
         .await?;
-    let secure = state.config.public_url.starts_with("https://");
+    let secure = state.settings.get().secure_cookies();
     Ok(([(header::SET_COOKIE, session_cookie(&token, secure))], Json(body)).into_response())
 }
 
@@ -56,7 +56,7 @@ async fn providers(State(state): State<AppState>) -> Result<Json<AuthProviders>,
         local: true,
         oidc: OidcProvider {
             enabled: false,
-            name: state.config.oidc_name.clone(),
+            name: state.settings.get().oidc.name,
             app_handoff: Some(true),
         },
         header: !state.config.header_auth.user_header.is_empty(),

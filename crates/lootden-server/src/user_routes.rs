@@ -140,7 +140,7 @@ fn sso_status(
         Some(s) => users::by_sso_username(conn, s)?,
         None => None,
     };
-    let name = &state.config.oidc_name;
+    let name = &state.settings.get().oidc.name;
     Ok(SsoLinkStatus {
         username: me.sso_username.clone(),
         oidc: me.oidc_subject.is_some(),

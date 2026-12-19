@@ -14,6 +14,7 @@ pub mod images;
 pub mod library;
 pub mod mfa;
 pub mod scanner;
+pub mod settings;
 pub mod titles;
 mod user_routes;
 pub mod users;
@@ -56,6 +57,8 @@ pub struct AppState {
     /// Two-step sign-in tickets between the password and the code.
     pub tickets: Arc<mfa::Tickets>,
     pub pairing: Arc<auth::PairingCodes>,
+    /// Settings, Integrations as in force now (UI values over the environment).
+    pub settings: Arc<settings::Live>,
     /// One scan at a time; callers that arrive during a scan wait for the next one.
     scan_lock: Arc<tokio::sync::Mutex<()>>,
 }
@@ -63,7 +66,9 @@ pub struct AppState {
 impl AppState {
     /// Fails only when the secret key file can't be read or made in the data folder.
     pub fn new(conn: Connection, config: &Config) -> anyhow::Result<Self> {
+        let live = settings::Live::load(&conn, config)?;
         Ok(Self {
+            settings: Arc::new(live),
             db: Arc::new(Mutex::new(conn)),
             library: Arc::new(Library::new(config.games_dir.clone())),
             data_dir: Arc::new(config.data_dir.clone()),
@@ -143,6 +148,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(auth_routes::routes())
         .merge(user_routes::routes())
         .merge(files::routes())
+        .merge(settings::routes())
         .route("/api/games", get(list_games))
         .route("/api/games/{id}", get(get_game).patch(patch_game))
         .route("/api/games/{id}/package", put(put_package))
