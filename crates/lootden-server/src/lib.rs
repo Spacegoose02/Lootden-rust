@@ -8,6 +8,7 @@ pub mod config;
 pub mod db;
 pub mod demo;
 pub mod disk;
+pub mod files;
 pub mod http;
 pub mod images;
 pub mod library;
@@ -141,6 +142,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .route("/api/health", get(health))
         .merge(auth_routes::routes())
         .merge(user_routes::routes())
+        .merge(files::routes())
         .route("/api/games", get(list_games))
         .route("/api/games/{id}", get(get_game).patch(patch_game))
         .route("/api/games/{id}/package", put(put_package))

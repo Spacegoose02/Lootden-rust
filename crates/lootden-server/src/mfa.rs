@@ -20,6 +20,7 @@ use sha1::Sha1;
 use sha2::{Digest, Sha256};
 
 use crate::auth::{new_secret, random_bytes, safe_equal, sha256_hex};
+use crate::http::uri_component;
 
 // ---- Vault -----------------------------------------------------------------------------
 
@@ -196,19 +197,6 @@ pub fn otpauth_uri(secret: &str, account: &str) -> String {
         uri_component(account),
         uri_component(issuer)
     )
-}
-
-/// JavaScript's `encodeURIComponent`.
-pub fn uri_component(s: &str) -> String {
-    let mut out = String::new();
-    for b in s.bytes() {
-        if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
-            out.push(b as char);
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
 }
 
 fn now_ms() -> u64 {

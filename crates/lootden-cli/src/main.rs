@@ -41,6 +41,15 @@ enum Command {
     },
     /// Show who the token signs in as.
     Me,
+    /// Download one of a game's files; run it again to resume an interrupted download.
+    Download {
+        id: String,
+        /// The file's index in `lootden game <id>`.
+        index: usize,
+        /// Where to save it (default: the file's name, here).
+        #[arg(long)]
+        out: Option<std::path::PathBuf>,
+    },
 }
 
 #[tokio::main]
@@ -98,6 +107,27 @@ async fn main() -> anyhow::Result<()> {
                 );
                 println!("{}", login.token);
             }
+        }
+        Command::Download { id, index, out } => {
+            let game = client.game(&id).await?;
+            let file = game
+                .files
+                .iter()
+                .find(|f| f.index == index)
+                .ok_or_else(|| anyhow::anyhow!("{} has no file {index}", game.summary.title))?;
+            let dest = out.unwrap_or_else(|| file.path.rsplit('/').next().unwrap_or(&file.path).into());
+            let mut last = 0;
+            let size = client
+                .download_file(&id, index, &dest, |done, total| {
+                    let pct = total.filter(|t| *t > 0).map(|t| done * 100 / t).unwrap_or(0);
+                    if pct != last || done == 0 {
+                        last = pct;
+                        eprint!("\r{} {pct}% ({done} bytes)", dest.display());
+                    }
+                })
+                .await?;
+            eprintln!();
+            println!("{} ({size} bytes)", dest.display());
         }
         Command::Me => {
             println!("{}", serde_json::to_string_pretty(&client.me().await?)?);

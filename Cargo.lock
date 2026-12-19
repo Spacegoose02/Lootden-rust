@@ -3887,6 +3887,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]
@@ -3915,6 +3916,7 @@ dependencies = [
  "getrandom 0.3.4",
  "hmac",
  "http-body-util",
+ "lootden-client",
  "lootden-shared",
  "rusqlite",
  "scrypt",
@@ -3924,6 +3926,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "tokio",
+ "tokio-util",
  "tower",
  "tower-http",
  "tracing",

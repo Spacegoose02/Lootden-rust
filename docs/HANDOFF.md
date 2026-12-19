@@ -18,11 +18,25 @@ it "works pretty good"; Down in a non-full-screen window moved diagonally, which
 
 ## Phase 1 in progress (branch `phase-1`, on ai-base)
 
-Milestone 1 (library scanner) was done on Underwood-51; **milestone 2 (sign-in)** was done on
-ai-base on 2026-12-19. Milestones 3 (file downloads) and 4 (settings) are next. `cargo fmt`,
+Milestone 1 (library scanner) was done on Underwood-51; **milestones 2 (sign-in) and 3 (file
+downloads)** were done on ai-base on 2026-12-19. Milestone 4 (settings) is next. `cargo fmt`,
 `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` and the wasm check
 (`cargo clippy -p lootden-ui --features web --target wasm32-unknown-unknown -D warnings`) all
 pass on ai-base. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
+
+Done in milestone 3 (file downloads):
+
+- `files.rs`: `GET /api/games/{id}/files/{index}` and `.../{index}/{name}` as the TS route:
+  `Accept-Ranges`, `Content-Disposition: attachment; filename*=UTF-8''<name>`, one
+  `bytes=start-end` range (open, closed, suffix) answered 206 with `Content-Range`, 416 with
+  `bytes */size` when it can't be met, the whole file for several ranges or other units, 404
+  "File is gone from disk; rescan the library" for a file deleted since the scan, and kid
+  profiles get 404 for games not known to be kid-safe. Files are streamed (256 KB reads), not
+  read into memory. `parse_range` ports `parseRange` and its test, plus every branch.
+- Client: `Client::download_file` resumes from what is already on disk (`Range: bytes=<have>-`,
+  appends on 206, rewrites on 200, treats 416 with the same size as done and a bigger local
+  file as a restart) with a progress callback; `lootden download <id> <index> [--out]`.
+  `tests/download.rs` runs it against the server on a real socket.
 
 Done in milestone 2 (sign-in):
 
@@ -265,9 +279,8 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 
 ## Next steps (in order)
 
-0. Phase 1, on ai-base: milestone 3 file downloads (`GET /api/games/{id}/files/{index}` and
-   `/files/{index}/{name}` with `Range`, port `parseRange` and its test, `visible_game` for
-   kids), then milestone 4 settings (`/api/settings/integrations`). Then passkeys and OIDC.
+0. Phase 1, on ai-base: milestone 4 settings (`/api/settings/integrations`). Then passkeys and
+   OIDC, then the rest of Phase 1 in ROADMAP.md (metadata, downloads/connectors, backups).
 1. Profile desktop start (aim ~1 s): time wgpu device creation vs. stylesheet parse vs. first
    layout (`tracing` feature on dioxus-native), and try loading only the CSS the desktop uses.
 2. Phase 2 desktop CSS: write to the subset Blitz draws (list above), keep desktop-only fixes in

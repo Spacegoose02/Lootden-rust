@@ -69,6 +69,23 @@ impl TestApp {
         (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
     }
 
+    /// A raw answer: status, headers and body bytes (file downloads).
+    async fn raw(&self, uri: &str, headers: &[(&str, &str)]) -> (StatusCode, axum::http::HeaderMap, Vec<u8>) {
+        let mut req = Request::builder().uri(uri).header("authorization", "Bearer svc");
+        for (k, v) in headers {
+            req = req.header(*k, *v);
+        }
+        let res = self
+            .router
+            .clone()
+            .oneshot(req.body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let (status, headers) = (res.status(), res.headers().clone());
+        let bytes = res.into_body().collect().await.unwrap().to_bytes().to_vec();
+        (status, headers, bytes)
+    }
+
     async fn get(&self, uri: &str) -> Value {
         let (status, body) = self.call(Method::GET, uri, None).await;
         assert_eq!(status, StatusCode::OK, "GET {uri}: {body}");
@@ -180,6 +197,97 @@ async fn catalog_lists_and_searches() {
     );
     let (status, _) = app.call(Method::GET, "/api/nothing/here", None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// server.test.ts "lists, searches and serves files with ranges", the files half, plus what a
+/// resuming client relies on.
+#[tokio::test]
+async fn serves_files_with_ranges() {
+    let root = tempfile::tempdir().unwrap();
+    make_library(root.path());
+    let app = make_app(root.path()).await;
+    let id = app.get("/api/games?search=sims").await[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let detail = app.get(&format!("/api/games/{id}")).await;
+    let asset = detail["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["path"] == "Data/assets.bin")
+        .unwrap()["index"]
+        .as_u64()
+        .unwrap();
+    let url = format!("/api/games/{id}/files/{asset}");
+
+    let (status, h, body) = app.raw(&url, &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, b"0123456789");
+    assert_eq!(h["accept-ranges"], "bytes");
+    assert_eq!(h["content-length"], "10");
+    assert_eq!(h["content-type"], "application/octet-stream");
+    assert_eq!(h["content-disposition"], "attachment; filename*=UTF-8''assets.bin");
+
+    let (status, h, body) = app.raw(&url, &[("range", "bytes=4-")]).await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(body, b"456789");
+    assert_eq!(h["content-range"], "bytes 4-9/10");
+    assert_eq!(h["content-length"], "6");
+
+    // A client resuming in pieces gets back exactly the file.
+    let mut joined = Vec::new();
+    for r in ["bytes=0-2", "bytes=3-6", "bytes=7-"] {
+        let (status, _, part) = app.raw(&url, &[("range", r)]).await;
+        assert_eq!(status, StatusCode::PARTIAL_CONTENT, "{r}");
+        joined.extend(part);
+    }
+    assert_eq!(joined, b"0123456789");
+
+    let (status, h, body) = app.raw(&url, &[("range", "bytes=10-")]).await;
+    assert_eq!(status, StatusCode::RANGE_NOT_SATISFIABLE);
+    assert_eq!(h["content-range"], "bytes */10");
+    assert!(body.is_empty());
+
+    // The /{name} form, for emulators that look at the extension.
+    let (status, _, body) = app.raw(&format!("{url}/assets.bin"), &[("range", "bytes=-3")]).await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(body, b"789");
+
+    assert_eq!(
+        app.raw(&format!("/api/games/{id}/files/99"), &[]).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(app.raw("/api/games/nope/files/0", &[]).await.0, StatusCode::NOT_FOUND);
+
+    // A file deleted since the last scan.
+    std::fs::remove_file(root.path().join("The.Sims.4/Data/assets.bin")).unwrap();
+    let (status, _, body) = app.raw(&url, &[]).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let err: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(err["error"], "File is gone from disk; rescan the library");
+
+    // ?token= works where a client can't set a header.
+    let req = Request::builder()
+        .uri("/api/games?token=svc")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(app.router.clone().oneshot(req).await.unwrap().status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn serves_files_inside_archive_games() {
+    let root = tempfile::tempdir().unwrap();
+    make_library(root.path());
+    let app = make_app(root.path()).await;
+    let id = app.get("/api/games?search=portal").await[0]["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (status, h, body) = app.raw(&format!("/api/games/{id}/files/0"), &[]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, b"7z");
+    assert_eq!(h["content-disposition"], "attachment; filename*=UTF-8''Portal_2.7z");
 }
 
 #[tokio::test]

@@ -318,6 +318,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `GET /api/platforms`
 - [ ] `GET /api/home`
 - [x] `GET /api/games/:id` (404 for kid profiles unless kid-safe)
+- [x] `GET /api/games/:id/files/:index` and `GET /api/games/:id/files/:index/:name` (ranges, 416, kid profiles 404)
 - [ ] `GET /api/games/:id/updates`
 - [ ] `GET /api/games/:id/screenshots/:index`
 - [ ] `GET /api/games/:id/artwork/:kind`

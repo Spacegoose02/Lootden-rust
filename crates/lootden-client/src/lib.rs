@@ -11,6 +11,8 @@ pub enum Error {
     Http(#[from] reqwest::Error),
     #[error("the server said {status}: {message}")]
     Api { status: u16, message: String },
+    #[error("could not write the file: {0}")]
+    Io(#[from] std::io::Error),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -80,6 +82,86 @@ impl Client {
         }
         let res = self.http.post(self.join("/api/auth/login")).json(&body).send().await?;
         Self::answer(res).await
+    }
+
+    /// Downloads one of a game's files (`GET /api/games/{id}/files/{index}`) to `dest`,
+    /// resuming: when `dest` already holds the start of the file, only the rest is asked for
+    /// (a `Range` request) and appended. `progress` gets (bytes on disk, total size) as it goes.
+    /// Answers the file's size.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub async fn download_file(
+        &self,
+        game_id: &str,
+        index: usize,
+        dest: &std::path::Path,
+        mut progress: impl FnMut(u64, Option<u64>),
+    ) -> Result<u64> {
+        use tokio::io::AsyncWriteExt;
+        let have = tokio::fs::metadata(dest).await.map(|m| m.len()).unwrap_or(0);
+        let mut req = self
+            .http
+            .get(self.join(&format!("/api/games/{}/files/{index}", encode(game_id))));
+        if let Some(t) = &self.token {
+            req = req.bearer_auth(t);
+        }
+        if have > 0 {
+            req = req.header(reqwest::header::RANGE, format!("bytes={have}-"));
+        }
+        let mut res = req.send().await?;
+        let status = res.status();
+        // 416 for a resume: the file was already complete (or changed size on the server).
+        if status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE {
+            let total = res
+                .headers()
+                .get(reqwest::header::CONTENT_RANGE)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.strip_prefix("bytes */"))
+                .and_then(|n| n.parse::<u64>().ok());
+            if total == Some(have) {
+                progress(have, total);
+                return Ok(have);
+            }
+            // Bigger than the server's copy: start over.
+            tokio::fs::remove_file(dest).await?;
+            return Box::pin(self.download_file(game_id, index, dest, progress)).await;
+        }
+        if !status.is_success() {
+            return Err(Self::answer::<serde_json::Value>(res)
+                .await
+                .err()
+                .unwrap_or(Error::Api {
+                    status: status.as_u16(),
+                    message: "unexpected answer".into(),
+                }));
+        }
+        let partial = status == reqwest::StatusCode::PARTIAL_CONTENT;
+        let (mut written, total) = if partial {
+            let total = res
+                .headers()
+                .get(reqwest::header::CONTENT_RANGE)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.rsplit('/').next())
+                .and_then(|n| n.parse::<u64>().ok());
+            (have, total)
+        } else {
+            // The whole file came (the server ignored the range): write it from the start.
+            (0, res.content_length())
+        };
+        let mut file = tokio::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .append(partial)
+            .truncate(!partial)
+            .open(dest)
+            .await?;
+        progress(written, total);
+        while let Some(chunk) = res.chunk().await? {
+            file.write_all(&chunk).await?;
+            written += chunk.len() as u64;
+            progress(written, total);
+        }
+        file.flush().await?;
+        Ok(written)
     }
 
     /// Who the token belongs to.
