@@ -22,6 +22,12 @@ tokio.workspace = true
 tower-http.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+scrypt = { version = "0.11", default-features = false }
+sha2 = "0.10"
+hmac = "0.12"
+aes-gcm = "0.10"
+base64 = "0.22"
+getrandom = "0.3"
 
 [dev-dependencies]
 http-body-util = "0.1"

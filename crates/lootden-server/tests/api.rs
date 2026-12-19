@@ -37,9 +37,11 @@ async fn make_app(games: &Path) -> TestApp {
     let config = Config {
         games_dir: games.to_path_buf(),
         data_dir: data.path().to_path_buf(),
+        // The TS tests sign in with the service token: `makeApp(root, { apiToken: "svc" })`.
+        api_token: "svc".into(),
         ..Config::from_lookup(|_| None)
     };
-    let state = AppState::new(db::open_in_memory().unwrap(), &config);
+    let state = AppState::new(db::open_in_memory().unwrap(), &config).unwrap();
     state.rescan().await.unwrap();
     TestApp {
         router: app(state.clone(), None),
@@ -50,7 +52,10 @@ async fn make_app(games: &Path) -> TestApp {
 
 impl TestApp {
     async fn call(&self, method: Method, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
-        let req = Request::builder().method(method).uri(uri);
+        let req = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("authorization", "Bearer svc");
         let req = match body {
             Some(b) => req
                 .header("content-type", "application/json")

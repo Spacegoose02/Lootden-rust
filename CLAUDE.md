@@ -11,6 +11,13 @@ https://github.com/Spacegoose02/lootden (the "TS app"), which is still the shipp
 - Phases with checkboxes: [docs/ROADMAP.md](docs/ROADMAP.md)
 - Feature and route parity with the TS app: [docs/PARITY.md](docs/PARITY.md)
 
+## Which machine
+
+- Work that needs **no GPU** (server, client, CLI, web UI, docs, wasm build) runs on **ai-base**
+  in `C:\Code\lootden-rust`.
+- Work that **needs a GPU** (running or testing the native desktop app) runs on **Underwood-51**
+  in `C:\code\lootden-rust`.
+
 ## Every agent, at the end of its work
 
 Update **docs/HANDOFF.md** (status, what you did, known problems, exact next steps),

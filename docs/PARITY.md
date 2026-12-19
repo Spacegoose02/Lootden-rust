@@ -59,8 +59,8 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 ### Family, kids and PCs
 
-- [ ] Profiles: local accounts, OIDC or forward-auth sign-in, kid profiles that only see kid-safe games, per-profile play time, backlog and journal.
-- [ ] Two-step sign-in: an authenticator app (with recovery codes) or passkeys under Profile.
+- [~] Profiles: local accounts, OIDC or forward-auth sign-in, kid profiles that only see kid-safe games, per-profile play time, backlog and journal. (Local accounts, forward-auth, kid filtering and per-device play time done; OIDC, backlog and journal not yet.)
+- [~] Two-step sign-in: an authenticator app (with recovery codes) or passkeys under Profile. (Authenticator app and recovery codes done; passkeys can be listed and removed, not added or used.)
 - [ ] Playing now: Home shows who is playing what, on which PC, for how long and with how much play time left, including Steam, Epic, GOG and other launchers' game...
 - [ ] Send to PC: on a game's page, pick a PC in the house and its app downloads and installs the game by itself, or when that PC next comes on.
 - [ ] PCs: which PCs are on, free space per drive, and Wake-on-LAN to switch one on.
@@ -103,6 +103,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 Every route must keep its path, method and JSON shape: the Android app, the Playnite plugin and the TS desktop app call them.
 Also in app.ts: `GET /api/health`, served by Rust already (same `status`, `version`, `apiVersion` as TS, plus `schemaVersion`).
+The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=`), the `gm_session` cookie, forward-auth headers from trusted proxies, the same public routes, %-decoded paths, the security headers and the web UI's Content-Security-Policy.
 
 ### achievements.ts
 
@@ -140,28 +141,27 @@ Also in app.ts: `GET /api/health`, served by Rust already (same `status`, `versi
 
 ### auth.ts
 
-- [ ] `GET /api/auth/providers`
-- [ ] `POST /api/auth/setup`
-- [ ] `POST /api/auth/login`
-- [ ] `POST /api/auth/login/mfa`
+- [x] `GET /api/auth/providers`
+- [x] `POST /api/auth/setup`
+- [x] `POST /api/auth/login`
+- [x] `POST /api/auth/login/mfa`
 - [ ] `POST /api/auth/passkey/options`
 - [ ] `POST /api/auth/passkey`
-- [ ] `GET /api/me/security`
-- [ ] `POST /api/me/security/totp`
-- [ ] `POST /api/me/security/totp/confirm`
-- [ ] `POST /api/me/security/totp/off`
-- [ ] `POST /api/me/security/recovery`
+- [x] `GET /api/me/security`
+- [x] `POST /api/me/security/totp`
+- [x] `POST /api/me/security/totp/confirm`
+- [x] `POST /api/me/security/totp/off`
+- [x] `POST /api/me/security/recovery`
 - [ ] `POST /api/me/security/passkeys/options`
 - [ ] `POST /api/me/security/passkeys`
-- [ ] `DELETE /api/me/security/passkeys/:id`
-- [ ] `DELETE /api/users/:id/mfa`
-- [ ] `POST /api/auth/pair`
-- [ ] `POST /api/auth/pair/redeem`
-- [ ] `POST /api/auth/logout`
+- [x] `DELETE /api/me/security/passkeys/:id`
+- [x] `DELETE /api/users/:id/mfa`
+- [x] `POST /api/auth/pair`
+- [x] `POST /api/auth/pair/redeem`
+- [x] `POST /api/auth/logout`
 - [ ] `GET /api/auth/oidc/login`
 - [ ] `GET /api/auth/oidc/link`
 - [ ] `GET /api/auth/oidc/callback`
-- [ ] `GET state`
 - [ ] `GET /api/auth/oidc/app`
 
 ### chat.ts
@@ -313,11 +313,11 @@ Also in app.ts: `GET /api/health`, served by Rust already (same `status`, `versi
 
 ### games.ts
 
-- [~] `GET /api/games` (full GameSummary from the scanner; no auth or kid filtering yet)
-- [~] `GET /api/genres`
-- [~] `GET /api/platforms`
+- [x] `GET /api/games` (kid profiles see only kid-safe games)
+- [x] `GET /api/genres`
+- [x] `GET /api/platforms`
 - [ ] `GET /api/home`
-- [~] `GET /api/games/:id`
+- [x] `GET /api/games/:id` (404 for kid profiles unless kid-safe)
 - [ ] `GET /api/games/:id/updates`
 - [ ] `GET /api/games/:id/screenshots/:index`
 - [ ] `GET /api/games/:id/artwork/:kind`
@@ -334,17 +334,17 @@ Also in app.ts: `GET /api/health`, served by Rust already (same `status`, `versi
 - [ ] `POST /api/games/:id/refresh`
 - [ ] `POST /api/library/refresh/:ticket/fail`
 - [ ] `DELETE /api/games/:id`
-- [~] `PATCH /api/games/:id` (overrides; not admin-only yet)
+- [x] `PATCH /api/games/:id` (admin only)
 - [~] `GET /api/games/:id/cover`, `GET /api/games/:id/background` (uploads and the TS image cache from disk; otherwise a redirect, no server-side download yet)
-- [~] `PUT /api/games/:id/package`
+- [x] `PUT /api/games/:id/package` (admin only)
 - [ ] `GET /api/metadata/status`
 - [ ] `POST /api/metadata/refresh`
 - [ ] `POST /api/games/:id/metadata/refresh`
 - [ ] `GET /api/games/:id/metadata/search`
 - [ ] `PUT /api/games/:id/metadata`
 - [ ] `DELETE /api/games/:id/metadata`
-- [~] `GET /api/library/stats`
-- [~] `POST /api/library/rescan`
+- [x] `GET /api/library/stats`
+- [x] `POST /api/library/rescan` (admin only)
 
 ### helper.ts
 
@@ -484,6 +484,7 @@ Also in app.ts: `GET /api/health`, served by Rust already (same `status`, `versi
 ### settings.ts
 
 - [ ] `GET /api/settings/integrations`
+- [ ] `PUT /api/settings/integrations`
 - [ ] `POST /api/settings/integrations/:name/test`
 
 ### sources.ts
@@ -525,24 +526,28 @@ Also in app.ts: `GET /api/health`, served by Rust already (same `status`, `versi
 
 ### users.ts
 
-- [ ] `GET /api/avatars/:seed`
-- [ ] `GET /api/me`
-- [ ] `PATCH /api/me`
-- [ ] `POST /api/me/password`
-- [ ] `GET /api/me/sso`
-- [ ] `POST /api/me/sso/header`
-- [ ] `DELETE /api/me/sso`
+- [x] `GET /api/avatars/:seed`
+- [x] `GET /api/me`
+- [~] `PATCH /api/me` (built raccoons with parts past level 1 are refused: family levels are not ported)
+- [x] `POST /api/me/password`
+- [x] `GET /api/me/sso`
+- [x] `POST /api/me/sso/header`
+- [x] `DELETE /api/me/sso`
 - [ ] `GET /api/me/browser`
-- [ ] `GET /api/me/tokens`
-- [ ] `POST /api/me/tokens`
-- [ ] `DELETE /api/me/tokens/:id`
-- [ ] `GET /api/me/games`
+- [x] `GET /api/me/tokens`
+- [x] `POST /api/me/tokens`
+- [x] `DELETE /api/me/tokens/:id`
+- [x] `GET /api/me/games`
+- [~] `POST /api/me/activity` (installs and play time per device; play sessions, family limits and the "installed" alert not yet)
+- [x] `POST /api/users`
+- [x] `PATCH /api/users/:id`
+- [ ] `PUT /api/users/:id/browser`
 - [ ] `GET /api/me/export/yamtrack.csv`
-- [ ] `GET /api/users`
+- [x] `GET /api/users`
 - [ ] `GET /api/users/:id/browser`
 - [ ] `GET /api/users/:id/merge`
 - [ ] `POST /api/users/:id/merge`
-- [ ] `DELETE /api/users/:id`
+- [x] `DELETE /api/users/:id`
 
 ### wishlist.ts
 

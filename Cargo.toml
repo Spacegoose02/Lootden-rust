@@ -34,6 +34,16 @@ lto = "thin"
 codegen-units = 1
 strip = true
 
+# Password hashing (scrypt, N=16384) takes seconds per hash unoptimised; tests hash a lot.
+[profile.dev.package.scrypt]
+opt-level = 3
+[profile.dev.package.salsa20]
+opt-level = 3
+[profile.dev.package.pbkdf2]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+
 # Dioxus web builds (dx) use these.
 [profile.wasm-dev]
 inherits = "dev"

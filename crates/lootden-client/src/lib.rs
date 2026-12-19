@@ -1,7 +1,8 @@
 //! A client for the LootDen server API. Works natively and in the browser (wasm),
 //! where reqwest uses `fetch`.
 
-use lootden_shared::{ApiError, GameDetail, GameSummary, Health};
+use lootden_shared::{ApiError, GameDetail, GameSummary, Health, User};
+use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 #[derive(Debug, thiserror::Error)]
@@ -19,6 +20,16 @@ pub type Result<T> = std::result::Result<T, Error>;
 pub struct Client {
     base: String,
     http: reqwest::Client,
+    /// A personal API token (`gmt_...`) or the service token, sent as `Authorization: Bearer`.
+    /// Without one, the browser's session cookie signs requests in (web UI on the same origin).
+    token: Option<String>,
+}
+
+/// `POST /api/auth/login` with `client: true`: a personal API token for this device.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Login {
+    pub token: String,
+    pub user: User,
 }
 
 impl Client {
@@ -27,7 +38,14 @@ impl Client {
         Self {
             base: base.into().trim_end_matches('/').to_string(),
             http: reqwest::Client::new(),
+            token: None,
         }
+    }
+
+    /// Signs requests in with this token.
+    pub fn with_token(mut self, token: impl Into<String>) -> Self {
+        self.token = Some(token.into()).filter(|t: &String| !t.is_empty());
+        self
     }
 
     pub fn base(&self) -> &str {
@@ -35,13 +53,38 @@ impl Client {
     }
 
     /// An absolute URL for a server path, or the URL itself when it already is one
-    /// (cover art is often hosted elsewhere).
+    /// (cover art is often hosted elsewhere). For things fetched without this client (images),
+    /// server paths carry the token as `?token=`, which the server accepts like the header.
     pub fn url(&self, path: &str) -> String {
         if path.starts_with("http://") || path.starts_with("https://") {
-            path.to_string()
-        } else {
-            format!("{}/{}", self.base, path.trim_start_matches('/'))
+            return path.to_string();
         }
+        let url = self.join(path);
+        match &self.token {
+            Some(t) => format!("{url}{}token={}", if url.contains('?') { '&' } else { '?' }, encode(t)),
+            None => url,
+        }
+    }
+
+    fn join(&self, path: &str) -> String {
+        format!("{}/{}", self.base, path.trim_start_matches('/'))
+    }
+
+    /// Signs in with a password and gets a personal API token for `device`. `code` is the
+    /// authenticator app's code for accounts with two-step sign-in.
+    pub async fn login(&self, username: &str, password: &str, device: &str, code: Option<&str>) -> Result<Login> {
+        let mut body =
+            serde_json::json!({ "username": username, "password": password, "client": true, "device": device });
+        if let Some(c) = code {
+            body["code"] = c.into();
+        }
+        let res = self.http.post(self.join("/api/auth/login")).json(&body).send().await?;
+        Self::answer(res).await
+    }
+
+    /// Who the token belongs to.
+    pub async fn me(&self) -> Result<serde_json::Value> {
+        self.get("/api/me").await
     }
 
     pub async fn health(&self) -> Result<Health> {
@@ -57,7 +100,14 @@ impl Client {
     }
 
     async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
-        let res = self.http.get(self.url(path)).send().await?;
+        let mut req = self.http.get(self.join(path));
+        if let Some(t) = &self.token {
+            req = req.bearer_auth(t);
+        }
+        Self::answer(req.send().await?).await
+    }
+
+    async fn answer<T: DeserializeOwned>(res: reqwest::Response) -> Result<T> {
         let status = res.status();
         if status.is_success() {
             return Ok(res.json().await?);
@@ -93,6 +143,20 @@ mod tests {
     fn urls_join_the_base_and_keep_absolute_ones() {
         let c = Client::new("http://nas:8080/");
         assert_eq!(c.url("/api/games"), "http://nas:8080/api/games");
+        assert_eq!(c.url("https://cdn/x.jpg"), "https://cdn/x.jpg");
+    }
+
+    #[test]
+    fn image_urls_carry_the_token() {
+        let c = Client::new("http://nas:8080").with_token("gmt_a-b");
+        assert_eq!(
+            c.url("/api/games/x/cover?v=1"),
+            "http://nas:8080/api/games/x/cover?v=1&token=gmt_a-b"
+        );
+        assert_eq!(
+            c.url("/api/games/x/cover"),
+            "http://nas:8080/api/games/x/cover?token=gmt_a-b"
+        );
         assert_eq!(c.url("https://cdn/x.jpg"), "https://cdn/x.jpg");
     }
 

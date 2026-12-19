@@ -1,14 +1,21 @@
 //! The LootDen server: the TypeScript server's HTTP API over the same SQLite database
 //! and games folder.
 
+pub mod auth;
+mod auth_routes;
+pub mod avatars;
 pub mod config;
 pub mod db;
 pub mod demo;
 pub mod disk;
+pub mod http;
 pub mod images;
 pub mod library;
+pub mod mfa;
 pub mod scanner;
 pub mod titles;
+mod user_routes;
+pub mod users;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -16,20 +23,22 @@ use std::sync::{Arc, Mutex};
 use axum::{
     Json, Router,
     extract::{Path, Query, State},
-    http::{StatusCode, header},
+    http::header,
+    middleware,
     response::{IntoResponse, Redirect, Response},
-    routing::{get, post, put},
+    routing::{any, get, post, put},
 };
-use lootden_shared::{
-    ApiError, ControllerSupport, GameDetail, GameSummary, Health, LibraryStats, PackageKind, SetupOverride,
-};
+use lootden_shared::{ControllerSupport, GameDetail, GameSummary, Health, LibraryStats, PackageKind, SetupOverride};
 use rusqlite::Connection;
 use serde_json::Value;
 use tower_http::services::{ServeDir, ServeFile};
 
+pub use auth::Principal;
 pub use config::Config;
+pub use http::AppError;
 pub use library::Library;
 
+use http::Admin;
 use library::{GameQuery, GenreCount, OverridesUpdate, PackageUpdate, PlatformCount};
 
 /// Shared by every request. One connection behind a mutex; database work runs on a blocking thread.
@@ -38,18 +47,62 @@ pub struct AppState {
     db: Arc<Mutex<Connection>>,
     pub library: Arc<Library>,
     pub data_dir: Arc<std::path::PathBuf>,
+    pub config: Arc<Config>,
+    /// Encrypts TOTP secrets (and later store keys) in the database.
+    pub vault: Arc<mfa::Vault>,
+    /// Failed sign-ins and codes per address, in memory as in the TS server.
+    pub failures: Arc<auth::FailureLimiter>,
+    /// Two-step sign-in tickets between the password and the code.
+    pub tickets: Arc<mfa::Tickets>,
+    pub pairing: Arc<auth::PairingCodes>,
     /// One scan at a time; callers that arrive during a scan wait for the next one.
     scan_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl AppState {
-    pub fn new(conn: Connection, config: &Config) -> Self {
-        Self {
+    /// Fails only when the secret key file can't be read or made in the data folder.
+    pub fn new(conn: Connection, config: &Config) -> anyhow::Result<Self> {
+        Ok(Self {
             db: Arc::new(Mutex::new(conn)),
             library: Arc::new(Library::new(config.games_dir.clone())),
             data_dir: Arc::new(config.data_dir.clone()),
+            vault: Arc::new(mfa::Vault::open(&config.data_dir, &config.secret_key)?),
+            config: Arc::new(config.clone()),
+            failures: Default::default(),
+            tickets: Default::default(),
+            pairing: Default::default(),
             scan_lock: Arc::new(tokio::sync::Mutex::new(())),
+        })
+    }
+
+    /// Runs CPU-heavy work (password hashing) on a blocking thread, without the database.
+    pub async fn cpu<T: Send + 'static>(&self, f: impl FnOnce() -> T + Send + 'static) -> Result<T, AppError> {
+        tokio::task::spawn_blocking(f)
+            .await
+            .map_err(|e| AppError::Internal(e.into()))
+    }
+
+    /// Makes an account the way `UserRepo.create` does: checks, then hashes the password off the
+    /// database lock. `only_first` refuses when an account already exists (first-run setup).
+    pub async fn create_user(
+        &self,
+        mut new: users::NewUser,
+        password: Option<String>,
+        only_first: bool,
+    ) -> Result<users::UserRecord, AppError> {
+        let (name, pw) = (new.username.clone(), password.clone());
+        self.with_db(move |c, _| users::check_new(c, &name, pw.as_deref()).map_err(AppError::BadRequest))
+            .await?;
+        if let Some(p) = password.filter(|p| !p.is_empty()) {
+            new.password_hash = Some(self.cpu(move || auth::hash_password(&p)).await?);
         }
+        self.with_db(move |c, _| {
+            if only_first && users::count(c)? > 0 {
+                return Err(AppError::status(409, "Setup is already done"));
+            }
+            users::create(c, &new).map_err(AppError::BadRequest)
+        })
+        .await
     }
 
     /// Runs `f` with the database on a blocking thread.
@@ -86,21 +139,27 @@ impl AppState {
 pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
     let api = Router::new()
         .route("/api/health", get(health))
+        .merge(auth_routes::routes())
+        .merge(user_routes::routes())
         .route("/api/games", get(list_games))
         .route("/api/games/{id}", get(get_game).patch(patch_game))
         .route("/api/games/{id}/package", put(put_package))
-        .route("/api/games/{id}/cover", get(|s, p| image(s, p, "cover")))
-        .route("/api/games/{id}/background", get(|s, p| image(s, p, "background")))
+        .route("/api/games/{id}/cover", get(|s, w, p| image(s, w, p, "cover")))
+        .route(
+            "/api/games/{id}/background",
+            get(|s, w, p| image(s, w, p, "background")),
+        )
         .route("/api/genres", get(genres))
         .route("/api/platforms", get(platforms))
         .route("/api/library/stats", get(stats))
         .route("/api/library/rescan", post(rescan))
-        .route("/api/{*rest}", get(|| async { AppError::NotFound("Not found".into()) }))
-        .with_state(state);
-    match web_dir {
+        .route("/api/{*rest}", any(|| async { AppError::NotFound("Not found".into()) }))
+        .with_state(state.clone());
+    let api = match web_dir {
         Some(dir) => api.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(dir.join("index.html")))),
         None => api,
-    }
+    };
+    api.layer(middleware::from_fn_with_state(state, http::authenticate))
 }
 
 async fn health(State(state): State<AppState>) -> Result<Json<Health>, AppError> {
@@ -123,13 +182,15 @@ fn nonempty(q: &HashMap<String, String>, name: &str) -> Option<String> {
 
 async fn list_games(
     State(state): State<AppState>,
+    p: Principal,
     Query(q): Query<HashMap<String, String>>,
 ) -> Result<Json<Vec<GameSummary>>, AppError> {
     let query = GameQuery {
         search: q.get("search").cloned(),
         genre: nonempty(&q, "genre"),
         controller: nonempty(&q, "controller"),
-        kid_safe: flag(&q, "kidSafe"),
+        // Kid profiles only ever see games known to be kid-safe.
+        kid_safe: p.kid_mode || flag(&q, "kidSafe"),
         missing_metadata: q.get("missingMetadata").is_some_and(|v| v == "true"),
         platform: nonempty(&q, "platform"),
         kind: q
@@ -143,11 +204,26 @@ async fn list_games(
     Ok(Json(state.with_db(move |c, lib| Ok(lib.list(c, &query)?)).await?))
 }
 
-async fn get_game(State(state): State<AppState>, Path(id): Path<String>) -> Result<Json<GameDetail>, AppError> {
-    state
-        .with_db(move |c, lib| lib.get(c, &id)?.ok_or_else(game_not_found))
+async fn get_game(
+    State(state): State<AppState>,
+    p: Principal,
+    Path(id): Path<String>,
+) -> Result<Json<GameDetail>, AppError> {
+    state.visible_game(&p, id).await.map(Json)
+}
+
+impl AppState {
+    /// A game the asker may see: kid profiles cannot see or download games that are not known
+    /// to be kid-safe (TS `visibleGame`).
+    pub async fn visible_game(&self, p: &Principal, id: String) -> Result<GameDetail, AppError> {
+        let kid = p.kid_mode;
+        self.with_db(move |c, lib| {
+            lib.get(c, &id)?
+                .filter(|g| !kid || g.summary.kid_safe == Some(true))
+                .ok_or_else(game_not_found)
+        })
         .await
-        .map(Json)
+    }
 }
 
 fn game_not_found() -> AppError {
@@ -173,6 +249,7 @@ fn field<T>(
 /// `PATCH /api/games/{id}`: an admin's title, kid-safety, controller, play-together and version overrides.
 async fn patch_game(
     State(state): State<AppState>,
+    _: Admin,
     Path(id): Path<String>,
     Json(body): Json<Value>,
 ) -> Result<Json<GameDetail>, AppError> {
@@ -234,6 +311,7 @@ async fn patch_game(
 /// `PUT /api/games/{id}/package`: what an entry is, which game it belongs to, whether it needs setting up.
 async fn put_package(
     State(state): State<AppState>,
+    _: Admin,
     Path(id): Path<String>,
     Json(body): Json<Value>,
 ) -> Result<Json<GameDetail>, AppError> {
@@ -272,15 +350,14 @@ async fn put_package(
 /// A game's cover or background.
 async fn image(
     State(state): State<AppState>,
+    who: Principal,
     Path(id): Path<String>,
     kind: &'static str,
 ) -> Result<Response, AppError> {
+    state.visible_game(&who, id.clone()).await?;
     let data_dir = state.data_dir.clone();
     let found = state
-        .with_db(move |c, lib| {
-            lib.get(c, &id)?.ok_or_else(game_not_found)?;
-            Ok(images::find(c, &data_dir, &id, kind)?)
-        })
+        .with_db(move |c, _| Ok(images::find(c, &data_dir, &id, kind)?))
         .await?;
     match found {
         Some(images::Image::File(file, content_type)) => {
@@ -302,57 +379,28 @@ async fn image(
 
 async fn genres(
     State(state): State<AppState>,
+    p: Principal,
     Query(q): Query<HashMap<String, String>>,
 ) -> Result<Json<Vec<GenreCount>>, AppError> {
     let platform = nonempty(&q, "platform");
     Ok(Json(
-        state.with_db(move |c, lib| Ok(lib.genres(c, false, platform)?)).await?,
+        state
+            .with_db(move |c, lib| Ok(lib.genres(c, p.kid_mode, platform)?))
+            .await?,
     ))
 }
 
-async fn platforms(State(state): State<AppState>) -> Result<Json<Vec<PlatformCount>>, AppError> {
-    Ok(Json(state.with_db(|c, lib| Ok(lib.platforms(c, false)?)).await?))
+async fn platforms(State(state): State<AppState>, p: Principal) -> Result<Json<Vec<PlatformCount>>, AppError> {
+    Ok(Json(
+        state.with_db(move |c, lib| Ok(lib.platforms(c, p.kid_mode)?)).await?,
+    ))
 }
 
 async fn stats(State(state): State<AppState>) -> Json<LibraryStats> {
     Json(state.library.stats())
 }
 
-async fn rescan(State(state): State<AppState>) -> Result<Json<LibraryStats>, AppError> {
+async fn rescan(State(state): State<AppState>, _: Admin) -> Result<Json<LibraryStats>, AppError> {
     state.rescan().await?;
     Ok(Json(state.library.stats()))
-}
-
-/// An error as the TS server sends it: a status and `{ "error": "..." }`.
-#[derive(Debug)]
-pub enum AppError {
-    BadRequest(String),
-    NotFound(String),
-    Internal(anyhow::Error),
-}
-
-impl From<rusqlite::Error> for AppError {
-    fn from(e: rusqlite::Error) -> Self {
-        AppError::Internal(e.into())
-    }
-}
-
-impl From<anyhow::Error> for AppError {
-    fn from(e: anyhow::Error) -> Self {
-        AppError::Internal(e)
-    }
-}
-
-impl IntoResponse for AppError {
-    fn into_response(self) -> Response {
-        let (status, error) = match self {
-            AppError::BadRequest(msg) => (StatusCode::BAD_REQUEST, msg),
-            AppError::NotFound(msg) => (StatusCode::NOT_FOUND, msg),
-            AppError::Internal(err) => {
-                tracing::error!("{err:#}");
-                (StatusCode::INTERNAL_SERVER_ERROR, "Internal error".to_string())
-            }
-        };
-        (status, Json(ApiError { error })).into_response()
-    }
 }

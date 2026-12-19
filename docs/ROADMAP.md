@@ -23,8 +23,8 @@ this file tracks phases.
 
 ## Phase 1. Server core (4 to 6 weeks)
 
-- [~] Port the TS server's tests as the spec, suite by suite (scanner, catalog and packages tests ported)
-- [ ] Auth: sessions, API tokens, OIDC and forward-auth, kid profiles, MFA (TOTP, passkeys)
+- [~] Port the TS server's tests as the spec, suite by suite (scanner, catalog, packages, accounts and auth, security, MFA without passkeys, pairing)
+- [~] Auth: sessions, API tokens, OIDC and forward-auth, kid profiles, MFA (TOTP, passkeys) (all but OIDC and passkeys; admin-only routes locked)
 - [~] Catalogue: library scan, game ids, layouts, packed games, updates and DLC matching (done; archive peeking with 7-Zip and replace/retire/delete not yet)
 - [x] Full `GameSummary` / `GameDetail` JSON shapes, identical to the TS server (needs the side-by-side check)
 - [ ] Metadata sources (IGDB, RAWG...), covers and artwork serving, uploads

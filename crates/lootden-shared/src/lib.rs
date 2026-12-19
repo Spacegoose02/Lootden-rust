@@ -8,6 +8,7 @@
 pub mod archives;
 pub mod packages;
 pub mod platforms;
+pub mod raccoon;
 
 use serde::{Deserialize, Serialize};
 
@@ -304,6 +305,121 @@ pub fn together_from_metadata(modes: &[String], genres: &[String]) -> Vec<String
         tags.push("party");
     }
     clean_together(&tags)
+}
+
+/// An account's role.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Role {
+    Admin,
+    User,
+}
+
+impl Role {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "admin" => Some(Self::Admin),
+            "user" => Some(Self::User),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Admin => "admin",
+            Self::User => "user",
+        }
+    }
+}
+
+/// A person's account as the API sends it (the TS `User`): no password hash or sign-in subject.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct User {
+    pub id: i64,
+    pub username: String,
+    pub display_name: String,
+    pub email: Option<String>,
+    pub role: Role,
+    /// Seed for the generated raccoon avatar: `GET /api/avatars/<seed>.svg`.
+    pub avatar: String,
+    /// Kid profiles only see games known to be kid-safe.
+    pub kid_mode: bool,
+    pub has_password: bool,
+    pub created_at: String,
+    /// The TinyAuth link (missing on older servers).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sso: Option<SsoInfo>,
+}
+
+/// `User.sso`: the forward-auth username, and whether an OIDC sign-in is linked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SsoInfo {
+    pub username: Option<String>,
+    pub oidc: bool,
+}
+
+/// `GET /api/me/sso` and the TinyAuth link routes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SsoLinkStatus {
+    pub username: Option<String>,
+    pub oidc: bool,
+    pub oidc_enabled: bool,
+    pub oidc_name: String,
+    pub header_enabled: bool,
+    /// The TinyAuth username the proxy sent with this request, when it's from a trusted proxy.
+    pub seen: Option<String>,
+    /// Another account already holds the seen username.
+    pub seen_taken: bool,
+}
+
+/// One of a person's API tokens (never the token itself).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiTokenInfo {
+    pub id: i64,
+    pub name: String,
+    pub created_at: String,
+    pub last_used_at: Option<String>,
+}
+
+/// `GET /api/auth/providers`: how people can sign in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AuthProviders {
+    pub local: bool,
+    pub oidc: OidcProvider,
+    /// Reverse-proxy login such as TinyAuth forward auth.
+    pub header: bool,
+    /// True until the first admin account exists.
+    pub setup_required: bool,
+    /// A code from another signed-in device works here (missing on older servers).
+    #[serde(default)]
+    pub pairing: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OidcProvider {
+    pub enabled: bool,
+    pub name: String,
+    /// The desktop app can sign in through the system browser.
+    #[serde(default)]
+    pub app_handoff: Option<bool>,
+}
+
+/// Installs, uninstalls and play time of one game on one device (`GET /api/me/games`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UserGameState {
+    pub game_id: String,
+    pub device: String,
+    pub installed_at: Option<String>,
+    pub uninstalled_at: Option<String>,
+    pub install_path: Option<String>,
+    pub playtime_seconds: i64,
+    pub last_played_at: Option<String>,
 }
 
 /// An error body: `{ "error": "..." }`, as the TS server sends.

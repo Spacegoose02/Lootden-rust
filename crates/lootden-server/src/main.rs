@@ -20,7 +20,8 @@ async fn main() -> anyhow::Result<()> {
         tracing::info!("demo: made {made} games in {}", config.games_dir.display());
     }
 
-    let state = AppState::new(conn, &config);
+    let state = AppState::new(conn, &config)?;
+    first_admin(&state, &config).await?;
     state
         .rescan()
         .await
@@ -45,11 +46,43 @@ async fn main() -> anyhow::Result<()> {
         .await
         .with_context(|| format!("listening on {addr}"))?;
     tracing::info!("LootDen listening on http://{addr}");
-    axum::serve(listener, router)
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
-        .await?;
+    // The socket address is how sign-in limits and forward-auth tell clients apart.
+    axum::serve(
+        listener,
+        router.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+    )
+    .with_graceful_shutdown(async {
+        let _ = tokio::signal::ctrl_c().await;
+    })
+    .await?;
+    Ok(())
+}
+
+/// Makes the first admin from `LOOTDEN_ADMIN_USERNAME` / `_PASSWORD` while there are no accounts.
+async fn first_admin(state: &AppState, config: &Config) -> anyhow::Result<()> {
+    let count = state
+        .with_db(|c, _| Ok(lootden_server::users::count(c)?))
+        .await
+        .map_err(|e| anyhow::anyhow!("{e:?}"))?;
+    if count == 0 && !config.admin_username.is_empty() && !config.admin_password.is_empty() {
+        let new = lootden_server::users::NewUser {
+            username: config.admin_username.clone(),
+            role: Some(lootden_shared::Role::Admin),
+            ..Default::default()
+        };
+        state
+            .create_user(new, Some(config.admin_password.clone()), true)
+            .await
+            .map_err(|e| anyhow::anyhow!("making the first admin: {e:?}"))?;
+        tracing::info!(
+            "Created the first admin from LOOTDEN_ADMIN_USERNAME ({})",
+            config.admin_username
+        );
+    } else if count == 0 {
+        tracing::warn!("No accounts yet: open the web UI to create the first admin.");
+    }
+    // Expired browser sessions, once a start (the TS server prunes them too).
+    let _ = state.with_db(|c, _| Ok(lootden_server::auth::prune_sessions(c)?)).await;
     Ok(())
 }
 

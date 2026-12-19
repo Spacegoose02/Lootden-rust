@@ -16,6 +16,35 @@ pub struct Config {
     pub scan_interval_minutes: u64,
     /// Notice new, renamed or removed games within seconds (`LOOTDEN_WATCH`, on).
     pub watch: bool,
+    /// Public base URL (`https://games.example.com`): cookies are marked Secure when it is https.
+    pub public_url: String,
+    /// Optional service token with admin rights (`LOOTDEN_API_TOKEN`): scripts, and a first
+    /// client before accounts exist.
+    pub api_token: String,
+    /// Encrypts secrets kept in the database (`LOOTDEN_SECRET_KEY`); empty means a random key
+    /// kept in `<data>/secret.key`, as the TS server does.
+    pub secret_key: String,
+    /// The first admin, made at start while there are no accounts
+    /// (`LOOTDEN_ADMIN_USERNAME`, `LOOTDEN_ADMIN_PASSWORD`).
+    pub admin_username: String,
+    pub admin_password: String,
+    /// OIDC is not ported yet: only the button label is read, for `/api/auth/providers`.
+    pub oidc_name: String,
+    /// Trusted reverse-proxy login (TinyAuth, Authelia, Authentik forward auth).
+    pub header_auth: HeaderAuth,
+}
+
+/// Forward-auth login: off while `user_header` is empty. Header names are lowercase.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct HeaderAuth {
+    pub user_header: String,
+    pub email_header: String,
+    pub name_header: String,
+    pub groups_header: String,
+    /// Only requests from these addresses may use the headers ("10.0.0.5", "172.18.0.0/16").
+    pub trusted_proxies: Vec<String>,
+    /// Members of this group become admins.
+    pub admin_group: String,
 }
 
 impl Config {
@@ -38,6 +67,31 @@ impl Config {
             web_dir: var("WEB_DIR").map(PathBuf::from),
             scan_interval_minutes: var("SCAN_INTERVAL_MINUTES").and_then(|v| v.parse().ok()).unwrap_or(30),
             watch: var("WATCH").map(|v| bool_var(&v)).unwrap_or(true),
+            public_url: var("PUBLIC_URL").unwrap_or_default().trim_end_matches('/').to_string(),
+            api_token: var("API_TOKEN").unwrap_or_default(),
+            secret_key: var("SECRET_KEY").unwrap_or_default(),
+            admin_username: var("ADMIN_USERNAME").unwrap_or_default(),
+            admin_password: var("ADMIN_PASSWORD").unwrap_or_default(),
+            oidc_name: var("OIDC_NAME").unwrap_or_else(|| "Single sign-on".into()),
+            header_auth: HeaderAuth {
+                user_header: var("AUTH_HEADER_USER").unwrap_or_default().to_lowercase(),
+                email_header: var("AUTH_HEADER_EMAIL")
+                    .unwrap_or_else(|| "remote-email".into())
+                    .to_lowercase(),
+                name_header: var("AUTH_HEADER_NAME")
+                    .unwrap_or_else(|| "remote-name".into())
+                    .to_lowercase(),
+                groups_header: var("AUTH_HEADER_GROUPS")
+                    .unwrap_or_else(|| "remote-groups".into())
+                    .to_lowercase(),
+                trusted_proxies: var("TRUSTED_PROXIES")
+                    .unwrap_or_default()
+                    .split(',')
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty())
+                    .collect(),
+                admin_group: var("AUTH_HEADER_ADMIN_GROUP").unwrap_or_default(),
+            },
         }
     }
 

@@ -2,6 +2,8 @@
 //! no webview. Phase 0 spike for judging that renderer.
 //!
 //! `cargo run -p lootden-desktop -- http://server:8080` (default http://localhost:8080).
+//! The server needs sign-in: set `LOOTDEN_TOKEN` to a token from `lootden login` (or the
+//! server's `LOOTDEN_API_TOKEN`) until the app has its own sign-in screen.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -14,6 +16,9 @@ fn main() {
         .nth(1)
         .unwrap_or_else(|| "http://localhost:8080".into());
     lootden_ui::set_server(server);
+    if let Ok(token) = std::env::var("LOOTDEN_TOKEN") {
+        lootden_ui::set_token(token);
+    }
     // reqwest needs a Tokio runtime around the futures Dioxus polls.
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()

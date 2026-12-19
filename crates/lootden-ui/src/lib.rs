@@ -19,10 +19,25 @@ pub const FX: &str = include_str!("../assets/fx.css");
 pub const SPIKE: &str = include_str!("../assets/spike.css");
 
 static SERVER: OnceLock<String> = OnceLock::new();
+static TOKEN: OnceLock<String> = OnceLock::new();
 
 /// The LootDen server to talk to. Call once, before launching.
 pub fn set_server(url: impl Into<String>) {
     let _ = SERVER.set(url.into());
+}
+
+/// The API token to sign requests (and cover images) in with. Call once, before launching.
+/// The web UI needs none: the browser's session cookie signs it in.
+pub fn set_token(token: impl Into<String>) {
+    let _ = TOKEN.set(token.into());
+}
+
+fn client() -> Client {
+    let c = Client::new(server());
+    match TOKEN.get() {
+        Some(t) => c.with_token(t.clone()),
+        None => c,
+    }
 }
 
 fn server() -> String {
@@ -119,7 +134,7 @@ impl Nav {
 /// The whole interface. `children` render alongside it (the desktop app's controller bridge).
 #[component]
 pub fn LootDen(children: Element) -> Element {
-    let client = use_context_provider(|| Client::new(server()));
+    let client = use_context_provider(client);
     let nav = use_context_provider(|| Nav {
         route: Signal::new(Route::Library),
         focused: Signal::new(0),

@@ -16,13 +16,68 @@ below), the game page was made readable with desktop-only CSS, and startup is ~1
 [GPU test](#gpu-test-underwood-51-2026-12-19) below. The owner then tested the Xbox controller:
 it "works pretty good"; Down in a non-full-screen window moved diagonally, which is now fixed.
 
-## Phase 1 in progress (branch `phase-1`, stopped 2026-12-19 on Underwood-51)
+## Phase 1 in progress (branch `phase-1`, on ai-base)
 
-Phase 1 moved to ai-base (it needs no GPU). Work stopped at the **end of milestone 1 (library
-scanner)**; milestones 2 (sign-in), 3 (file downloads) and 4 (settings) are not started.
-`cargo fmt`, `cargo clippy --workspace --all-targets -D warnings` and `cargo test --workspace` all
-pass (the wasm check was not run: no wasm target on Underwood-51). The TS app was read from a clone
-of Spacegoose02/lootden `main` at 5957aa6.
+Milestone 1 (library scanner) was done on Underwood-51; **milestone 2 (sign-in)** was done on
+ai-base on 2026-12-19. Milestones 3 (file downloads) and 4 (settings) are next. `cargo fmt`,
+`cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` and the wasm check
+(`cargo clippy -p lootden-ui --features web --target wasm32-unknown-unknown -D warnings`) all
+pass on ai-base. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
+
+Done in milestone 2 (sign-in):
+
+- **Every `/api/` route needs sign-in now**, except the TS public list (`/api/health`,
+  `/api/auth/*`, `/api/avatars/*`, the game-night calendar feed, the Steam sign-in callback).
+  `http.rs` ports app.ts's onRequest hook as axum middleware: `Authorization: Bearer` or
+  `?token=` (personal `gmt_` tokens and the `LOOTDEN_API_TOKEN` service token), else the
+  `gm_session` cookie, else forward-auth headers from `LOOTDEN_TRUSTED_PROXIES`. Paths are
+  %-decoded before the check. Every answer gets the TS security headers; HTML pages of the web UI
+  get its Content-Security-Policy. Extractors: `Principal`, `Admin` (403 "Admins only"),
+  `Person` (400 for the service token), `Client` (address, headers), `Body` (JSON that may be
+  missing, read like `String(x ?? "")`).
+- **Locked down**: `PATCH /api/games/{id}`, `PUT /api/games/{id}/package` and
+  `POST /api/library/rescan` are admin-only. **Kid profiles** only see kid-safe games in
+  `/api/games`, `/api/genres`, `/api/platforms`, and get 404 for any other game's detail and
+  art (`AppState::visible_game`, the TS `visibleGame`; use it for the file route too).
+- `auth.rs`: scrypt hashes in the TS format (`scrypt$16384$8$1$salt$hash`, checked against a
+  hash made by Node), sessions (sha256 of the token in `sessions`, 30 days), API tokens,
+  the service token, forward-auth (TinyAuth linking by username or email, Google-style
+  `alex_gmail.com` names, `name-2` for taken names, admin group), Fastify's `req.ip` through
+  trusted proxies, the login limiter (10 failures per address+name in 15 minutes, counted
+  before the slow check) and pairing codes. Hashing runs on a blocking thread outside the
+  database lock (`AppState::cpu`, `AppState::create_user`).
+- `mfa.rs`: TOTP (RFC 6238 vectors), recovery codes, two-step tickets, and the vault
+  (AES-256-GCM, key from `LOOTDEN_SECRET_KEY` or `<data>/secret.key`, the same file and format
+  as the TS server; checked against a value Node encrypted).
+- `users.rs` (users/repo.ts), `avatars.rs` (the raccoon SVGs, byte-for-byte the TS ones:
+  `tests/fixtures/avatars.tsv` was rendered by the TS code), `lootden-shared::raccoon`
+  (builder parts, seeds, unlock levels), shared types `User`, `Role`, `AuthProviders`,
+  `ApiTokenInfo`, `SsoLinkStatus`, `UserGameState`.
+- Routes: auth.ts (providers, setup, login with client tokens and the `--code` path, login/mfa,
+  me/security TOTP and recovery, passkey delete, admin MFA reset, pair, pair/redeem, logout) and
+  users.ts (avatars, me, password change signing other browsers out, TinyAuth link, tokens,
+  activity, my games, admin user list/create/update/delete with "Keep at least one admin").
+  `LOOTDEN_ADMIN_USERNAME`/`_PASSWORD` make the first admin at start, as in TS.
+- Client and CLI: `Client::with_token` (bearer header; image URLs get `?token=`),
+  `Client::login`, `lootden login <user> --password ... [--code]` prints a token, `--token` /
+  `LOOTDEN_TOKEN` on every command, `lootden me`. The desktop app reads `LOOTDEN_TOKEN` (no
+  sign-in screen yet); the web UI relies on the browser's session cookie.
+- Tests: `tests/auth.rs` (18) ports server.test.ts "accounts and auth", security.test.ts (auth
+  parts), mfa.test.ts (TOTP half) and the pairing tests; `tests/api.rs` now signs in with the
+  service token as the TS tests do.
+
+Not ported in milestone 2 (pick up later):
+
+- **Passkeys** (WebAuthn: `/api/auth/passkey*`, adding one under Profile) and **OIDC**
+  (`/api/auth/oidc/*`). Accounts with a passkey still get the two-step ticket and can finish
+  with a recovery code or authenticator code; `providers` says OIDC is off.
+- The desktop browser policy (`/api/me/browser`, `/api/users/{id}/browser`), profile merge,
+  the Yamtrack export, and the family side of `/api/me/activity` (play sessions, limits,
+  "installed" alerts).
+- Family levels: built raccoon avatars with parts past level 1 are refused for now
+  (`user_routes::family_level` returns 1) until achievements are ported.
+- The web and desktop UIs have no sign-in screen yet (Phase 2): the desktop needs
+  `LOOTDEN_TOKEN`; the web UI works once a session cookie exists.
 
 Done in milestone 1:
 
@@ -52,11 +107,8 @@ Done in milestone 1:
 - The UI reads description and age ratings from `detail.metadata` now; the desktop app was rebuilt
   and checked against the new server (library, game page, keys all work).
 
-Half-done or left out (pick up here):
+Left out of milestone 1 (pick up later):
 
-- **No auth yet**: every route is open, including `PATCH /api/games/{id}`, `PUT .../package`
-  and `POST /api/library/rescan`, which must become admin-only, and `GET /api/games` must hide
-  non-kid-safe games from kid profiles (`kidOnly` in routes/games.ts). That is milestone 2.
 - Not ported from library.ts: archive peeking with 7-Zip (installers inside archives;
   `archive_peeks` table), `replaceGame`, `refreshPlan`, `retire`, `deleteGame`, `setSavePath`.
 - Images are not downloaded and cached by the server (TS `metadata.imageFile`); uncached art
@@ -203,7 +255,8 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
   Phase 2's spatial navigation should use real card positions once Blitz exposes layout
   (`onmounted`/`onresize` are unimplemented in dioxus-native 0.7).
 
-- No auth: the server serves the library to anyone who can reach it. Run on a copy of /data only.
+- Sign-in has no passkeys or OIDC yet (see milestone 2); people who use only those need a
+  password or recovery code. Still run on a copy of /data only.
 - One SQLite connection behind a mutex; fine for reads, needs a pool or writer thread in Phase 1.
 - The game JSON is a subset (see above); Android/Playnite would break against it today.
 - `dx serve` first load in a hidden/background browser tab can look stuck on "Loading…" until the
@@ -212,10 +265,9 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 
 ## Next steps (in order)
 
-0. Phase 1, on ai-base: milestone 2 sign-in (first-run admin setup, sessions/cookies `gm_session`,
-   API tokens, users and kid profiles, same password hashing as packages/server/src/auth; then
-   gate the routes above), milestone 3 file downloads (`GET /api/games/{id}/files/{index}` with
-   ranges, port `parseRange` and its test), milestone 4 settings. See "Phase 1 in progress".
+0. Phase 1, on ai-base: milestone 3 file downloads (`GET /api/games/{id}/files/{index}` and
+   `/files/{index}/{name}` with `Range`, port `parseRange` and its test, `visible_game` for
+   kids), then milestone 4 settings (`/api/settings/integrations`). Then passkeys and OIDC.
 1. Profile desktop start (aim ~1 s): time wgpu device creation vs. stylesheet parse vs. first
    layout (`tracing` feature on dioxus-native), and try loading only the CSS the desktop uses.
 2. Phase 2 desktop CSS: write to the subset Blitz draws (list above), keep desktop-only fixes in
@@ -243,3 +295,6 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 - Rust stable 1.99 (rustup), `wasm32-unknown-unknown` target, dioxus-cli 0.7.10 in `~/.cargo/bin`.
 - Python 3.13 installed per user (winget, 2026-12-19) for the stylo build; set `PYTHON3` if a shell
   can't find it.
+- Node 24 is installed: TS modules that only need the shared package can be run directly for
+  reference output with `node --experimental-strip-types` (how `tests/fixtures/avatars.tsv`
+  and the scrypt/vault test values were made), without installing the TS app's packages.
