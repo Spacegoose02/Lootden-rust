@@ -1,0 +1,10 @@
+[application]
+name = "lootden-web"
+default_platform = "web"
+
+[web.app]
+title = "LootDen"
+
+# `dx serve` sends API calls on to a LootDen server running locally.
+[[web.proxy]]
+backend = "http://localhost:8080/api/"

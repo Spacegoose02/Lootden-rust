@@ -1,0 +1,313 @@
+//! The LootDen interface in Dioxus, shared by the web app (`lootden-web`) and the
+//! native desktop app (`lootden-desktop`).
+//!
+//! Phase 0 spike: a library grid and a game page, styled with the web app's own
+//! styles.css (the default Wavelength theme), driven by mouse, keyboard or a
+//! controller through [`Nav`].
+
+use std::sync::OnceLock;
+
+use dioxus::prelude::*;
+use lootden_client::Client;
+use lootden_shared::{GameDetail, GameSummary};
+
+/// The web app's stylesheet, copied from packages/web/src (theme tokens, shell, cards, game page).
+pub const STYLES: &str = include_str!("../assets/styles.css");
+/// The web app's hover and focus effects.
+pub const FX: &str = include_str!("../assets/fx.css");
+/// What the spike adds on top.
+pub const SPIKE: &str = include_str!("../assets/spike.css");
+
+static SERVER: OnceLock<String> = OnceLock::new();
+
+/// The LootDen server to talk to. Call once, before launching.
+pub fn set_server(url: impl Into<String>) {
+    let _ = SERVER.set(url.into());
+}
+
+fn server() -> String {
+    SERVER.get().cloned().unwrap_or_else(|| "http://localhost:8080".into())
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Route {
+    Library,
+    Game(String),
+}
+
+/// One step of keyboard or controller navigation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NavKey {
+    Left,
+    Right,
+    Up,
+    Down,
+    /// Open the selected game (Enter, controller A).
+    Select,
+    /// Back to the library (Escape, controller B).
+    Back,
+}
+
+/// Where the interface is and what is selected; shared through context so the
+/// desktop app's controller input can drive it.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Nav {
+    pub route: Signal<Route>,
+    /// The selected card in the library grid.
+    pub focused: Signal<usize>,
+    games: Signal<Vec<String>>,
+    columns: Signal<usize>,
+}
+
+impl Nav {
+    pub fn press(mut self, key: NavKey) {
+        let route = self.route.read().clone();
+        match (route, key) {
+            (Route::Library, NavKey::Select) => {
+                let id = self.games.read().get(*self.focused.read()).cloned();
+                if let Some(id) = id {
+                    self.route.set(Route::Game(id));
+                }
+            }
+            (Route::Library, dir) => {
+                let count = self.games.read().len();
+                if count == 0 {
+                    return;
+                }
+                let cols = (*self.columns.read()).max(1);
+                let at = *self.focused.read();
+                let next = match dir {
+                    NavKey::Left => at.saturating_sub(1),
+                    NavKey::Right => at + 1,
+                    NavKey::Up => at.saturating_sub(cols),
+                    NavKey::Down => at + cols,
+                    _ => at,
+                };
+                self.focused.set(next.min(count - 1));
+            }
+            (Route::Game(_), NavKey::Back) => self.route.set(Route::Library),
+            _ => {}
+        }
+    }
+}
+
+/// The whole interface. `children` render alongside it (the desktop app's controller bridge).
+#[component]
+pub fn LootDen(children: Element) -> Element {
+    let client = use_context_provider(|| Client::new(server()));
+    let nav = use_context_provider(|| Nav {
+        route: Signal::new(Route::Library),
+        focused: Signal::new(0),
+        games: Signal::new(Vec::new()),
+        columns: Signal::new(6),
+    });
+    let route = nav.route.read().clone();
+    let on_library = matches!(route, Route::Library);
+
+    rsx! {
+        document::Title { "LootDen" }
+        document::Style { {STYLES} }
+        document::Style { {FX} }
+        document::Style { {SPIKE} }
+        div {
+            class: "spike-root",
+            tabindex: 0,
+            autofocus: true,
+            onkeydown: move |e: KeyboardEvent| {
+                let key = match e.key() {
+                    Key::ArrowLeft => NavKey::Left,
+                    Key::ArrowRight => NavKey::Right,
+                    Key::ArrowUp => NavKey::Up,
+                    Key::ArrowDown => NavKey::Down,
+                    Key::Enter => NavKey::Select,
+                    Key::Escape | Key::Backspace => NavKey::Back,
+                    _ => return,
+                };
+                e.prevent_default();
+                nav.press(key);
+            },
+            header { class: "topbar",
+                a {
+                    class: "brand",
+                    onclick: move |_| { let mut r = nav.route; r.set(Route::Library) },
+                    "LootDen"
+                }
+                nav { class: "nav",
+                    a { class: if on_library { "active" }, onclick: move |_| { let mut r = nav.route; r.set(Route::Library) }, "Library" }
+                }
+                div { class: "topbar-right",
+                    span { class: "spike-hint", "Arrows / d-pad to move, Enter / A to open, Esc / B to go back · {client.base()}" }
+                }
+            }
+            main {
+                match route {
+                    Route::Library => rsx! { Library {} },
+                    Route::Game(id) => rsx! { GamePage { key: "{id}", id } },
+                }
+            }
+            {children}
+        }
+    }
+}
+
+#[component]
+fn Library() -> Element {
+    let client = use_context::<Client>();
+    let mut nav = use_context::<Nav>();
+    let games = use_resource(move || {
+        let client = client.clone();
+        async move { client.games().await }
+    });
+
+    // The grid's width decides how many columns Up and Down move across.
+    let onresize = move |e: ResizeEvent| {
+        if let Ok(size) = e.get_content_box_size() {
+            // Cards are at least 160px plus a 0.6rem gap (styles.css .grid).
+            let cols = ((size.width + 9.6) / (160.0 + 9.6)).floor().max(1.0) as usize;
+            nav.columns.set(cols);
+        }
+    };
+
+    match &*games.read_unchecked() {
+        None => rsx! { p { class: "muted", "Loading the library…" } },
+        Some(Err(err)) => {
+            rsx! { div { class: "panel", h2 { "Couldn't load the library" } p { class: "muted", "{err}" } } }
+        }
+        Some(Ok(list)) => {
+            let ids: Vec<String> = list.iter().map(|g| g.id.clone()).collect();
+            if *nav.games.peek() != ids {
+                nav.games.set(ids);
+            }
+            let focused = *nav.focused.read();
+            rsx! {
+                h1 { "Library" }
+                p { class: "muted", "{list.len()} games" }
+                div { class: "grid", onresize,
+                    for (i, game) in list.iter().enumerate() {
+                        GameCard { key: "{game.id}", game: game.clone(), index: i, focused: i == focused }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn GameCard(game: GameSummary, index: usize, focused: bool) -> Element {
+    let mut nav = use_context::<Nav>();
+    let client = use_context::<Client>();
+    let id = game.id.clone();
+    let meta = [game.release_year.map(|y| y.to_string()), game.genres.first().cloned()]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ");
+    rsx! {
+        div {
+            class: if focused { "card pad-focus" } else { "card" },
+            role: "link",
+            aria_label: "{game.title}",
+            onmouseenter: move |_| nav.focused.set(index),
+            onclick: move |_| nav.route.set(Route::Game(id.clone())),
+            Cover { id: game.id.clone(), title: game.title.clone(), url: game.cover_url.as_deref().map(|u| client.url(u)) }
+            div { class: "card-body",
+                div { class: "card-title", "{game.title}" }
+                div { class: "card-meta", "{meta}" }
+            }
+        }
+    }
+}
+
+/// Cover art, or a tile in the game's own colour with its title (as the web app's Cover).
+#[component]
+fn Cover(id: String, title: String, url: Option<String>, #[props(default)] hero: bool) -> Element {
+    match url {
+        Some(url) if hero => {
+            rsx! { img { class: "cover cover-hero cover-natural", src: "{url}", alt: "" } }
+        }
+        Some(url) => rsx! {
+            div { class: "cover cover-card cover-frame",
+                span { class: "cover-blur", style: "background-image: url(\"{url}\")" }
+                img { src: "{url}", alt: "" }
+            }
+        },
+        None => {
+            let hue = id.chars().fold(0u32, |h, c| h.wrapping_mul(31).wrapping_add(c as u32)) % 360;
+            let hue2 = (hue + 50) % 360;
+            let size = if hero { "cover-hero" } else { "cover-card" };
+            rsx! {
+                div {
+                    class: "cover {size} cover-placeholder",
+                    style: "background: linear-gradient(150deg, hsl({hue} 55% 32%), hsl({hue2} 60% 18%))",
+                    span { "{title}" }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn GamePage(id: String) -> Element {
+    let client = use_context::<Client>();
+    let mut nav = use_context::<Nav>();
+    let game = use_resource(move || {
+        let client = client.clone();
+        let id = id.clone();
+        async move { client.game(&id).await }
+    });
+    let client = use_context::<Client>();
+
+    match &*game.read_unchecked() {
+        None => rsx! { p { class: "muted", "Loading…" } },
+        Some(Err(err)) => {
+            rsx! { div { class: "panel", h2 { "Couldn't load this game" } p { class: "muted", "{err}" } } }
+        }
+        Some(Ok(g)) => {
+            let GameDetail { summary: s, .. } = g;
+            let bg = g
+                .background_url
+                .as_ref()
+                .or(s.cover_url.as_ref())
+                .map(|u| client.url(u));
+            let facts = [
+                s.release_year.map(|y| y.to_string()),
+                Some(s.platform.to_uppercase()),
+                s.rating.map(|r| format!("Rated {r:.0}")),
+                s.controller_support
+                    .map(|c| format!("Controller: {c:?}").to_lowercase()),
+            ]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>()
+            .join(" · ");
+            rsx! {
+                article { class: "detail",
+                    if let Some(bg) = bg {
+                        div { class: "detail-bg wide", style: "background-image: url(\"{bg}\")" }
+                    }
+                    p { a { class: "button secondary", onclick: move |_| nav.route.set(Route::Library), "← Library" } }
+                    div { class: "detail-head",
+                        Cover { id: s.id.clone(), title: s.title.clone(), url: s.cover_url.as_deref().map(|u| client.url(u)), hero: true }
+                        div { class: "detail-info",
+                            h1 { "{s.title}" }
+                            p { class: "muted", "{facts}" }
+                            div { class: "badges",
+                                for genre in s.genres.iter() { span { class: "badge", "{genre}" } }
+                            }
+                            if let Some(text) = &g.description { p { class: "summary", "{text}" } }
+                            if !g.age_ratings.is_empty() {
+                                p { class: "muted small",
+                                    "Age ratings: "
+                                    {g.age_ratings.iter().map(|r| format!("{} {}", r.organization, r.rating)).collect::<Vec<_>>().join(", ")}
+                                }
+                            }
+                            div { class: "install panel",
+                                p { class: "muted small", "Installing comes in a later phase. Source: {s.source}" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
