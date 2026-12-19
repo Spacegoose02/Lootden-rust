@@ -1,0 +1,12 @@
+/target
+/dist
+**/*.rs.bk
+*.db
+*.db-wal
+*.db-shm
+/data
+/games
+.env
+.DS_Store
+.idea/
+.vscode/
