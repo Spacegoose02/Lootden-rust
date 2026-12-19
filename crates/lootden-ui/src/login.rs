@@ -3,12 +3,14 @@
 //!
 //! The web app signs in with a session cookie, as the TS web UI does. The desktop app has no
 //! cookie jar: it asks for a personal API token (`client: true`) and keeps it (see
-//! [`set_token_saver`](crate::set_token_saver)). Passkeys come with the passkey milestone.
+//! [`set_token_saver`](crate::set_token_saver)). Passkeys work in the web app only (the native
+//! renderer has no WebAuthn).
 
 use dioxus::prelude::*;
 use lootden_client::{Client, SignIn};
 use lootden_shared::AuthProviders;
 
+use crate::passkeys::{get_passkey, passkeys_work};
 use crate::{save_token, token_mode};
 
 /// The server's answer when a token sign-in needs the authenticator code in the same request.
@@ -18,7 +20,7 @@ const CLIENT_NEEDS_CODE: &str = "This account uses two-step sign-in";
 #[derive(Debug, Clone, PartialEq)]
 enum Second {
     /// Browser sign-in: the server's ticket.
-    Ticket { ticket: String, totp: bool },
+    Ticket { ticket: String, totp: bool, passkey: bool },
     /// Token sign-in: send the password again with the code.
     WithPassword,
 }
@@ -62,90 +64,127 @@ pub fn Login(on_signed_in: EventHandler<()>) -> Element {
     let pairing = loaded.as_ref().and_then(|p| p.pairing).unwrap_or(false);
     let oidc = loaded.as_ref().filter(|p| p.oidc.enabled).map(|p| p.oidc.name.clone());
 
-    let submit = move |e: FormEvent| {
-        e.prevent_default();
+    let submit = {
         let client = client.clone();
-        spawn(async move {
-            busy.set(true);
-            error.set(String::new());
-            let (user, pass) = (username.peek().clone(), password.peek().clone());
-            let result: Result<bool, String> = async {
-                let device = device_name();
-                if setup {
-                    client.setup(&user, &pass).await.map_err(|e| e.message())?;
-                    if token_mode() {
-                        let t = client
-                            .login(&user, &pass, &device, None)
+        move |e: FormEvent| {
+            e.prevent_default();
+            let client = client.clone();
+            spawn(async move {
+                busy.set(true);
+                error.set(String::new());
+                let (user, pass) = (username.peek().clone(), password.peek().clone());
+                let result: Result<bool, String> = async {
+                    let device = device_name();
+                    if setup {
+                        client.setup(&user, &pass).await.map_err(|e| e.message())?;
+                        if token_mode() {
+                            let t = client
+                                .login(&user, &pass, &device, None)
+                                .await
+                                .map_err(|e| e.message())?;
+                            save_token(&client, Some(t.token));
+                        }
+                        return Ok(true);
+                    }
+                    if *with_code.peek() {
+                        let wanted = token_mode().then_some(device.as_str());
+                        let (_, token) = client
+                            .redeem_pairing_code(&code.peek(), wanted)
                             .await
                             .map_err(|e| e.message())?;
-                        save_token(&client, Some(t.token));
+                        if token.is_some() {
+                            save_token(&client, token);
+                        }
+                        return Ok(true);
                     }
-                    return Ok(true);
-                }
-                if *with_code.peek() {
-                    let wanted = token_mode().then_some(device.as_str());
-                    let (_, token) = client
-                        .redeem_pairing_code(&code.peek(), wanted)
-                        .await
-                        .map_err(|e| e.message())?;
-                    if token.is_some() {
-                        save_token(&client, token);
-                    }
-                    return Ok(true);
-                }
-                let step = second.peek().clone();
-                match step {
-                    Some(Second::Ticket { ticket, .. }) => {
-                        client
-                            .sign_in_code(&ticket, &otp.peek())
-                            .await
-                            .map_err(|e| e.message())?;
-                        Ok(true)
-                    }
-                    Some(Second::WithPassword) => {
-                        let t = client
-                            .login(&user, &pass, &device, Some(&otp.peek()))
-                            .await
-                            .map_err(|e| e.message())?;
-                        save_token(&client, Some(t.token));
-                        Ok(true)
-                    }
-                    None if token_mode() => match client.login(&user, &pass, &device, None).await {
-                        Ok(t) => {
+                    let step = second.peek().clone();
+                    match step {
+                        Some(Second::Ticket { ticket, .. }) => {
+                            client
+                                .sign_in_code(&ticket, &otp.peek())
+                                .await
+                                .map_err(|e| e.message())?;
+                            Ok(true)
+                        }
+                        Some(Second::WithPassword) => {
+                            let t = client
+                                .login(&user, &pass, &device, Some(&otp.peek()))
+                                .await
+                                .map_err(|e| e.message())?;
                             save_token(&client, Some(t.token));
                             Ok(true)
                         }
-                        Err(e) if e.status() == Some(401) && e.message().starts_with(CLIENT_NEEDS_CODE) => {
-                            second.set(Some(Second::WithPassword));
-                            otp.set(String::new());
-                            Ok(false)
-                        }
-                        Err(e) => Err(e.message()),
-                    },
-                    None => match client.sign_in(&user, &pass).await.map_err(|e| e.message())? {
-                        SignIn::Done(_) => Ok(true),
-                        SignIn::Mfa(m) => {
-                            second.set(Some(Second::Ticket {
-                                ticket: m.ticket,
-                                totp: m.totp,
-                            }));
-                            otp.set(String::new());
-                            Ok(false)
-                        }
-                    },
+                        None if token_mode() => match client.login(&user, &pass, &device, None).await {
+                            Ok(t) => {
+                                save_token(&client, Some(t.token));
+                                Ok(true)
+                            }
+                            Err(e) if e.status() == Some(401) && e.message().starts_with(CLIENT_NEEDS_CODE) => {
+                                second.set(Some(Second::WithPassword));
+                                otp.set(String::new());
+                                Ok(false)
+                            }
+                            Err(e) => Err(e.message()),
+                        },
+                        None => match client.sign_in(&user, &pass).await.map_err(|e| e.message())? {
+                            SignIn::Done(_) => Ok(true),
+                            SignIn::Mfa(m) => {
+                                second.set(Some(Second::Ticket {
+                                    ticket: m.ticket,
+                                    totp: m.totp,
+                                    passkey: m.passkey,
+                                }));
+                                otp.set(String::new());
+                                Ok(false)
+                            }
+                        },
+                    }
                 }
-            }
-            .await;
-            busy.set(false);
-            match result {
-                Ok(true) => on_signed_in.call(()),
-                Ok(false) => {}
-                Err(msg) => error.set(msg),
-            }
-        });
+                .await;
+                busy.set(false);
+                match result {
+                    Ok(true) => on_signed_in.call(()),
+                    Ok(false) => {}
+                    Err(msg) => error.set(msg),
+                }
+            });
+        }
     };
 
+    let passkey = {
+        let client = client.clone();
+        move |_| {
+            let client = client.clone();
+            spawn(async move {
+                busy.set(true);
+                error.set(String::new());
+                let ticket = match &*second.peek() {
+                    Some(Second::Ticket { ticket, .. }) => Some(ticket.clone()),
+                    _ => None,
+                };
+                let result: Result<(), String> = async {
+                    let options = client
+                        .passkey_options(ticket.as_deref())
+                        .await
+                        .map_err(|e| e.message())?;
+                    let credential = get_passkey(&options).await?;
+                    client
+                        .sign_in_passkey(credential, ticket.as_deref())
+                        .await
+                        .map_err(|e| e.message())?;
+                    Ok(())
+                }
+                .await;
+                busy.set(false);
+                match result {
+                    Ok(()) => on_signed_in.call(()),
+                    Err(msg) => error.set(msg),
+                }
+            });
+        }
+    };
     let step = second.read().clone();
+    let passkey_step = matches!(step, Some(Second::Ticket { passkey: true, .. }));
     let totp = !matches!(step, Some(Second::Ticket { totp: false, .. }));
     let pairing_mode = *with_code.read();
     rsx! {
@@ -178,7 +217,7 @@ pub fn Login(on_signed_in: EventHandler<()>) -> Element {
                             spellcheck: false,
                             value: "{otp}",
                             oninput: move |e| otp.set(e.value()),
-                            required: true,
+                            required: !passkey_step,
                         }
                     }
                 } else if pairing_mode {
@@ -225,6 +264,15 @@ pub fn Login(on_signed_in: EventHandler<()>) -> Element {
                 }
                 button { class: "primary", disabled: *busy.read(),
                     if setup { "Create admin" } else if step.is_some() { "Continue" } else { "Sign in" }
+                }
+                if !setup && passkeys_work() && (step.is_none() || passkey_step) && !pairing_mode {
+                    button {
+                        r#type: "button",
+                        class: "secondary",
+                        disabled: *busy.read(),
+                        onclick: passkey,
+                        if step.is_some() { "Use my passkey" } else { "Sign in with a passkey" }
+                    }
                 }
                 if step.is_some() {
                     button {

@@ -18,6 +18,7 @@ pub mod settings;
 pub mod titles;
 mod user_routes;
 pub mod users;
+pub mod webauthn;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -56,6 +57,8 @@ pub struct AppState {
     pub failures: Arc<auth::FailureLimiter>,
     /// Two-step sign-in tickets between the password and the code.
     pub tickets: Arc<mfa::Tickets>,
+    /// Open passkey challenges.
+    pub challenges: Arc<mfa::Challenges>,
     pub pairing: Arc<auth::PairingCodes>,
     /// Settings, Integrations as in force now (UI values over the environment).
     pub settings: Arc<settings::Live>,
@@ -79,6 +82,7 @@ impl AppState {
             config: Arc::new(config.clone()),
             failures: Default::default(),
             tickets: Default::default(),
+            challenges: Default::default(),
             pairing: Default::default(),
             scan_lock: Arc::new(tokio::sync::Mutex::new(())),
         })

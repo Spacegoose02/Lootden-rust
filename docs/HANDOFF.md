@@ -19,12 +19,38 @@ it "works pretty good"; Down in a non-full-screen window moved diagonally, which
 ## Phase 1 in progress (branch `phase-1`, on ai-base)
 
 Milestone 1 (library scanner) was done on Underwood-51; **milestones 2 (sign-in), 3 (file
-downloads), 4 (settings) and 5 (sign-in screen)** were done on ai-base on 2026-12-19. The owner's
-order for the rest: 6 passkeys, 7 OIDC, 8 metadata sources (and the settings test route),
-9 backups. `cargo fmt`,
+downloads), 4 (settings), 5 (sign-in screen) and 6 (passkeys)** were done on ai-base on
+2026-12-19. The owner's order for the rest: 7 OIDC, 8 metadata sources (and the settings test
+route), 9 backups. `cargo fmt`,
 `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` and the wasm check
 (`cargo clippy -p lootden-ui --features web --target wasm32-unknown-unknown -D warnings`) all
 pass on ai-base. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
+
+Done in milestone 6 (passkeys):
+
+- `webauthn.rs` ports auth/webauthn.ts: a CBOR decoder (bounded), authenticator data, COSE keys
+  to SPKI DER (P-256, RSA, Ed25519 via the RustCrypto `p256`, `rsa`, `ed25519-dalek` crates;
+  only signature checks, no private-key use), client data checks (type, challenge, origin host
+  = the request's host name), "none" attestation, assertion signatures and the clone counter.
+  `tests/fixtures/passkey-keys.json` holds keys and signatures made by Node: Rust writes the
+  **same SPKI bytes** as Node's export and verifies Node's signatures, so passkeys stored by the
+  TS server keep working and the other way round.
+- `mfa.rs`: challenges (in memory, 5 minutes, per kind and person), registration and assertion
+  options (same JSON as TS), `add_passkey` (first one comes with recovery codes), `use_passkey`.
+  Routes: `POST /api/auth/passkey/options`, `POST /api/auth/passkey` (alone or after a
+  password's ticket), `POST /api/me/security/passkeys/options`, `POST /api/me/security/passkeys`.
+  `Client::hostname` is Fastify's `req.hostname` (X-Forwarded-Host only from a trusted proxy).
+- Test: `tests/auth.rs` `adds_a_passkey_and_signs_in_with_it` ports mfa.test.ts's SoftKey (a
+  P-256 software key): add, sign in alone, replay refused, phishing origin refused, another host
+  refused, passkey as the second step, removing it turns two-step off.
+- Sign-in page: "Sign in with a passkey" / "Use my passkey" (web only, when the page is a secure
+  context with WebAuthn; `lootden-ui/src/passkeys.rs` ports passkeys.ts with js-sys). Checked in
+  a browser with a stubbed `navigator.credentials.get`: the options arrive (32-byte challenge,
+  rpId, userVerification) and the answer is posted; the real ceremony needs a real
+  authenticator. The desktop app has no WebAuthn (Blitz), so it shows no passkey button; people
+  with only a passkey sign the desktop in with a pairing code or a recovery code.
+  Screenshot: [phase-1/web-sign-in.png](phase-1/web-sign-in.png).
+- Adding passkeys from the UI waits for the Profile page (Phase 2); the server side is there.
 
 Done in milestone 5 (sign-in screen):
 
@@ -341,9 +367,8 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 
 ## Next steps (in order)
 
-0. Phase 1, on ai-base, in the owner's order: passkeys (WebAuthn, port auth/webauthn.ts and the
-   passkey half of mfa.test.ts; then a passkey button on the sign-in page), OIDC (auth/oidc.ts,
-   oidc.test.ts; the SSO button), metadata sources (they plug into `settings::Effective` and the
+0. Phase 1, on ai-base, in the owner's order: OIDC (auth/oidc.ts, oidc.test.ts; the SSO button
+   and the desktop's system-browser hand-off), metadata sources (they plug into `settings::Effective` and the
    settings test route), backups. Then download connectors and the side-by-side check.
    On Underwood-51: the native sign-in checks listed under milestone 5.
 1. Profile desktop start (aim ~1 s): time wgpu device creation vs. stylesheet parse vs. first

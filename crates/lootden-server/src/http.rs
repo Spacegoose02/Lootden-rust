@@ -131,6 +131,9 @@ pub struct Client {
     pub ip: String,
     pub socket_ip: String,
     pub headers: HeaderMap,
+    /// The host name the browser is on (Fastify's `req.hostname`: `X-Forwarded-Host` from a
+    /// trusted proxy, else `Host`), without port or IPv6 brackets: what passkeys are tied to.
+    pub hostname: String,
 }
 
 impl Client {
@@ -144,11 +147,6 @@ impl Client {
 
     pub fn user_agent(&self) -> Option<String> {
         self.header("user-agent")
-    }
-
-    /// The host name passkeys would be tied to: the address the browser is on.
-    pub fn host(&self) -> String {
-        self.header("host").unwrap_or_default()
     }
 }
 
@@ -368,9 +366,24 @@ async fn identify(state: &AppState, req: &mut Request, path: &str) -> Result<(),
     let socket = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip());
     let headers = req.headers().clone();
     let forwarded = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok());
+    let trusted = &state.config.header_auth.trusted_proxies;
+    let socket_ip = socket.map(|s| s.to_string()).unwrap_or_else(|| "127.0.0.1".into());
+    let forwarded_host = (!trusted.is_empty() && auth::ip_allowed(&socket_ip, trusted))
+        .then(|| headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()))
+        .flatten()
+        .map(|h| h.split(',').next().unwrap_or("").trim().to_string());
+    let host = forwarded_host
+        .or_else(|| {
+            headers
+                .get(header::HOST)
+                .and_then(|v| v.to_str().ok())
+                .map(String::from)
+        })
+        .unwrap_or_default();
     let client = Client {
-        ip: auth::client_ip(socket, forwarded, &state.config.header_auth.trusted_proxies),
-        socket_ip: socket.map(|s| s.to_string()).unwrap_or_else(|| "127.0.0.1".into()),
+        ip: auth::client_ip(socket, forwarded, trusted),
+        hostname: hostname_of(&host),
+        socket_ip,
         headers: headers.clone(),
     };
     let bearer = headers
@@ -419,9 +432,28 @@ async fn identify(state: &AppState, req: &mut Request, path: &str) -> Result<(),
     Ok(())
 }
 
+/// "localhost:5173" -> "localhost", "[::1]:8080" -> "::1" (the TS rpId).
+pub fn hostname_of(host: &str) -> String {
+    let h = host.trim();
+    if let Some(v6) = h.strip_prefix('[') {
+        return v6.split(']').next().unwrap_or("").to_string();
+    }
+    match h.rsplit_once(':') {
+        Some((name, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => name.to_string(),
+        _ => h.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn host_names_drop_ports_and_brackets() {
+        assert_eq!(hostname_of("localhost:5173"), "localhost");
+        assert_eq!(hostname_of("[::1]:8080"), "::1");
+        assert_eq!(hostname_of("games.example.com"), "games.example.com");
+    }
 
     #[test]
     fn public_routes_are_the_ts_ones() {

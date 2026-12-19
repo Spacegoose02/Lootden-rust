@@ -1,7 +1,6 @@
 //! Two-step sign-in: authenticator app codes (TOTP) and recovery codes, plus the secret vault
-//! that keeps TOTP secrets encrypted in the database. Port of packages/server/src/auth/totp.ts,
-//! vault.ts and the TOTP/recovery half of mfa.ts. Passkeys (WebAuthn) are not ported yet: they
-//! are listed and can be removed, but not added or used.
+//! that keeps TOTP secrets encrypted in the database, and passkeys. Port of
+//! packages/server/src/auth/totp.ts, vault.ts and mfa.ts (WebAuthn checks in `webauthn.rs`).
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -433,6 +432,183 @@ impl Tickets {
     pub fn end(&self, ticket: &str) {
         self.map.lock().unwrap_or_else(|e| e.into_inner()).remove(ticket);
     }
+}
+
+// ---- Passkeys --------------------------------------------------------------------------
+
+const CHALLENGE_LIFETIME: Duration = Duration::from_secs(5 * 60);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CeremonyKind {
+    Create,
+    Get,
+}
+
+/// Who a challenge was issued for (None: whoever signs in), until when, and what for.
+type OpenChallenge = (Option<i64>, Instant, CeremonyKind);
+
+/// Open passkey challenges: who they were for and what for, in memory for five minutes.
+#[derive(Default)]
+pub struct Challenges {
+    map: Mutex<HashMap<String, OpenChallenge>>,
+}
+
+impl Challenges {
+    fn issue(&self, user_id: Option<i64>, kind: CeremonyKind) -> String {
+        let mut map = self.map.lock().unwrap_or_else(|e| e.into_inner());
+        let at = Instant::now();
+        map.retain(|_, (_, until, _)| *until >= at);
+        let c = crate::webauthn::new_challenge();
+        map.insert(c.clone(), (user_id, at + CHALLENGE_LIFETIME, kind));
+        c
+    }
+
+    /// Takes the challenge out of the client data, checking it was issued for this.
+    fn take(&self, client_data_json: &str, kind: CeremonyKind) -> Result<(String, Option<i64>), String> {
+        let challenge = crate::webauthn::client_challenge(client_data_json);
+        let entry = self.map.lock().unwrap_or_else(|e| e.into_inner()).remove(&challenge);
+        match entry {
+            Some((user, until, k)) if until >= Instant::now() && k == kind => Ok((challenge, user)),
+            _ => Err("The passkey request expired; try again".into()),
+        }
+    }
+}
+
+const PASSKEY_TIMEOUT_MS: u64 = 5 * 60_000;
+
+fn passkey_ids(conn: &Connection, user_id: i64, rp_id: Option<&str>) -> rusqlite::Result<Vec<serde_json::Value>> {
+    let mut stmt = conn.prepare("SELECT id, rp_id FROM passkeys WHERE user_id = ? ORDER BY created_at")?;
+    let rows = stmt.query_map([user_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (id, rp) = row?;
+        if rp_id.is_none_or(|want| want == rp) {
+            out.push(serde_json::json!({ "type": "public-key", "id": id }));
+        }
+    }
+    Ok(out)
+}
+
+/// Options for `navigator.credentials.create()`.
+pub fn registration_options(
+    conn: &Connection,
+    challenges: &Challenges,
+    user: &crate::users::UserRecord,
+    rp_id: &str,
+) -> rusqlite::Result<serde_json::Value> {
+    Ok(serde_json::json!({
+        "challenge": challenges.issue(Some(user.id), CeremonyKind::Create),
+        "rp": { "id": rp_id, "name": "LootDen" },
+        "user": {
+            "id": URL_SAFE_NO_PAD.encode(user.id.to_string()),
+            "name": user.username,
+            "displayName": user.display_name,
+        },
+        "pubKeyCredParams": ([-7, -8, -257].map(|alg| serde_json::json!({ "type": "public-key", "alg": alg })).to_vec()),
+        "authenticatorSelection": { "residentKey": "required", "userVerification": "preferred" },
+        "excludeCredentials": passkey_ids(conn, user.id, None)?,
+        "attestation": "none",
+        "timeout": PASSKEY_TIMEOUT_MS,
+    }))
+}
+
+/// Checks and stores a new passkey.
+pub fn add_passkey(
+    conn: &Connection,
+    challenges: &Challenges,
+    user_id: i64,
+    credential: &serde_json::Value,
+    rp_id: &str,
+    name: &str,
+) -> Result<PasskeyInfo, String> {
+    let client_data = credential
+        .get("response")
+        .and_then(|r| r.get("clientDataJSON"))
+        .and_then(|c| c.as_str())
+        .unwrap_or("");
+    let (challenge, for_user) = challenges.take(client_data, CeremonyKind::Create)?;
+    if for_user != Some(user_id) {
+        return Err("The passkey request was for someone else".into());
+    }
+    let key = crate::webauthn::verify_registration(credential, &challenge, rp_id)?;
+    let created = crate::scanner::now();
+    let name: String = name.trim().chars().take(60).collect();
+    let name = if name.is_empty() { "Passkey".to_string() } else { name };
+    conn.execute(
+        "INSERT INTO passkeys (id, user_id, name, public_key, alg, sign_count, rp_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        params![key.id, user_id, name, key.public_key, key.alg, key.sign_count, rp_id, created],
+    )
+    .map_err(|e| match e {
+        rusqlite::Error::SqliteFailure(f, _) if f.code == rusqlite::ErrorCode::ConstraintViolation => {
+            "That passkey is already added".to_string()
+        }
+        e => e.to_string(),
+    })?;
+    Ok(PasskeyInfo {
+        id: key.id,
+        name,
+        created_at: created,
+        last_used_at: None,
+    })
+}
+
+/// Options for `navigator.credentials.get()`: any of the person's passkeys, or (no one yet)
+/// whichever the device offers.
+pub fn assertion_options(
+    conn: &Connection,
+    challenges: &Challenges,
+    user_id: Option<i64>,
+    rp_id: &str,
+) -> rusqlite::Result<serde_json::Value> {
+    let allow = match user_id {
+        Some(u) => passkey_ids(conn, u, Some(rp_id))?,
+        None => Vec::new(),
+    };
+    Ok(serde_json::json!({
+        "challenge": challenges.issue(user_id, CeremonyKind::Get),
+        "rpId": rp_id,
+        "allowCredentials": allow,
+        "userVerification": if user_id.is_none() { "required" } else { "preferred" },
+        "timeout": PASSKEY_TIMEOUT_MS,
+    }))
+}
+
+/// Checks a passkey sign-in and answers whose it is.
+pub fn use_passkey(
+    conn: &Connection,
+    challenges: &Challenges,
+    credential: &serde_json::Value,
+    rp_id: &str,
+) -> Result<i64, String> {
+    let client_data = credential
+        .get("response")
+        .and_then(|r| r.get("clientDataJSON"))
+        .and_then(|c| c.as_str())
+        .unwrap_or("");
+    let (challenge, for_user) = challenges.take(client_data, CeremonyKind::Get)?;
+    let id = credential.get("id").and_then(|i| i.as_str()).unwrap_or("");
+    let row: Option<(i64, String, i64, i64, String)> = conn
+        .query_row(
+            "SELECT user_id, public_key, alg, sign_count, rp_id FROM passkeys WHERE id = ?",
+            [id],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+        )
+        .optional()
+        .map_err(|e| e.to_string())?;
+    let Some((owner, public_key, alg, count, _)) = row.filter(|r| r.4 == rp_id) else {
+        return Err("LootDen doesn't know that passkey".into());
+    };
+    if for_user.is_some_and(|u| u != owner) {
+        return Err("That passkey belongs to someone else".into());
+    }
+    let count = u32::try_from(count).unwrap_or(0);
+    let next = crate::webauthn::verify_assertion(credential, &challenge, rp_id, &public_key, alg, count)?;
+    conn.execute(
+        "UPDATE passkeys SET sign_count = ?, last_used_at = ? WHERE id = ?",
+        params![next, crate::scanner::now(), id],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(owner)
 }
 
 #[cfg(test)]

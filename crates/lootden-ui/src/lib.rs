@@ -6,6 +6,7 @@
 //! controller through [`Nav`].
 
 mod login;
+mod passkeys;
 
 use std::sync::OnceLock;
 

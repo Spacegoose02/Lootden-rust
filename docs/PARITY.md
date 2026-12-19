@@ -60,7 +60,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 ### Family, kids and PCs
 
 - [~] Profiles: local accounts, OIDC or forward-auth sign-in, kid profiles that only see kid-safe games, per-profile play time, backlog and journal. (Local accounts, forward-auth, kid filtering and per-device play time done; OIDC, backlog and journal not yet.)
-- [~] Two-step sign-in: an authenticator app (with recovery codes) or passkeys under Profile. (Authenticator app and recovery codes done; passkeys can be listed and removed, not added or used.)
+- [~] Two-step sign-in: an authenticator app (with recovery codes) or passkeys under Profile. (Server side done, passkeys included and compatible with keys the TS server stored; the sign-in page has the passkey button; the Profile page that adds them comes with the Profile page.)
 - [ ] Playing now: Home shows who is playing what, on which PC, for how long and with how much play time left, including Steam, Epic, GOG and other launchers' game...
 - [ ] Send to PC: on a game's page, pick a PC in the house and its app downloads and installs the game by itself, or when that PC next comes on.
 - [ ] PCs: which PCs are on, free space per drive, and Wake-on-LAN to switch one on.
@@ -146,15 +146,15 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `POST /api/auth/setup`
 - [x] `POST /api/auth/login`
 - [x] `POST /api/auth/login/mfa`
-- [ ] `POST /api/auth/passkey/options`
-- [ ] `POST /api/auth/passkey`
+- [x] `POST /api/auth/passkey/options`
+- [x] `POST /api/auth/passkey`
 - [x] `GET /api/me/security`
 - [x] `POST /api/me/security/totp`
 - [x] `POST /api/me/security/totp/confirm`
 - [x] `POST /api/me/security/totp/off`
 - [x] `POST /api/me/security/recovery`
-- [ ] `POST /api/me/security/passkeys/options`
-- [ ] `POST /api/me/security/passkeys`
+- [x] `POST /api/me/security/passkeys/options`
+- [x] `POST /api/me/security/passkeys`
 - [x] `DELETE /api/me/security/passkeys/:id`
 - [x] `DELETE /api/users/:id/mfa`
 - [x] `POST /api/auth/pair`

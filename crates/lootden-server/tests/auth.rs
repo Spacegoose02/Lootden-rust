@@ -983,3 +983,243 @@ async fn service_token_is_an_admin_without_a_profile() {
     // ?token= works where a header can't be set (downloads in a browser).
     assert_eq!(t.get("/api/games?token=svc", &[]).await.status, StatusCode::OK);
 }
+
+// ---- mfa.test.ts: passkeys -----------------------------------------------------------------
+
+/// A software passkey, as a phone or security key would answer (mfa.test.ts `SoftKey`).
+struct SoftKey {
+    key: p256::ecdsa::SigningKey,
+    id: String,
+    count: u32,
+}
+
+fn b64u(b: &[u8]) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b)
+}
+
+fn sha(b: &[u8]) -> Vec<u8> {
+    use sha2::Digest;
+    sha2::Sha256::digest(b).to_vec()
+}
+
+/// The bits of CBOR the test needs.
+enum C {
+    I(i64),
+    T(&'static str),
+    B(Vec<u8>),
+    M(Vec<(C, C)>),
+}
+
+fn cbor(v: &C) -> Vec<u8> {
+    fn head(major: u8, n: u64) -> Vec<u8> {
+        match n {
+            0..=23 => vec![(major << 5) | n as u8],
+            24..=255 => vec![(major << 5) | 24, n as u8],
+            _ => {
+                let mut v = vec![(major << 5) | 25];
+                v.extend((n as u16).to_be_bytes());
+                v
+            }
+        }
+    }
+    match v {
+        C::I(n) if *n >= 0 => head(0, *n as u64),
+        C::I(n) => head(1, (-1 - n) as u64),
+        C::T(s) => [head(3, s.len() as u64), s.as_bytes().to_vec()].concat(),
+        C::B(b) => [head(2, b.len() as u64), b.clone()].concat(),
+        C::M(m) => {
+            let mut out = head(5, m.len() as u64);
+            for (k, v) in m {
+                out.extend(cbor(k));
+                out.extend(cbor(v));
+            }
+            out
+        }
+    }
+}
+
+const HOST: &str = "localhost";
+
+impl SoftKey {
+    fn new() -> Self {
+        Self {
+            key: p256::ecdsa::SigningKey::from_bytes(&[7u8; 32].into()).unwrap(),
+            id: b64u(b"soft-key-1"),
+            count: 0,
+        }
+    }
+
+    fn create(&self, challenge: &str) -> Value {
+        let point = self.key.verifying_key().to_encoded_point(false);
+        let cose = C::M(vec![
+            (C::I(1), C::I(2)),
+            (C::I(3), C::I(-7)),
+            (C::I(-1), C::I(1)),
+            (C::I(-2), C::B(point.x().unwrap().to_vec())),
+            (C::I(-3), C::B(point.y().unwrap().to_vec())),
+        ]);
+        let cred = b"soft-key-1".to_vec();
+        let mut auth = sha(HOST.as_bytes());
+        auth.push(0x45);
+        auth.extend([0u8; 4]);
+        auth.extend([0u8; 16]);
+        auth.extend((cred.len() as u16).to_be_bytes());
+        auth.extend(&cred);
+        auth.extend(cbor(&cose));
+        let client =
+            json!({ "type": "webauthn.create", "challenge": challenge, "origin": format!("http://{HOST}:5173") });
+        let att = C::M(vec![
+            (C::T("fmt"), C::T("none")),
+            (C::T("attStmt"), C::M(vec![])),
+            (C::T("authData"), C::B(auth)),
+        ]);
+        json!({ "id": self.id, "response": { "clientDataJSON": b64u(client.to_string().as_bytes()), "attestationObject": b64u(&cbor(&att)) } })
+    }
+
+    fn get(&mut self, challenge: &str, origin: &str) -> Value {
+        use p256::ecdsa::signature::Signer;
+        self.count += 1;
+        let mut auth = sha(HOST.as_bytes());
+        auth.push(0x05);
+        auth.extend(self.count.to_be_bytes());
+        let client = json!({ "type": "webauthn.get", "challenge": challenge, "origin": origin }).to_string();
+        let mut signed = auth.clone();
+        signed.extend(sha(client.as_bytes()));
+        let sig: p256::ecdsa::Signature = self.key.sign(&signed);
+        json!({ "id": self.id, "response": {
+            "clientDataJSON": b64u(client.as_bytes()),
+            "authenticatorData": b64u(&auth),
+            "signature": b64u(sig.to_der().as_bytes()),
+        } })
+    }
+}
+
+#[tokio::test]
+async fn adds_a_passkey_and_signs_in_with_it() {
+    let t = make_app(|_| {}).await;
+    t.user("mum", "password123", Role::Admin, false).await;
+    let host = format!("{HOST}:5173");
+    let login = t
+        .send(
+            Method::POST,
+            "/api/auth/login",
+            &[("host", &host)],
+            Some(json!({ "username": "mum", "password": "password123" })),
+            None,
+        )
+        .await;
+    let cookie = login.cookie();
+    let me = [("cookie", cookie.as_str()), ("host", host.as_str())];
+
+    let mut key = SoftKey::new();
+    let reg = t.post("/api/me/security/passkeys/options", &me, json!({})).await.json();
+    assert_eq!(reg["rp"]["id"], HOST);
+    assert_eq!(reg["attestation"], "none");
+    let added = t
+        .post(
+            "/api/me/security/passkeys",
+            &me,
+            json!({ "credential": key.create(reg["challenge"].as_str().unwrap()), "name": "Phone" }),
+        )
+        .await;
+    assert_eq!(added.status, StatusCode::OK, "{}", added.text);
+    assert_eq!(added.json()["passkey"]["name"], "Phone");
+    assert_eq!(
+        added.json()["recoveryCodes"].as_array().unwrap().len(),
+        10,
+        "the first passkey comes with recovery codes"
+    );
+    // The stored key is SPKI DER, as the TS server stores it.
+    let stored: String = t
+        .state
+        .with_db(|c, _| Ok(c.query_row("SELECT public_key FROM passkeys", [], |r| r.get(0))?))
+        .await
+        .unwrap();
+    assert!(stored.starts_with("MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE"), "{stored}");
+
+    // Used on its own, without a password.
+    let h = [("host", host.as_str())];
+    let opts = t.post("/api/auth/passkey/options", &h, json!({})).await.json();
+    assert_eq!(opts["userVerification"], "required");
+    let challenge = opts["challenge"].as_str().unwrap().to_string();
+    let answer = key.get(&challenge, &format!("http://{HOST}:5173"));
+    let signed_in = t.post("/api/auth/passkey", &h, json!({ "credential": answer })).await;
+    assert_eq!(signed_in.status, StatusCode::OK, "{}", signed_in.text);
+    assert_eq!(signed_in.json()["user"]["username"], "mum");
+    assert!(signed_in.cookie().starts_with("gm_session="));
+    // Replaying the same answer fails: the challenge is used up.
+    let again = t.post("/api/auth/passkey", &h, json!({ "credential": answer })).await;
+    assert_eq!(again.status, StatusCode::UNAUTHORIZED);
+    // A phishing site's origin doesn't pass.
+    let o2 = t.post("/api/auth/passkey/options", &h, json!({})).await.json();
+    let phish = key.get(o2["challenge"].as_str().unwrap(), "https://evil.example");
+    assert_eq!(
+        t.post("/api/auth/passkey", &h, json!({ "credential": phish }))
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+    // Another address is another site.
+    let o3 = t
+        .post("/api/auth/passkey/options", &[("host", "other.lan")], json!({}))
+        .await
+        .json();
+    let elsewhere = key.get(o3["challenge"].as_str().unwrap(), "http://other.lan");
+    assert_eq!(
+        t.post(
+            "/api/auth/passkey",
+            &[("host", "other.lan")],
+            json!({ "credential": elsewhere })
+        )
+        .await
+        .status,
+        StatusCode::UNAUTHORIZED
+    );
+
+    // After a password, the passkey is the second step.
+    let step1 = t
+        .send(
+            Method::POST,
+            "/api/auth/login",
+            &h,
+            Some(json!({ "username": "mum", "password": "password123" })),
+            None,
+        )
+        .await;
+    let mfa = step1.json()["mfa"].clone();
+    assert_eq!(mfa["passkey"], true);
+    assert_eq!(mfa["totp"], false);
+    let ticket = mfa["ticket"].as_str().unwrap();
+    let o4 = t
+        .post("/api/auth/passkey/options", &h, json!({ "ticket": ticket }))
+        .await
+        .json();
+    assert_eq!(o4["allowCredentials"][0]["id"], key.id);
+    let second = key.get(o4["challenge"].as_str().unwrap(), &format!("http://{HOST}:5173"));
+    let done = t
+        .post(
+            "/api/auth/passkey",
+            &h,
+            json!({ "credential": second, "ticket": ticket }),
+        )
+        .await;
+    assert_eq!(done.status, StatusCode::OK, "{}", done.text);
+
+    // Removing it turns two-step sign-in off again.
+    let status = t.get("/api/me/security", &me).await.json();
+    assert_eq!(status["passkeys"].as_array().unwrap().len(), 1);
+    let id = status["passkeys"][0]["id"].as_str().unwrap().to_string();
+    let after = t
+        .send(
+            Method::DELETE,
+            &format!("/api/me/security/passkeys/{id}"),
+            &me,
+            None,
+            None,
+        )
+        .await
+        .json();
+    assert_eq!(after["passkeys"], json!([]));
+    assert_eq!(after["recoveryLeft"], 0);
+}

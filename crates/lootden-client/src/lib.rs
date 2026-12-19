@@ -207,6 +207,23 @@ impl Client {
         Ok((a.user, a.token))
     }
 
+    /// Options for a passkey sign-in (`ticket` after a password, or none on its own).
+    pub async fn passkey_options(&self, ticket: Option<&str>) -> Result<serde_json::Value> {
+        self.post("/api/auth/passkey/options", &serde_json::json!({ "ticket": ticket }))
+            .await
+    }
+
+    /// Signs in (a browser session) with a passkey answer from `navigator.credentials.get()`.
+    pub async fn sign_in_passkey(&self, credential: serde_json::Value, ticket: Option<&str>) -> Result<User> {
+        let a: UserAnswer = self
+            .post(
+                "/api/auth/passkey",
+                &serde_json::json!({ "credential": credential, "ticket": ticket }),
+            )
+            .await?;
+        Ok(a.user)
+    }
+
     /// Ends the browser session (the token, if any, stays valid until revoked).
     pub async fn logout(&self) -> Result<()> {
         let _: serde_json::Value = self.post("/api/auth/logout", &serde_json::json!({})).await?;

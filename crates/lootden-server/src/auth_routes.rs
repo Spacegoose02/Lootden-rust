@@ -1,6 +1,5 @@
-//! Sign-in routes: port of packages/server/src/routes/auth.ts. Not ported yet: passkeys
-//! (`/api/auth/passkey*`, `/api/me/security/passkeys/options`, adding one) and OIDC
-//! (`/api/auth/oidc/*`); those paths answer 404 for now.
+//! Sign-in routes: port of packages/server/src/routes/auth.ts. Not ported yet: OIDC
+//! (`/api/auth/oidc/*`), which answers 404 for now.
 
 use axum::{
     Json, Router,
@@ -28,6 +27,10 @@ pub fn routes() -> Router<AppState> {
         .route("/api/me/security/totp/confirm", post(totp_confirm))
         .route("/api/me/security/totp/off", post(totp_off))
         .route("/api/me/security/recovery", post(recovery))
+        .route("/api/auth/passkey/options", post(passkey_options))
+        .route("/api/auth/passkey", post(passkey_sign_in))
+        .route("/api/me/security/passkeys/options", post(passkey_registration_options))
+        .route("/api/me/security/passkeys", post(add_passkey))
         .route("/api/me/security/passkeys/{id}", delete(remove_passkey))
         .route("/api/users/{id}/mfa", delete(reset_mfa))
         .route("/api/auth/pair", post(pair))
@@ -232,6 +235,87 @@ async fn recovery(State(state): State<AppState>, Person(me): Person, body: Body)
         })
         .await?;
     Ok(Json(json!({ "recoveryCodes": codes })))
+}
+
+/// Options for a passkey sign-in: after a password (with its ticket), or on its own.
+async fn passkey_options(State(state): State<AppState>, client: Client, body: Body) -> Result<Json<Value>, AppError> {
+    let ticket = body.str("ticket").filter(|t| !t.is_empty()).map(String::from);
+    let user = match &ticket {
+        Some(t) => Some(
+            state
+                .tickets
+                .user(t)
+                .ok_or_else(|| AppError::status(401, "Sign-in timed out; enter your password again"))?,
+        ),
+        None => None,
+    };
+    let challenges = state.challenges.clone();
+    Ok(Json(
+        state
+            .with_db(move |c, _| Ok(mfa::assertion_options(c, &challenges, user, &client.hostname)?))
+            .await?,
+    ))
+}
+
+async fn passkey_sign_in(State(state): State<AppState>, client: Client, body: Body) -> Result<Response, AppError> {
+    let ticket = body.str("ticket").filter(|t| !t.is_empty()).map(String::from);
+    let credential = body.get("credential").cloned().unwrap_or(Value::Null);
+    let challenges = state.challenges.clone();
+    let rp = client.hostname.clone();
+    let user_id = state
+        .with_db(move |c, _| mfa::use_passkey(c, &challenges, &credential, &rp).map_err(|e| AppError::status(401, e)))
+        .await?;
+    if let Some(t) = ticket {
+        if state.tickets.user(&t) != Some(user_id) {
+            return Err(AppError::status(401, "That passkey belongs to someone else"));
+        }
+        state.tickets.end(&t);
+    }
+    let user = state
+        .with_db(move |c, _| Ok(users::by_id(c, user_id)?))
+        .await?
+        .ok_or_else(|| AppError::status(401, "That account is gone"))?;
+    with_session(&state, &client, user.id, user_body(&user)).await
+}
+
+async fn passkey_registration_options(
+    State(state): State<AppState>,
+    Person(me): Person,
+    client: Client,
+) -> Result<Json<Value>, AppError> {
+    let challenges = state.challenges.clone();
+    Ok(Json(
+        state
+            .with_db(move |c, _| Ok(mfa::registration_options(c, &challenges, &me, &client.hostname)?))
+            .await?,
+    ))
+}
+
+async fn add_passkey(
+    State(state): State<AppState>,
+    Person(me): Person,
+    client: Client,
+    body: Body,
+) -> Result<Json<Value>, AppError> {
+    let credential = body.get("credential").cloned().unwrap_or(Value::Null);
+    let name = body.text("name");
+    let challenges = state.challenges.clone();
+    Ok(Json(
+        state
+            .with_db(move |c, _| {
+                let fresh = mfa::required(c, me.id)?.is_none();
+                let key = mfa::add_passkey(c, &challenges, me.id, &credential, &client.hostname, &name)
+                    .map_err(AppError::BadRequest)?;
+                // The first passkey turns on two-step sign-in, so it comes with recovery codes.
+                let codes = if fresh && mfa::status(c, me.id)?.recovery_left == 0 {
+                    mfa::new_recovery_codes(c, me.id)?
+                } else {
+                    Vec::new()
+                };
+                Ok(json!({ "passkey": key, "recoveryCodes": codes }))
+            })
+            .await?,
+    ))
 }
 
 async fn remove_passkey(
