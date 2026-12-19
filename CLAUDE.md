@@ -17,6 +17,12 @@ Update **docs/HANDOFF.md** (status, what you did, known problems, exact next ste
 **docs/ROADMAP.md** (tick what landed) and **docs/PARITY.md** (mark features and routes
 `[~]` / `[x]`) in the same branch as the work. The next agent starts from those files.
 
+## The TS app is frozen for features
+
+Owner decision, 2026-12-19: the TypeScript app gets **bug fixes only** while the rewrite catches
+up. No new features go there, so [docs/PARITY.md](docs/PARITY.md) is a fixed target. New features
+resume (in Rust) once PARITY.md is complete. If a TS bug fix changes behaviour or JSON, mirror it here.
+
 ## The compatibility rule
 
 The Rust server replaces the TS server in place, so:
@@ -46,7 +52,7 @@ The Rust server replaces the TS server in place, so:
 | `crates/lootden-client` | reqwest API client; compiles for native and wasm32. |
 | `crates/lootden-cli` | the `lootden` binary (clap). |
 | `crates/lootden-ui` | Dioxus 0.7 components shared by web and desktop. `assets/styles.css` and `fx.css` are copied verbatim from the TS `packages/web/src`; spike-only CSS lives in `assets/spike.css`. Binary `lootden-web` (feature `web`) is the browser app. `Nav` / `NavKey` is the keyboard and controller navigation model. |
-| `crates/lootden-desktop` | native desktop app: `dioxus-native` (Blitz: stylo + taffy + vello/wgpu), no webview; gilrs for controllers. |
+| `crates/lootden-desktop` | native desktop app: `dioxus-native` (Blitz: stylo + taffy + vello/wgpu), no webview; gilrs for controllers. `assets/native.css` holds desktop-only CSS fixes for what Blitz draws differently (see HANDOFF.md for the unsupported CSS list). |
 
 ## Build, test, run
 
@@ -61,6 +67,7 @@ LOOTDEN_DATA_DIR=./data cargo run -p lootden-server -- --demo   # demo games in 
 cargo run -p lootden-cli -- games
 cargo run -p lootden-desktop --release -- http://localhost:8080
 cd crates/lootden-ui && dx serve --platform web --features web   # dioxus-cli 0.7.x; proxies /api to :8080
+powershell -File scripts/measure-desktop.ps1   # Windows: times desktop start, clicks, keys; saves screenshots to docs/phase-0
 ```
 
 On Windows (the dev machine "ai-base", `C:\Code\lootden-rust`) Python is installed per user at

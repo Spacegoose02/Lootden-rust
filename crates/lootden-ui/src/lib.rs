@@ -103,6 +103,9 @@ pub fn LootDen(children: Element) -> Element {
     });
     let route = nav.route.read().clone();
     let on_library = matches!(route, Route::Library);
+    // Bumped on every click so the focus sink below is mounted afresh and autofocused again.
+    let mut sink_gen = use_signal(|| 0u32);
+    let sink_gen_now = *sink_gen.read();
 
     rsx! {
         document::Title { "LootDen" }
@@ -113,6 +116,9 @@ pub fn LootDen(children: Element) -> Element {
             class: "spike-root",
             tabindex: 0,
             autofocus: true,
+            // The native renderer (Blitz 0.2) clears focus on every click on anything but a
+            // form control, so put it back on the sink once the click has been handled.
+            onclick: move |_| sink_gen += 1,
             onkeydown: move |e: KeyboardEvent| {
                 let key = match e.key() {
                     Key::ArrowLeft => NavKey::Left,
@@ -126,6 +132,13 @@ pub fn LootDen(children: Element) -> Element {
                 e.prevent_default();
                 nav.press(key);
             },
+            // Blitz sends keys only to the focused element (or <html> when none), and it
+            // decides focusability when an element is created, before Dioxus sets its
+            // attributes: a `tabindex` div never gets focus, but a <button> does. This
+            // hidden button takes autofocus, and its key events bubble up to here.
+            for g in std::iter::once(sink_gen_now) {
+                button { key: "{g}", class: "focus-sink", autofocus: true, aria_hidden: "true" }
+            }
             header { class: "topbar",
                 a {
                     class: "brand",

@@ -23,9 +23,17 @@ fn main() {
     dioxus_native::launch(App);
 }
 
+/// Fixes for what the native renderer draws differently from a browser.
+const NATIVE_CSS: &str = include_str!("../assets/native.css");
+
 #[component]
 fn App() -> Element {
-    rsx! { LootDen { Gamepad {} } }
+    rsx! {
+        LootDen {
+            style { {NATIVE_CSS} }
+            Gamepad {}
+        }
+    }
 }
 
 /// Turns controller d-pad and A/B presses into [`NavKey`]s. gilrs reads XInput /

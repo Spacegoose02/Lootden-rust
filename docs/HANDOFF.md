@@ -9,6 +9,21 @@ and Windows; Docker build). The workspace builds on Windows,
 `cargo test --workspace` passes, clippy is clean with `-D warnings`, and the web UI also builds for
 wasm32. The TypeScript app is still the product; nothing here is ready for users.
 
+**Update (2026-12-19, GPU test):** the native desktop app was tested on the household gaming PC
+(Underwood-51, RTX 4070 SUPER). Interactions are fast (20–100 ms), keyboard input now works (fix
+below), the game page was made readable with desktop-only CSS, and startup is ~1.8 s. Verdict:
+**keep the Dioxus native renderer for the desktop app**, with the conditions in
+[GPU test](#gpu-test-underwood-51-2026-12-19) below. The controller was not tested (it was
+switched off).
+
+## Owner decisions
+
+- **UI**: Dioxus for web and desktop (plan doc). Desktop stays on the native renderer (Blitz)
+  after the GPU test; revisit only if the conditions below fail.
+- **TS app feature freeze (2026-12-19)**: the TypeScript app gets **bug fixes only** while the
+  rewrite catches up; no new features go there, so [PARITY.md](PARITY.md) is a fixed target.
+  New features resume once the Rust version reaches parity (PARITY.md complete).
+
 ## What Phase 0 built
 
 - **Workspace** with six crates (see CLAUDE.md for the layout).
@@ -51,7 +66,57 @@ release build, 9 demo games with Steam cover art. Screenshots in [phase-0/](phas
 | Memory / size | – | ~300 MB working set; release exe 25 MB |
 | Build | Needs `dx` (dioxus-cli 0.7.x) | Needs Python 3 at build time (stylo); 12.5 min cold release build |
 
-### Recommendation
+### GPU test (Underwood-51, 2026-12-19)
+
+Windows 11, NVIDIA GeForce RTX 4070 SUPER (wgpu ran on it: `nvidia-smi` lists
+`lootden-desktop.exe` as a C+G process), 3440×1440 screen, release build, `lootden-server --demo`
+on the same PC, window 1400×900. Measured with [scripts/measure-desktop.ps1](../scripts/measure-desktop.ps1)
+(starts the app, then times screen changes after synthetic clicks and key presses; resolution
+about ±30 ms), three runs. Screenshots: [phase-0/native-gpu-library.png](phase-0/native-gpu-library.png),
+[native-gpu-game.png](phase-0/native-gpu-game.png), [native-gpu-keyboard-selection.png](phase-0/native-gpu-keyboard-selection.png).
+
+| Check | Target | Result | |
+| --- | --- | --- | --- |
+| First screen | ~1 s | Window shows at ~1.5 s, library drawn at ~1.8 s, covers loaded at ~2.1 s | **Miss** |
+| Click (open a game, back) | ~100 ms | 20–55 ms to the next frame; game page complete in 130–180 ms | Pass |
+| Keys (arrows, Enter, Esc) | work, ~100 ms | Work after the fix below; 20–120 ms | Pass |
+| Game page | blurred background, full-width top bar, no stray lines | Top bar full width and art behind the text after desktop-only CSS fixes; no blur or soft fade; thin stray lines remain | Partial |
+| Controller d-pad | moves selection | **Not tested**: the paired Xbox Wireless Controller (Bluetooth) was off; XInput reported no controller in any slot | – |
+| Memory | – | ~260 MB working set, ~490 MB private | |
+| CPU | – | ~2.2 s CPU to start and do the test run; 0 ms over 10 s idle | |
+
+Compared with ai-base (software rendering): clicks went from several seconds to ~40 ms and start
+from 10–25 s to ~1.8 s, so the GPU was the main cost there.
+
+What was fixed, on `phase-0`:
+
+- **Keyboard** (`crates/lootden-ui/src/lib.rs`): root cause found in Blitz 0.2.4. Blitz sends key
+  events only to the focused element, or to `<html>` when nothing is focused (where no Dioxus
+  handler sits). It decides whether an element can take focus once, when the element is created
+  (`ElementData::new` → `flush_is_focussable`), and dioxus-native creates elements *before*
+  setting their attributes, so `tabindex` never makes a `div` focusable and `autofocus` on it
+  does nothing. Default-focusable tags (`button`, `input`...) do work. Also, every click on
+  anything but a form control clears focus. Fix: a hidden `<button class="focus-sink" autofocus>`
+  inside the root `div`; its key events bubble up to the root's `onkeydown`. The root's `onclick`
+  bumps a counter that is the button's `key`, so after each click a new button is mounted and
+  autofocused. On the web it is harmless.
+- **Top bar inset** (`crates/lootden-desktop/assets/native.css`): dioxus-native mounts the app
+  in `<main id="main">` (web: `<div id="main">`), so styles.css's `main { padding; max-width }`
+  wrapped the whole app. `#main { padding: 0; max-width: none }` fixes it.
+- **Game page art** (same file): fx.css places the art with `left: 50%` +
+  `transform: translateX(-50%)`, darkens it with `filter` and fades it with `mask-image`; Blitz
+  applies none of those. native.css places it with `left: calc(50% - 50vw)`, darkens it with an
+  inset `box-shadow`, and puts the content above it. Desktop-only, loaded as a `<style>` element
+  in the desktop crate's `App`.
+
+Blitz 0.2 CSS found unsupported or different so far (write desktop CSS to avoid these):
+`filter` (blur, brightness), `mask-image`, `transform` on positioned layers (translate),
+`position: fixed` + `z-index: -1` backgrounds, `::after` on the art layer did not paint, `top`
+offsets on that layer land lower than in a browser, `onmouseenter` does not fire, and `onresize`
+is unconfirmed. `document::Style` sheets go to `<head>` later than a `<style>` in the body, so
+cascade order differs from the browser (use specificity, e.g. `#main ...`, to win).
+
+### Recommendation (before the GPU test)
 
 Keep **Dioxus for the web UI**: it works well with the existing CSS unchanged, so the 50 themes
 carry over. Do **not** commit the desktop app to the native renderer yet. Before Phase 2:
@@ -69,6 +134,13 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 
 ## Known problems
 
+- Desktop start is ~1.8 s against a ~1 s target. Not profiled yet: the window itself takes ~1.5 s
+  to appear (wgpu device setup and parsing the full 127 KB stylesheet are the suspects).
+- Desktop game page: no blur and no soft fade at the bottom of the art; the art layer and
+  `.detail::before` end in hard edges. Thin stray horizontal lines under "9 games", under each
+  card's meta line and near the bottom of the page are still there (cause not found).
+- Desktop: hovering a card does not move the selection (`onmouseenter` never fires in Blitz).
+
 - No auth: the server serves the library to anyone who can reach it. Run on a copy of /data only.
 - One SQLite connection behind a mutex; fine for reads, needs a pool or writer thread in Phase 1.
 - The game JSON is a subset (see above); Android/Playnite would break against it today.
@@ -78,14 +150,29 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 
 ## Next steps (in order)
 
-1. Owner: run the native desktop test on a GPU PC with a controller (step 1 of the recommendation)
-   and decide the desktop UI approach. Record the result here.
-2. Owner: decide whether new features freeze in the TS app.
-3. Phase 1 starts with the catalogue: port `packages/server/src/catalog` and its tests (library
+1. Owner: test the controller on Underwood-51: switch the Xbox controller on, run
+   `target\release\lootden-desktop.exe http://localhost:8080` (server: `lootden-server --demo`)
+   and press the d-pad, A and B. Record the result here. The gilrs bridge bypasses DOM focus, so
+   it should work.
+2. Profile desktop start (aim ~1 s): time wgpu device creation vs. stylesheet parse vs. first
+   layout (`tracing` feature on dioxus-native), and try loading only the CSS the desktop uses.
+3. Phase 2 desktop CSS: write to the subset Blitz draws (list above), keep desktop-only fixes in
+   `crates/lootden-desktop/assets/native.css`, and track down the stray lines. Consider a
+   pre-blurred background image from the server for the game page.
+4. Phase 1 starts with the catalogue: port `packages/server/src/catalog` and its tests (library
    scan, game ids, layouts, packed games, updates/DLC) so `GET /api/games` returns the full
    `GameSummary` identical to TS; then auth (`routes/auth.ts`, sessions, API tokens).
-4. Add a parity harness: run the TS and Rust servers on the same copy of /data and diff the JSON
+5. Add a parity harness: run the TS and Rust servers on the same copy of /data and diff the JSON
    of each ported route.
+
+## Environment notes (Underwood-51, household gaming PC)
+
+- Repo at `C:\code\lootden-rust`. Rust stable 1.100 (rustup, winget), Visual Studio 2022 Build
+  Tools (C++ workload), Python 3.10 (already installed; found as `python`, so `PYTHON3` need not
+  be set). Release build of server + desktop: ~4.5 min cold, ~1 min after a desktop-only change.
+- No `wasm32` target or dioxus-cli here; use ai-base for the web build.
+- Close every `lootden-desktop.exe` before rebuilding (Windows locks the running exe), and
+  before `scripts/measure-desktop.ps1` (it finds the window of the process it starts).
 
 ## Environment notes (ai-base)
 

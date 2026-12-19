@@ -16,8 +16,10 @@ this file tracks phases.
 - [x] Dockerfile: multi-stage, distroless runtime
 - [x] UI spike: library grid and game page in Dioxus, web (wasm) and native desktop, with the web app's styles.css
 - [x] Verdict on the Dioxus native renderer (docs/HANDOFF.md)
+- [x] Native desktop test on a GPU PC: keep the native renderer (clicks ~40 ms, start ~1.8 s); keyboard input fixed
+- [ ] Controller d-pad test on the GPU PC (controller was off)
 - [ ] Release builds: Windows and Linux binaries and a published Docker image on tags
-- [ ] Decide: freeze new features in the TS app (0.47), or keep landing them (each adds to Phase 5)
+- [x] Decide: freeze new features in the TS app: bug fixes only until the Rust version reaches parity (2026-12-19)
 
 ## Phase 1. Server core (4 to 6 weeks)
 
@@ -36,6 +38,7 @@ this file tracks phases.
 - [ ] Router with real URLs (dioxus-router) on web; history on desktop
 - [ ] Themes: all 50 from packages/web, with the theme picker
 - [ ] Controller navigation (spatial focus, scrolling into view) shared by web and desktop
+- [ ] Desktop start under ~1 s (now ~1.8 s on an RTX 4070); desktop CSS to the Blitz subset
 - [ ] Serve the built web UI from the server and the Docker image
 
 ## Phase 3. Client and CLI (4 to 6 weeks)
