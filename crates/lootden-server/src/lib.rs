@@ -13,6 +13,7 @@ pub mod http;
 pub mod images;
 pub mod library;
 pub mod mfa;
+pub mod oidc;
 pub mod scanner;
 pub mod settings;
 pub mod titles;
@@ -59,6 +60,8 @@ pub struct AppState {
     pub tickets: Arc<mfa::Tickets>,
     /// Open passkey challenges.
     pub challenges: Arc<mfa::Challenges>,
+    /// OIDC discovery, logins in progress and desktop handoff codes.
+    pub oidc: Arc<oidc::OidcService>,
     pub pairing: Arc<auth::PairingCodes>,
     /// Settings, Integrations as in force now (UI values over the environment).
     pub settings: Arc<settings::Live>,
@@ -83,6 +86,7 @@ impl AppState {
             failures: Default::default(),
             tickets: Default::default(),
             challenges: Default::default(),
+            oidc: Default::default(),
             pairing: Default::default(),
             scan_lock: Arc::new(tokio::sync::Mutex::new(())),
         })
@@ -157,6 +161,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(user_routes::routes())
         .merge(files::routes())
         .merge(settings::routes())
+        .merge(oidc::routes())
         .route("/api/games", get(list_games))
         .route("/api/games/{id}", get(get_game).patch(patch_game))
         .route("/api/games/{id}/package", put(put_package))

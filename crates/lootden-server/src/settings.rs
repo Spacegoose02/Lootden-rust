@@ -505,11 +505,13 @@ async fn put_integrations(
     let s = state.with_db(move |c, _| save(c, &config, &incoming)).await?;
     let live = effective(&s, &state.config);
     state.settings.set(live.clone());
+    // New issuer or client: discover the provider again.
+    state.oidc.reset();
     Ok(Json(view(&s, &live, &state.config)))
 }
 
-/// Checks a service's settings. The metadata sources and OIDC are not ported yet, so a source
-/// that has its keys answers that it can't be tried from this server.
+/// Checks a service's settings. The metadata sources are not ported yet, so a source that has
+/// its keys answers that it can't be tried from this server.
 async fn test(State(state): State<AppState>, _: Admin, Path(name): Path<String>) -> Result<Json<Value>, AppError> {
     let live = state.settings.get();
     let k = &live.keys;
@@ -530,10 +532,26 @@ async fn test(State(state): State<AppState>, _: Admin, Path(name): Path<String>)
         "oidc" | "igdb" | "rawg" | "steamgriddb" | "screenscraper" | "thegamesdb" | "launchbox" => None,
         _ => return Err(AppError::status(502, format!("Unknown service {name}"))),
     };
-    let message = missing.map(String::from).unwrap_or_else(|| {
-        format!("This server can't test {name} yet: it comes with the metadata sources and single sign-on")
-    });
-    Err(AppError::status(502, message))
+    if let Some(m) = missing {
+        return Err(AppError::status(502, m));
+    }
+    if name == "oidc" {
+        let found = state
+            .oidc
+            .test(&live.oidc)
+            .await
+            .map_err(|e| AppError::status(502, e))?;
+        let message = if live.public_url.is_empty() {
+            format!("{found}. Set the public address too, or the sign-in button stays hidden")
+        } else {
+            found
+        };
+        return Ok(Json(serde_json::json!({ "message": message })));
+    }
+    Err(AppError::status(
+        502,
+        format!("This server can't test {name} yet: it comes with the metadata sources"),
+    ))
 }
 
 #[cfg(test)]

@@ -1,5 +1,4 @@
-//! Sign-in routes: port of packages/server/src/routes/auth.ts. Not ported yet: OIDC
-//! (`/api/auth/oidc/*`), which answers 404 for now.
+//! Sign-in routes: port of packages/server/src/routes/auth.ts (OIDC is in `oidc.rs`).
 
 use axum::{
     Json, Router,
@@ -55,11 +54,12 @@ fn user_body(u: &UserRecord) -> Value {
 
 async fn providers(State(state): State<AppState>) -> Result<Json<AuthProviders>, AppError> {
     let count = state.with_db(|c, _| Ok(users::count(c)?)).await?;
+    let live = state.settings.get();
     Ok(Json(AuthProviders {
         local: true,
         oidc: OidcProvider {
-            enabled: false,
-            name: state.settings.get().oidc.name,
+            enabled: crate::oidc::enabled(&live.oidc, &live.public_url),
+            name: live.oidc.name.clone(),
             app_handoff: Some(true),
         },
         header: !state.config.header_auth.user_header.is_empty(),

@@ -59,7 +59,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 ### Family, kids and PCs
 
-- [~] Profiles: local accounts, OIDC or forward-auth sign-in, kid profiles that only see kid-safe games, per-profile play time, backlog and journal. (Local accounts, forward-auth, kid filtering and per-device play time done; OIDC, backlog and journal not yet.)
+- [~] Profiles: local accounts, OIDC or forward-auth sign-in, kid profiles that only see kid-safe games, per-profile play time, backlog and journal. (Local accounts, OIDC, forward-auth, kid filtering and per-device play time done; backlog and journal not yet.)
 - [~] Two-step sign-in: an authenticator app (with recovery codes) or passkeys under Profile. (Server side done, passkeys included and compatible with keys the TS server stored; the sign-in page has the passkey button; the Profile page that adds them comes with the Profile page.)
 - [ ] Playing now: Home shows who is playing what, on which PC, for how long and with how much play time left, including Steam, Epic, GOG and other launchers' game...
 - [ ] Send to PC: on a game's page, pick a PC in the house and its app downloads and installs the game by itself, or when that PC next comes on.
@@ -160,10 +160,10 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `POST /api/auth/pair`
 - [x] `POST /api/auth/pair/redeem`
 - [x] `POST /api/auth/logout`
-- [ ] `GET /api/auth/oidc/login`
-- [ ] `GET /api/auth/oidc/link`
-- [ ] `GET /api/auth/oidc/callback`
-- [ ] `GET /api/auth/oidc/app`
+- [x] `GET /api/auth/oidc/login`
+- [x] `GET /api/auth/oidc/link`
+- [x] `GET /api/auth/oidc/callback`
+- [x] `GET /api/auth/oidc/app`
 
 ### chat.ts
 
@@ -487,7 +487,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 - [x] `GET /api/settings/integrations`
 - [x] `PUT /api/settings/integrations` (same stored JSON, masking, environment fallback and checks; the live values feed secure cookies and the OIDC button name)
-- [~] `POST /api/settings/integrations/:name/test` (the "enter the key first" checks; a configured source answers 502 until the metadata sources and OIDC are ported)
+- [~] `POST /api/settings/integrations/:name/test` (OIDC discovery test done; the metadata sources answer 502 until they are ported)
 
 ### sources.ts
 

@@ -4079,6 +4079,7 @@ dependencies = [
  "lootden-client",
  "lootden-shared",
  "p256",
+ "reqwest",
  "rsa",
  "rusqlite",
  "scrypt",

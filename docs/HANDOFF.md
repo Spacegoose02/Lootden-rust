@@ -19,12 +19,37 @@ it "works pretty good"; Down in a non-full-screen window moved diagonally, which
 ## Phase 1 in progress (branch `phase-1`, on ai-base)
 
 Milestone 1 (library scanner) was done on Underwood-51; **milestones 2 (sign-in), 3 (file
-downloads), 4 (settings), 5 (sign-in screen) and 6 (passkeys)** were done on ai-base on
-2026-12-19. The owner's order for the rest: 7 OIDC, 8 metadata sources (and the settings test
-route), 9 backups. `cargo fmt`,
+downloads), 4 (settings), 5 (sign-in screen), 6 (passkeys) and 7 (OIDC)** were done on ai-base
+on 2026-12-19. The owner's order for the rest: 8 metadata sources (and the settings test route),
+9 backups. `cargo fmt`,
 `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` and the wasm check
 (`cargo clippy -p lootden-ui --features web --target wasm32-unknown-unknown -D warnings`) all
 pass on ai-base. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
+
+Done in milestone 7 (OIDC single sign-on):
+
+- `oidc.rs` ports auth/oidc.ts and the OIDC routes without openid-client: discovery (cached
+  per issuer and client, dropped when Settings change; the issuer must match), PKCE S256 and a
+  random state (10 minutes), the code exchange with `client_secret_post` (or `client_id` only
+  without a secret, as openid-client's `None()`), the ID token checked against the provider's
+  JWKS (RS256, ES256, EdDSA; issuer, audience, expiry with a minute's skew), and userinfo merged
+  when its `sub` matches. Accounts as TS: by subject, then an admin's TinyAuth link by
+  `preferred_username`, then a verified email, else created when auto-create is on (first
+  account or the admin group -> admin); **never by username**. Linking from a signed-in
+  account, and the desktop hand-off (`?app=<nonce>` -> a page that opens
+  `lootden://auth?code=...` -> `/api/auth/oidc/app`). Redirects are 302 like Fastify.
+- Live settings: `/api/auth/providers` and `/api/me/sso` say OIDC is on when the effective
+  issuer, client ID and public address are set (UI over environment); the Settings Test button
+  for OIDC now discovers the provider ("Found <issuer>").
+- Tests: `tests/oidc.rs` ports all of oidc.test.ts (6 tests) against a fake provider that runs
+  on a socket and signs ES256 tokens; `oidc.rs` checks a Node-signed RS256 token
+  (`tests/fixtures/oidc-rs256.json`).
+- Web sign-in page: "Sign in with <name>" (already there) now works, and a failed sign-on's
+  `/login?error=` message shows on the page. **Desktop**: no SSO button yet. The server side of
+  the hand-off is done; the app still needs to open the system browser with a nonce and receive
+  `lootden://auth?code=` (a URL scheme the installer registers, Phase 3), then exchange the code
+  for a token instead of a cookie (the TS desktop app's way; check its code when doing it).
+- New dependency in the server: `reqwest` (rustls), already used by the client crate.
 
 Done in milestone 6 (passkeys):
 
@@ -367,8 +392,7 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 
 ## Next steps (in order)
 
-0. Phase 1, on ai-base, in the owner's order: OIDC (auth/oidc.ts, oidc.test.ts; the SSO button
-   and the desktop's system-browser hand-off), metadata sources (they plug into `settings::Effective` and the
+0. Phase 1, on ai-base, in the owner's order: metadata sources (they plug into `settings::Effective` and the
    settings test route), backups. Then download connectors and the side-by-side check.
    On Underwood-51: the native sign-in checks listed under milestone 5.
 1. Profile desktop start (aim ~1 s): time wgpu device creation vs. stylesheet parse vs. first

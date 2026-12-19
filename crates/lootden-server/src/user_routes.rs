@@ -144,7 +144,7 @@ fn sso_status(
     Ok(SsoLinkStatus {
         username: me.sso_username.clone(),
         oidc: me.oidc_subject.is_some(),
-        oidc_enabled: false,
+        oidc_enabled: crate::oidc::enabled(&state.settings.get().oidc, &state.settings.get().public_url),
         oidc_name: if name.is_empty() {
             "single sign-on".into()
         } else {

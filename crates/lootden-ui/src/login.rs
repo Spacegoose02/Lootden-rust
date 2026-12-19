@@ -25,6 +25,27 @@ enum Second {
     WithPassword,
 }
 
+#[cfg(feature = "web")]
+fn initial_error() -> String {
+    let search = web_sys::window()
+        .and_then(|w| w.location().search().ok())
+        .unwrap_or_default();
+    let raw = search
+        .trim_start_matches('?')
+        .split('&')
+        .find_map(|p| p.strip_prefix("error="))
+        .unwrap_or("");
+    js_sys::decode_uri_component(&raw.replace('+', " "))
+        .ok()
+        .and_then(|s| s.as_string())
+        .unwrap_or_default()
+}
+
+#[cfg(not(feature = "web"))]
+fn initial_error() -> String {
+    String::new()
+}
+
 /// The device name a desktop token is listed under (Profile, API tokens).
 fn device_name() -> String {
     "LootDen desktop".into()
@@ -42,7 +63,8 @@ pub fn Login(on_signed_in: EventHandler<()>) -> Element {
     });
     let mut username = use_signal(String::new);
     let mut password = use_signal(String::new);
-    let mut error = use_signal(String::new);
+    // A failed single sign-on comes back as /login?error=... (as in the TS web UI).
+    let mut error = use_signal(initial_error);
     let mut busy = use_signal(|| false);
     // Signing in with a code from a device that's signed in already (Profile, Link another device).
     let mut with_code = use_signal(|| false);
