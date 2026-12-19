@@ -12,7 +12,18 @@ async fn main() -> anyhow::Result<()> {
 
     let config = Config::from_env();
     let file = config.db_file();
+    // A backup chosen under Settings, Backups replaces the database before it opens.
+    let restored = match lootden_server::backups::apply_pending_restore(&config.data_dir, &file) {
+        Ok(r) => r,
+        Err(e) => {
+            tracing::error!("The staged restore couldn't be used and was left in place: {e}");
+            false
+        }
+    };
     let conn = db::open(&file)?;
+    if restored {
+        tracing::warn!("Restored the database from a backup; the one it replaced is kept as .before-restore");
+    }
     tracing::info!("database {} at schema {}", file.display(), db::schema_version(&conn)?);
     let demo_mode = std::env::args().any(|a| a == "--demo");
     if demo_mode {
@@ -39,6 +50,7 @@ async fn main() -> anyhow::Result<()> {
         config.games_dir.display()
     );
     spawn_rescans(state.clone(), &config);
+    spawn_daily_backups(state.clone());
 
     let router = app(state, config.web_dir.as_deref());
     let addr = format!("{}:{}", config.host, config.port);
@@ -84,6 +96,23 @@ async fn first_admin(state: &AppState, config: &Config) -> anyhow::Result<()> {
     // Expired browser sessions, once a start (the TS server prunes them too).
     let _ = state.with_db(|c, _| Ok(lootden_server::auth::prune_sessions(c)?)).await;
     Ok(())
+}
+
+/// Database backups: once a day when switched on (Settings, Backups); first check after 5 minutes.
+fn spawn_daily_backups(state: AppState) {
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(5 * 60)).await;
+        loop {
+            let data = state.data_dir.clone();
+            if let Err(e) = state
+                .with_db(move |c, _| lootden_server::backups::run_daily(c, &data))
+                .await
+            {
+                tracing::warn!("Backup failed: {e:?}");
+            }
+            tokio::time::sleep(Duration::from_secs(3600)).await;
+        }
+    });
 }
 
 /// Rescans: a full one every `scan_interval_minutes`, and, with `watch`, one soon after the

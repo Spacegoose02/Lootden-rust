@@ -406,14 +406,14 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [ ] `POST /api/me/marks/bulk`
 - [ ] `GET /api/me/export/library.json`
 - [ ] `GET /api/me/export/library.csv`
-- [ ] `GET /api/backups`
-- [ ] `PUT /api/backups/settings`
-- [ ] `POST /api/backups`
-- [ ] `POST /api/backups/upload`
-- [ ] `GET /api/backups/:name`
-- [ ] `DELETE /api/backups/:name`
-- [ ] `POST /api/backups/:name/restore`
-- [ ] `DELETE /api/backups/restore`
+- [x] `GET /api/backups`
+- [x] `PUT /api/backups/settings`
+- [x] `POST /api/backups`
+- [x] `POST /api/backups/upload`
+- [x] `GET /api/backups/:name`
+- [x] `DELETE /api/backups/:name`
+- [x] `POST /api/backups/:name/restore`
+- [x] `DELETE /api/backups/restore`
 
 ### presence.ts
 

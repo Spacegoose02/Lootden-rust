@@ -4,6 +4,7 @@
 pub mod auth;
 mod auth_routes;
 pub mod avatars;
+pub mod backups;
 pub mod config;
 pub mod db;
 pub mod demo;
@@ -177,6 +178,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(settings::routes())
         .merge(oidc::routes())
         .merge(metadata::routes::routes())
+        .merge(backups::routes())
         .route("/api/games", get(list_games))
         .route("/api/games/{id}", get(get_game).patch(patch_game))
         .route("/api/games/{id}/package", put(put_package))

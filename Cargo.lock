@@ -4074,6 +4074,7 @@ dependencies = [
  "fancy-regex",
  "flate2",
  "fs4",
+ "futures-util",
  "getrandom 0.3.4",
  "hmac",
  "http-body-util",

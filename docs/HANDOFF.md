@@ -19,11 +19,26 @@ it "works pretty good"; Down in a non-full-screen window moved diagonally, which
 ## Phase 1 in progress (branch `phase-1`, on ai-base)
 
 Milestone 1 (library scanner) was done on Underwood-51; **milestones 2 (sign-in), 3 (file
-downloads), 4 (settings), 5 (sign-in screen), 6 (passkeys), 7 (OIDC) and 8 (metadata sources)**
-were done on ai-base on 2026-12-19. Next in the owner's order: 9 backups. `cargo fmt`,
+downloads), 4 (settings), 5 (sign-in screen), 6 (passkeys), 7 (OIDC), 8 (metadata sources) and
+9 (backups)** were done on ai-base on 2026-12-19; that is the whole list the owner gave. `cargo fmt`,
 `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` and the wasm check
 (`cargo clippy -p lootden-ui --features web --target wasm32-unknown-unknown -D warnings`) all
 pass on ai-base. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
+
+Done in milestone 9 (backups):
+
+- `backups.rs` ports settings/backups.ts and the backup routes of routes/organize.ts: the
+  "backups" settings row (daily on by default, keep 1-60, default 7), `VACUUM INTO`
+  `<data>/backups/lootden-<yyyymmdd-hhmmss>-<manual|daily|upload>.db`, pruning to `keep`,
+  download, delete, upload (application/octet-stream, streamed to disk, up to 2 GB, checked to
+  be a LootDen database no newer than this server's schema), and restore at the next start:
+  staging copies the backup to `<data>/restore-pending.db` after a safety backup, and
+  `main.rs` swaps it in before the database opens, keeping the old one as
+  `<db>.before-restore` (a bad file is left in place and logged). The daily backup runs
+  5 minutes after start and then hourly checks, as in TS. Names are checked, so
+  `..%2Fsecret.key` is refused.
+- Test: `tests/backups.rs` ports organize.test.ts "database backups".
+- New crate: `futures-util` (already used by the desktop crate).
 
 Done in milestone 8 (metadata sources):
 
@@ -424,8 +439,9 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 
 ## Next steps (in order)
 
-0. Phase 1, on ai-base, in the owner's order: backups (settings/backups.ts). Then download
-   connectors and the side-by-side check against the TS server.
+0. Phase 1, on ai-base: download connectors (routes/downloads.ts, connectors/*, the biggest
+   remaining Phase 1 item), then the side-by-side check against the TS server on a copy of
+   /data (diff the JSON of every ported route). The owner's list (milestones 2-9) is done.
    On Underwood-51: the native sign-in checks listed under milestone 5.
 1. Profile desktop start (aim ~1 s): time wgpu device creation vs. stylesheet parse vs. first
    layout (`tracing` feature on dioxus-native), and try loading only the CSS the desktop uses.
