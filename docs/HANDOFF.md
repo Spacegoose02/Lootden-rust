@@ -19,12 +19,44 @@ it "works pretty good"; Down in a non-full-screen window moved diagonally, which
 ## Phase 1 in progress (branch `phase-1`, on ai-base)
 
 Milestone 1 (library scanner) was done on Underwood-51; **milestones 2 (sign-in), 3 (file
-downloads), 4 (settings), 5 (sign-in screen), 6 (passkeys) and 7 (OIDC)** were done on ai-base
-on 2026-12-19. The owner's order for the rest: 8 metadata sources (and the settings test route),
-9 backups. `cargo fmt`,
+downloads), 4 (settings), 5 (sign-in screen), 6 (passkeys), 7 (OIDC) and 8 (metadata sources)**
+were done on ai-base on 2026-12-19. Next in the owner's order: 9 backups. `cargo fmt`,
 `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` and the wasm check
 (`cargo clippy -p lootden-ui --features web --target wasm32-unknown-unknown -D warnings`) all
 pass on ai-base. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
+
+Done in milestone 8 (metadata sources):
+
+- `src/metadata/` ports metadata/service.ts and its sources: `sources.rs` (IGDB with the
+  Twitch token and the legacy-field fallback, RAWG, the keyless Steam store, PCGamingWiki
+  controller support, SteamGridDB), `retro.rs` (ScreenScraper by ROM MD5 or name, credentials
+  stripped from stored links and added back only for the server's own downloads; TheGamesDB),
+  `launchbox.rs` (downloads Metadata.zip, reads the zip's central directory incl. zip64,
+  inflates and indexes Metadata.xml as it streams into `<data>/launchbox/launchbox.db`, the TS
+  schema; local LIKE search with alternate names), `http.rs` (the `Fetch` trait over reqwest,
+  per-host rate limiters, retries on 429/5xx), `types.rs` (results; each system's IGDB/RAWG ids).
+- `mod.rs`: the admin's source order per PC/emulated, best match per source (0.6 threshold,
+  exact ROM hits win), filling gaps from the next sources, Steam/PCGamingWiki enrichment and
+  SteamGridDB portrait covers, storing into `metadata` (TS columns and JSON), locked manual
+  matches, refresh, clear, the background queue (`queue_missing` after each scan when
+  `LOOTDEN_METADATA_AUTO` is on, as TS; `queue_refresh` by scope; unmatched games retried after
+  7 days), searches with a 12 s budget per source, artwork options, and image downloads into the
+  shared cache (`<data>/covers|backgrounds|screenshots`, TS file names). Cover/background no
+  longer redirect: they download on first request, then serve from disk.
+- Routes: metadata status/refresh/search/apply/clear, artwork options/upload (16 MB body
+  limit)/URL/clear, screenshots; the Settings test buttons now really query each source.
+  Saving keys in Settings rebuilds the sources (`MetadataService::configure`).
+- Tests: `tests/metadata.rs` (9) ports metadata.test.ts's service tests and
+  retro-metadata.test.ts (ScreenScraper checksum + credentials, TheGamesDB platforms, LaunchBox
+  download/index/alternate names, source order and gap filling, refresh/queue), all through a
+  fake `Fetch` answering like the TS tests' fake fetch. **Tests must set
+  `metadata_auto: false`** (or use `AppState::with_fetch` with a fake), or a rescan in a test
+  would query the real Steam store. A live check on ai-base matched Portal 2 at the real Steam
+  store (controller support "full", cover downloaded).
+- Not ported (separate features): HowLongToBeat / time to beat, the release calendar, store
+  game details, PCGamingWiki save paths (saves feature). `metadata.rating` from LaunchBox and
+  others serializes as `92.0` where TS sends `92` (same number in JSON).
+- New crates: `md-5`, `flate2`.
 
 Done in milestone 7 (OIDC single sign-on):
 
@@ -392,8 +424,8 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 
 ## Next steps (in order)
 
-0. Phase 1, on ai-base, in the owner's order: metadata sources (they plug into `settings::Effective` and the
-   settings test route), backups. Then download connectors and the side-by-side check.
+0. Phase 1, on ai-base, in the owner's order: backups (settings/backups.ts). Then download
+   connectors and the side-by-side check against the TS server.
    On Underwood-51: the native sign-in checks listed under milestone 5.
 1. Profile desktop start (aim ~1 s): time wgpu device creation vs. stylesheet parse vs. first
    layout (`tracing` feature on dioxus-native), and try loading only the CSS the desktop uses.

@@ -222,6 +222,11 @@ impl Library {
         Ok(())
     }
 
+    /// Every scanned entry, as the TS `allScanned()`.
+    pub fn all_scanned(&self) -> Vec<ScannedGame> {
+        self.current().games.clone()
+    }
+
     /// The scanned entry, for file downloads.
     pub fn scanned(&self, id: &str) -> Option<ScannedGame> {
         self.current().get(id).cloned()

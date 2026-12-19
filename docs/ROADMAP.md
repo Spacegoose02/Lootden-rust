@@ -27,7 +27,7 @@ this file tracks phases.
 - [x] Auth: sessions, API tokens, OIDC and forward-auth, kid profiles, MFA (TOTP, passkeys)
 - [~] Catalogue: library scan, game ids, layouts, packed games, updates and DLC matching (done; archive peeking with 7-Zip and replace/retire/delete not yet)
 - [x] Full `GameSummary` / `GameDetail` JSON shapes, identical to the TS server (needs the side-by-side check)
-- [ ] Metadata sources (IGDB, RAWG...), covers and artwork serving, uploads
+- [x] Metadata sources (IGDB, RAWG...), covers and artwork serving, uploads (HowLongToBeat, the release calendar and store details are later features)
 - [x] File downloads for clients (ranges, resume)
 - [~] Downloads (torrent and usenet clients), settings, backups and restore (Settings, Integrations done; connectors, backups not yet)
 - [ ] Side-by-side check: same requests against TS and Rust servers on a copy of /data, compare responses

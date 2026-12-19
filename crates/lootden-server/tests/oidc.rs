@@ -204,6 +204,7 @@ async fn make_app(idp: &Idp, auto_create: bool, admin_group: &str) -> T {
             auto_create,
             admin_group: admin_group.into(),
         },
+        metadata_auto: false,
         ..Config::from_lookup(|_| None)
     };
     let state = AppState::new(db::open_in_memory().unwrap(), &config).unwrap();

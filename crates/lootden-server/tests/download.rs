@@ -15,6 +15,7 @@ async fn the_client_resumes_a_download_where_it_stopped() {
         games_dir: games.path().to_path_buf(),
         data_dir: data.path().to_path_buf(),
         api_token: "svc".into(),
+        metadata_auto: false,
         ..Config::from_lookup(|_| None)
     };
     let state = AppState::new(db::open_in_memory().unwrap(), &config).unwrap();

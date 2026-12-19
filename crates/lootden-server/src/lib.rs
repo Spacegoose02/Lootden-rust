@@ -12,6 +12,7 @@ pub mod files;
 pub mod http;
 pub mod images;
 pub mod library;
+pub mod metadata;
 pub mod mfa;
 pub mod oidc;
 pub mod scanner;
@@ -29,7 +30,7 @@ use axum::{
     extract::{Path, Query, State},
     http::header,
     middleware,
-    response::{IntoResponse, Redirect, Response},
+    response::{IntoResponse, Response},
     routing::{any, get, post, put},
 };
 use lootden_shared::{ControllerSupport, GameDetail, GameSummary, Health, LibraryStats, PackageKind, SetupOverride};
@@ -67,6 +68,8 @@ pub struct AppState {
     pub settings: Arc<settings::Live>,
     /// The web UI page's Content-Security-Policy (set by [`app`] from the built index.html).
     pub web_csp: Arc<std::sync::RwLock<String>>,
+    /// Metadata sources, the lookup queue and outgoing HTTP.
+    pub metadata: Arc<metadata::MetadataService>,
     /// One scan at a time; callers that arrive during a scan wait for the next one.
     scan_lock: Arc<tokio::sync::Mutex<()>>,
 }
@@ -74,8 +77,15 @@ pub struct AppState {
 impl AppState {
     /// Fails only when the secret key file can't be read or made in the data folder.
     pub fn new(conn: Connection, config: &Config) -> anyhow::Result<Self> {
+        Self::with_fetch(conn, config, Arc::new(metadata::http::Network::default()))
+    }
+
+    /// Like [`Self::new`], with outgoing HTTP answered by `fetch` (tests use a fake).
+    pub fn with_fetch(conn: Connection, config: &Config, fetch: metadata::http::SharedFetch) -> anyhow::Result<Self> {
         let live = settings::Live::load(&conn, config)?;
+        let meta = metadata::MetadataService::new(fetch, &live.get(), &config.data_dir);
         Ok(Self {
+            metadata: Arc::new(meta),
             settings: Arc::new(live),
             web_csp: Arc::new(std::sync::RwLock::new(http::web_ui_csp(None))),
             db: Arc::new(Mutex::new(conn)),
@@ -148,7 +158,11 @@ impl AppState {
             .await
             .map_err(|e| AppError::Internal(e.into()))?
             .map_err(|e| AppError::Internal(e.into()))?;
-        self.with_db(move |c, lib| Ok(lib.apply(c, games, ms)?)).await
+        self.with_db(move |c, lib| Ok(lib.apply(c, games, ms)?)).await?;
+        if self.config.metadata_auto {
+            self.queue_missing(self.library.all_scanned(), false).await?;
+        }
+        Ok(())
     }
 }
 
@@ -162,6 +176,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(files::routes())
         .merge(settings::routes())
         .merge(oidc::routes())
+        .merge(metadata::routes::routes())
         .route("/api/games", get(list_games))
         .route("/api/games/{id}", get(get_game).patch(patch_game))
         .route("/api/games/{id}/package", put(put_package))
@@ -393,7 +408,23 @@ async fn image(
             )
                 .into_response())
         }
-        Some(images::Image::Redirect(url)) => Ok(Redirect::temporary(&url).into_response()),
+        Some(images::Image::Fetch(urls, file)) => match state.download_image(&urls, &file).await {
+            Some((file, ct)) => {
+                let bytes = tokio::fs::read(&file).await.map_err(|e| AppError::Internal(e.into()))?;
+                Ok((
+                    [
+                        (header::CONTENT_TYPE, ct),
+                        (header::CACHE_CONTROL, "private, max-age=604800".to_string()),
+                    ],
+                    bytes,
+                )
+                    .into_response())
+            }
+            None => {
+                tracing::warn!("No {kind} could be downloaded for this game from {urls:?}");
+                Err(AppError::NotFound(format!("No {kind}")))
+            }
+        },
         None => Err(AppError::NotFound(format!("No {kind}"))),
     }
 }

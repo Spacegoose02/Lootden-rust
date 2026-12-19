@@ -28,6 +28,7 @@ async fn make_app_with(conn: rusqlite::Connection, tweak: impl FnOnce(&mut Confi
         games_dir: games.path().to_path_buf(),
         data_dir: data.path().to_path_buf(),
         api_token: "svc".into(),
+        metadata_auto: false,
         ..Config::from_lookup(|_| None)
     };
     tweak(&mut config);

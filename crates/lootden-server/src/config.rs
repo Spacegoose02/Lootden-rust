@@ -33,6 +33,8 @@ pub struct Config {
     pub oidc: Oidc,
     /// Metadata service keys from the environment; Settings, Integrations can override them.
     pub keys: ServiceKeys,
+    /// Look up metadata for new games automatically (`LOOTDEN_METADATA_AUTO`, on).
+    pub metadata_auto: bool,
     /// Trusted reverse-proxy login (TinyAuth, Authelia, Authentik forward auth).
     pub header_auth: HeaderAuth,
 }
@@ -126,6 +128,7 @@ impl Config {
                 thegamesdb_api_key: var("THEGAMESDB_API_KEY").unwrap_or_default(),
                 launchbox: var("LAUNCHBOX").map(|v| bool_var(&v)).unwrap_or(false),
             },
+            metadata_auto: var("METADATA_AUTO").map(|v| bool_var(&v)).unwrap_or(true),
             header_auth: HeaderAuth {
                 user_header: var("AUTH_HEADER_USER").unwrap_or_default().to_lowercase(),
                 email_header: var("AUTH_HEADER_EMAIL")

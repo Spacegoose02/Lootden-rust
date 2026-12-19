@@ -39,6 +39,7 @@ async fn make_app(games: &Path) -> TestApp {
         data_dir: data.path().to_path_buf(),
         // The TS tests sign in with the service token: `makeApp(root, { apiToken: "svc" })`.
         api_token: "svc".into(),
+        metadata_auto: false,
         ..Config::from_lookup(|_| None)
     };
     let state = AppState::new(db::open_in_memory().unwrap(), &config).unwrap();

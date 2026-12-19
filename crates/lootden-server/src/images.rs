@@ -1,8 +1,8 @@
 //! Cover and background images: `GET /api/games/{id}/cover` and `/background`.
 //!
-//! Uploaded art and art the TS server already downloaded (its cache in `<data>/covers` and
-//! `<data>/backgrounds`) is served from disk. Anything else redirects to the image's own URL
-//! for now; downloading and caching it on the server comes with the metadata service.
+//! Uploaded art and art already downloaded (the cache in `<data>/covers` and
+//! `<data>/backgrounds`, shared with the TS server) is served from disk; anything else is
+//! downloaded into that cache on first request (`AppState::download_image`).
 
 use std::path::{Path, PathBuf};
 
@@ -21,8 +21,8 @@ pub fn steam_header(app_id: &str) -> String {
 pub enum Image {
     /// A file on disk, with its content type.
     File(PathBuf, String),
-    /// Not on disk: the browser fetches it from here.
-    Redirect(String),
+    /// Not on disk yet: download the first of these that answers into this file.
+    Fetch(Vec<String>, PathBuf),
 }
 
 /// Unpadded base64url, as Node's `Buffer.toString("base64url")`.
@@ -41,7 +41,13 @@ fn base64url(bytes: &[u8]) -> String {
     out
 }
 
-fn content_type(file: &Path) -> String {
+/// The last 16 characters of the URL's base64url: the TS cache file names use it.
+pub fn url_tail(url: &str) -> String {
+    let encoded = base64url(url.as_bytes());
+    encoded[encoded.len().saturating_sub(16)..].to_string()
+}
+
+pub fn content_type(file: &Path) -> String {
     let mut type_file = file.as_os_str().to_owned();
     type_file.push(".type");
     std::fs::read_to_string(type_file)
@@ -103,11 +109,10 @@ pub fn find(conn: &Connection, data_dir: &Path, game_id: &str, kind: &str) -> ru
             }
         }
     }
-    let Some(first) = urls.into_iter().next() else {
+    let Some(first) = urls.first() else {
         return Ok(None);
     };
-    let encoded = base64url(first.as_bytes());
-    let tail = &encoded[encoded.len().saturating_sub(16)..];
+    let tail = url_tail(first);
     let cached = data_dir
         .join(if kind == "cover" { "covers" } else { "backgrounds" })
         .join(format!("{game_id}-{tail}.img"));
@@ -115,7 +120,7 @@ pub fn find(conn: &Connection, data_dir: &Path, game_id: &str, kind: &str) -> ru
         let t = content_type(&cached);
         return Ok(Some(Image::File(cached, t)));
     }
-    Ok(first.starts_with("http").then_some(Image::Redirect(first)))
+    Ok(Some(Image::Fetch(urls, cached)))
 }
 
 #[cfg(test)]

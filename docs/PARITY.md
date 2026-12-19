@@ -10,8 +10,8 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 
 ### Library and metadata
 
-- [ ] Scans and watches a games folder, one folder or archive per game.
-- [ ] Pulls covers, descriptions, genres, age ratings and controller support from IGDB, RAWG, Steam, PCGamingWiki and SteamGridDB, and for console games ScreenScra...
+- [x] Scans and watches a games folder, one folder or archive per game.
+- [x] Pulls covers, descriptions, genres, age ratings and controller support from IGDB, RAWG, Steam, PCGamingWiki and SteamGridDB, and for console games ScreenScra...
 - [ ] Installers and disc images: Inno Setup installers (most GOG games) are installed on the server while a download is imported.
 - [ ] Updates and DLC are kept on their own page and applied over an installed game with a backup, so they can be undone.
 - [ ] Time to beat from HowLongToBeat, with IGDB's times as the fallback.
@@ -321,10 +321,10 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `GET /api/games/:id` (404 for kid profiles unless kid-safe)
 - [x] `GET /api/games/:id/files/:index` and `GET /api/games/:id/files/:index/:name` (ranges, 416, kid profiles 404)
 - [ ] `GET /api/games/:id/updates`
-- [ ] `GET /api/games/:id/screenshots/:index`
-- [ ] `GET /api/games/:id/artwork/:kind`
-- [ ] `PUT /api/games/:id/artwork/:kind`
-- [ ] `DELETE /api/games/:id/artwork/:kind`
+- [x] `GET /api/games/:id/screenshots/:index`
+- [x] `GET /api/games/:id/artwork/:kind`
+- [x] `PUT /api/games/:id/artwork/:kind`
+- [x] `DELETE /api/games/:id/artwork/:kind`
 - [ ] `PUT /api/games/:id/prepared`
 - [ ] `GET /api/games/:id/prepared/parts/:upload`
 - [ ] `PUT /api/games/:id/prepared/parts/:upload`
@@ -337,14 +337,14 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [ ] `POST /api/library/refresh/:ticket/fail`
 - [ ] `DELETE /api/games/:id`
 - [x] `PATCH /api/games/:id` (admin only)
-- [~] `GET /api/games/:id/cover`, `GET /api/games/:id/background` (uploads and the TS image cache from disk; otherwise a redirect, no server-side download yet)
+- [x] `GET /api/games/:id/cover`, `GET /api/games/:id/background` (uploads, the shared image cache, else downloaded into it on first request)
 - [x] `PUT /api/games/:id/package` (admin only)
-- [ ] `GET /api/metadata/status`
-- [ ] `POST /api/metadata/refresh`
-- [ ] `POST /api/games/:id/metadata/refresh`
-- [ ] `GET /api/games/:id/metadata/search`
-- [ ] `PUT /api/games/:id/metadata`
-- [ ] `DELETE /api/games/:id/metadata`
+- [x] `GET /api/metadata/status`
+- [x] `POST /api/metadata/refresh`
+- [x] `POST /api/games/:id/metadata/refresh`
+- [x] `GET /api/games/:id/metadata/search`
+- [x] `PUT /api/games/:id/metadata`
+- [x] `DELETE /api/games/:id/metadata`
 - [x] `GET /api/library/stats`
 - [x] `POST /api/library/rescan` (admin only)
 
@@ -487,7 +487,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 - [x] `GET /api/settings/integrations`
 - [x] `PUT /api/settings/integrations` (same stored JSON, masking, environment fallback and checks; the live values feed secure cookies and the OIDC button name)
-- [~] `POST /api/settings/integrations/:name/test` (OIDC discovery test done; the metadata sources answer 502 until they are ported)
+- [x] `POST /api/settings/integrations/:name/test`
 
 ### sources.ts
 

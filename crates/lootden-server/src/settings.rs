@@ -505,13 +505,14 @@ async fn put_integrations(
     let s = state.with_db(move |c, _| save(c, &config, &incoming)).await?;
     let live = effective(&s, &state.config);
     state.settings.set(live.clone());
+    // New keys: make the metadata sources again.
+    state.metadata.configure(&live);
     // New issuer or client: discover the provider again.
     state.oidc.reset();
     Ok(Json(view(&s, &live, &state.config)))
 }
 
-/// Checks a service's settings. The metadata sources are not ported yet, so a source that has
-/// its keys answers that it can't be tried from this server.
+/// Checks a service's settings: the "enter the key first" checks, then a real request.
 async fn test(State(state): State<AppState>, _: Admin, Path(name): Path<String>) -> Result<Json<Value>, AppError> {
     let live = state.settings.get();
     let k = &live.keys;
@@ -548,10 +549,8 @@ async fn test(State(state): State<AppState>, _: Admin, Path(name): Path<String>)
         };
         return Ok(Json(serde_json::json!({ "message": message })));
     }
-    Err(AppError::status(
-        502,
-        format!("This server can't test {name} yet: it comes with the metadata sources"),
-    ))
+    let message = state.test_source(&name).await.map_err(|e| AppError::status(502, e))?;
+    Ok(Json(serde_json::json!({ "message": message })))
 }
 
 #[cfg(test)]

@@ -74,6 +74,7 @@ async fn make_app(tweak: impl FnOnce(&mut Config)) -> T {
     let mut config = Config {
         games_dir: games.path().to_path_buf(),
         data_dir: data.path().to_path_buf(),
+        metadata_auto: false,
         ..Config::from_lookup(|_| None)
     };
     tweak(&mut config);
