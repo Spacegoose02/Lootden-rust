@@ -28,6 +28,7 @@ pub mod media;
 pub mod metadata;
 pub mod mfa;
 pub mod news;
+pub mod nexus;
 pub mod oidc;
 pub mod presence;
 pub mod requests;
@@ -119,6 +120,8 @@ pub struct AppState {
     pub roblox: Arc<roblox::poster::Posters>,
     /// Steam news, cached per game.
     pub news: Arc<news::GameUpdates>,
+    /// NexusMods' game list and trending mods, cached.
+    pub nexus: Arc<nexus::Nexus>,
     /// One update-check pass at a time.
     pub version_run: Arc<tokio::sync::Mutex<()>>,
     /// One scan at a time; callers that arrive during a scan wait for the next one.
@@ -146,6 +149,7 @@ impl AppState {
             addons: Default::default(),
             roblox: Default::default(),
             news: Default::default(),
+            nexus: Default::default(),
             version_run: Default::default(),
             emulation: Arc::new(emulation::Emulation::new(config, fetch)),
             metadata: Arc::new(meta),
@@ -264,6 +268,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(addons::routes::routes())
         .merge(roblox::routes())
         .merge(versions::routes())
+        .merge(nexus::routes())
         .merge(extras::routes())
         .merge(truckmods::routes())
         .route("/api/games", get(list_games))
