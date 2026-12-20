@@ -73,6 +73,18 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
+    // Wishlist prices 2 minutes after start, then twice a day.
+    let prices = state.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(2 * 60)).await;
+        loop {
+            if let Err(e) = lootden_server::integrations::prices::scheduled(&prices).await {
+                tracing::warn!("Price check failed: {e}");
+            }
+            tokio::time::sleep(Duration::from_secs(12 * 3600)).await;
+        }
+    });
+
     // Update checks 10 minutes after start, then daily.
     let versions = state.clone();
     tokio::spawn(async move {
