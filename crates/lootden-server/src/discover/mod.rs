@@ -41,6 +41,7 @@ pub fn routes() -> Router<AppState> {
         .route("/api/discover/game/{provider}/{id}", get(discover_game))
         .route("/api/discover/search", get(discover_search))
         .route("/api/games/{id}/time-to-beat", get(time_to_beat))
+        .route("/api/games/{id}/updates", get(game_updates))
 }
 
 /// Kid profiles browse Discover and the calendar to ask for games, but don't add dates.
@@ -397,6 +398,29 @@ async fn time_to_beat(
     .await
     .map(Json)
     .map_err(AppError::BadRequest)
+}
+
+/// Latest update notes from the game's Steam news feed; empty when the game isn't on Steam.
+async fn game_updates(
+    State(state): State<AppState>,
+    p: Principal,
+    Path(id): Path<String>,
+) -> Result<Json<Value>, AppError> {
+    let g = state.visible_game(&p, id).await?;
+    let Some(app_id) = g
+        .metadata
+        .as_ref()
+        .and_then(|m| m.steam_app_id.clone())
+        .filter(|a| !a.is_empty())
+    else {
+        return Ok(Json(json!({ "source": null, "items": [] })));
+    };
+    Ok(Json(
+        match state.news.for_steam_app(state.metadata.fetch.as_ref(), &app_id).await {
+            Ok(items) => json!({ "source": "Steam", "items": items }),
+            Err(e) => json!({ "source": "Steam", "items": [], "error": e }),
+        },
+    ))
 }
 
 #[cfg(test)]

@@ -411,3 +411,54 @@ async fn calendar_shows_custom_entries_past_ones_and_wishlist_dates() {
         .await;
     assert_eq!(again.status, 404);
 }
+
+#[tokio::test]
+async fn game_updates_come_from_steam_news_when_the_game_is_on_steam() {
+    let root = tempfile::tempdir().unwrap();
+    harness::put(root.path(), "Portal 2/portal2.exe", "exe");
+    harness::put(root.path(), "Homebrew Thing/thing.exe", "exe");
+    let f = Fake::new(|_, url| match url.path() {
+        "/ISteamNews/GetNewsForApp/v2/" if url.query().unwrap_or("").contains("appid=620") => ok(json!({
+            "appnews": { "newsitems": [
+                { "title": "Patch 1.2", "url": "https://steam/1", "contents": "[b]Fixed[/b] things",
+                  "feed_type": 1, "date": 1_700_000_000, "tags": ["patchnotes"] },
+                { "title": "Press piece", "url": "https://press", "contents": "x", "feed_type": 0,
+                  "feedname": "pcgamer", "date": 1_700_000_000 }
+            ]}
+        })),
+        _ => None,
+    });
+    let app = TestApp::new(
+        root.path(),
+        Options {
+            fetch: Some(f.clone()),
+            ..Default::default()
+        },
+    )
+    .await;
+    let portal = app.game(|g| g.title == "Portal 2").await;
+    let other = app.game(|g| g.title == "Homebrew Thing").await;
+    let id = portal.id.clone();
+    app.state
+        .with_db(move |c, _| {
+            c.execute(
+                "INSERT INTO metadata (game_id, provider, provider_id, name, steam_app_id, locked, fetched_at) \
+                 VALUES (?1, 'steam', '620', 'Portal 2', '620', 0, '2020-01-01T00:00:00Z')",
+                [id],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+
+    let none = app.get(&format!("/api/games/{}/updates", other.id), SVC).await.json();
+    assert_eq!(none, json!({ "source": null, "items": [] }));
+
+    let u = app.get(&format!("/api/games/{}/updates", portal.id), SVC).await.json();
+    assert_eq!(u["source"], "Steam");
+    let items = u["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{u}");
+    assert_eq!(items[0]["title"], "Patch 1.2");
+    assert_eq!(items[0]["patchNotes"], true);
+    assert!(u.get("error").is_none());
+}

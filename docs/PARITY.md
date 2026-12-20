@@ -14,7 +14,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 - [x] Pulls covers, descriptions, genres, age ratings and controller support from IGDB, RAWG, Steam, PCGamingWiki and SteamGridDB, and for console games ScreenScra...
 - [~] Installers and disc images: Inno Setup installers (most GOG games) are installed on the server while a download is imported.
 - [~] Updates and DLC are kept on their own page and applied over an installed game with a backup, so they can be undone. _(Rust: client side in `engine::updates`, `lootden apply/undo-update`; no page yet.)_
-- [ ] Time to beat from HowLongToBeat, with IGDB's times as the fallback.
+- [x] Time to beat from HowLongToBeat, with IGDB's times as the fallback. _(server)_
 - [ ] ProtonDB and Steam Deck badges on Steam games' pages.
 - [ ] Manuals: PDFs that come with a game show as "Read the manual" on its page and open full screen (B closes them).
 - [ ] Organizing: your own tags and custom fields (like "Mods installed"), favourites, hiding games, and Select… on the Library page to tag, favourite, hide, set a...
@@ -208,14 +208,14 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### discover.ts
 
-- [ ] `GET /api/calendar`
-- [ ] `POST /api/calendar/entries`
-- [ ] `DELETE /api/calendar/entries/:id`
+- [x] `GET /api/calendar`
+- [x] `POST /api/calendar/entries`
+- [x] `DELETE /api/calendar/entries/:id`
 - [ ] `GET /api/discover/free`
 - [ ] `POST /api/discover/free/itch`
-- [ ] `GET /api/discover`
-- [ ] `GET /api/discover/game/:provider/:id`
-- [ ] `GET /api/discover/search`
+- [x] `GET /api/discover`
+- [x] `GET /api/discover/game/:provider/:id`
+- [x] `GET /api/discover/search`
 - [ ] `GET /api/videos`
 - [ ] `GET /api/videos/groups`
 
@@ -277,7 +277,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `DELETE /api/journal/entries/:id`
 - [x] `GET /api/backlog`
 - [x] `GET /api/backlog/roulette`
-- [ ] `GET /api/games/:id/time-to-beat`
+- [x] `GET /api/games/:id/time-to-beat`
 - [x] `GET /api/games/:id/mods`
 - [x] `POST /api/mods/test`
 - [x] `GET /api/stats/library`
@@ -331,7 +331,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [~] `GET /api/home` (all rows but "Updates available", which needs the store version check; TS test ported in tests/auth.rs)
 - [x] `GET /api/games/:id` (404 for kid profiles unless kid-safe)
 - [x] `GET /api/games/:id/files/:index` and `GET /api/games/:id/files/:index/:name` (ranges, 416, kid profiles 404)
-- [ ] `GET /api/games/:id/updates`
+- [x] `GET /api/games/:id/updates`
 - [x] `GET /api/games/:id/screenshots/:index`
 - [x] `GET /api/games/:id/artwork/:kind`
 - [x] `PUT /api/games/:id/artwork/:kind`
