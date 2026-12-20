@@ -21,8 +21,13 @@ fs4 = { version = "0.13", features = ["sync"] }
 gethostname = "1"
 sha1 = "0.10"
 time = { version = "0.3", features = ["local-offset"] }
+axum.workspace = true
+base64 = "0.22"
+hmac = "0.12"
+sha2 = "0.10"
+futures-util = "0.3"
 
 [dev-dependencies]
 lootden-server = { path = "../lootden-server" }
-axum.workspace = true
 tempfile = "3"
+base64 = "0.22"

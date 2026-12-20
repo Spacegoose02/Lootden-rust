@@ -644,7 +644,16 @@ Milestone 3, part 1 (2026-12-20): updates, DLC and installers.
 - CLI: `updates [game]`, `apply <update> [--force]`, `undo-update <update>`.
 - Tests: `tests/updates.rs` ports updates.test.ts (both tests), prepare/progress unit tests.
 
-Next: peer copy between PCs (peer.ts; needs the server's `peer-source` route), DLC helpers
+Milestone 3, part 2: peer copy. `engine::peer` ports peer.ts: `PeerShare` (an axum server on
+port 47631 that shares installed games' recorded files with a server-signed ticket, ranges,
+the PC's speed limit), `check_ticket` (HMAC-SHA256, base64url, game and expiry),
+`install_from_peer` (copies, then `finish_install`; no half copy left when the PC can't be
+reached), `peer_source` (`POST /api/games/:id/peer-source`), `lan_addresses`. `tests/peer.rs`
+ports peer.test.ts with a ticket signed in the test (`sign_ticket`), since the server's
+presence and peer-source routes belong to the family/social workstream; once they land, switch
+the test to get the key from `POST /api/me/presence` and the source from the server.
+
+Next: DLC helpers
 (dlc.ts), play time limits once the family types land, prepared uploads once the server has them.
 
 ## Owner decisions
