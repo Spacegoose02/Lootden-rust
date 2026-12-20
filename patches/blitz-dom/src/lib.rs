@@ -21,6 +21,10 @@
 //! they want.
 //!
 
+// LootDen: CI builds with RUSTFLAGS=-D warnings, which reaches path dependencies too; this
+// upstream code trips a newer rustc's unused_assignments lint (layout/construct.rs).
+#![allow(unused_assignments)]
+
 // TODO: Document features
 // ## Feature flags
 //  - `default`: Enables the features listed below.
