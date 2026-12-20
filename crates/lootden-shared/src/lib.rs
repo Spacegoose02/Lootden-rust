@@ -26,6 +26,7 @@ pub use packages::{
     KindReason, PackageInfo, PackageKind, compare_version, package_info, version_from_files, version_from_name,
     version_label,
 };
+pub use platforms::{PlatformInfo, platform_info};
 
 /// The HTTP API version the TS server reports (`API_VERSION` in packages/shared).
 pub const API_VERSION: u32 = 1;
@@ -257,6 +258,66 @@ pub struct GameDetail {
     pub package_overrides: PackageOverrides,
 }
 
+/// A game on the home page with its art and a short blurb (the TS `HomeData.featured`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeaturedGame {
+    #[serde(flatten)]
+    pub summary: GameSummary,
+    pub background_url: Option<String>,
+    pub blurb: Option<String>,
+}
+
+/// A game in one of the home page's rows; Continue playing's also say when they were last played.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HomeGame {
+    #[serde(flatten)]
+    pub summary: GameSummary,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_played_at: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HomeSection {
+    pub id: String,
+    pub title: String,
+    pub games: Vec<HomeGame>,
+}
+
+/// The PC game a person played last, to pick up where they left off.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ResumeGame {
+    #[serde(flatten)]
+    pub game: FeaturedGame,
+    pub playtime_seconds: i64,
+    pub last_played_at: String,
+}
+
+/// `GET /api/home`: the TS `HomeData`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HomeData {
+    pub featured: Vec<FeaturedGame>,
+    pub sections: Vec<HomeSection>,
+    #[serde(default)]
+    pub resume: Option<ResumeGame>,
+}
+
+/// `GET /api/genres`: a genre and how many games have it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GenreCount {
+    pub name: String,
+    pub count: usize,
+}
+
+/// `GET /api/platforms`: a system and how many games it has.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlatformCount {
+    pub id: String,
+    pub count: usize,
+}
+
 /// `GET /api/library/stats`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -277,6 +338,18 @@ pub struct DiskSpace {
 
 /// Play-together tags, in the TS TOGETHER_TAGS order.
 pub const TOGETHER_TAGS: &[&str] = &["couch", "split", "coop", "online", "party"];
+
+/// The label people see for a play-together tag (TS `togetherLabel`).
+pub fn together_label(tag: &str) -> &str {
+    match tag {
+        "couch" => "Couch co-op",
+        "split" => "Split screen",
+        "coop" => "Co-op",
+        "online" => "Online",
+        "party" => "Party",
+        other => other,
+    }
+}
 
 /// Known tags only, each once, in the order given.
 pub fn clean_together<S: AsRef<str>>(tags: &[S]) -> Vec<String> {

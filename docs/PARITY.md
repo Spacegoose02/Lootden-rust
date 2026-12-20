@@ -23,7 +23,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 
 ### Web UI
 
-- [ ] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes.
+- [~] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), real URLs and keyboard/controller navigation, in the Rust web build. Not yet: release calendar, news, videos, Discover and the other pages (they show "isn't in the new app yet"), favourites/hidden/tags, bulk edit, store games, the More menu's width fitting._
 - [ ] Video previews and attract mode: resting on a game in the library plays its trailer muted (from Steam, IGDB or RAWG), and its page shows the trailer.
 - [ ] Other languages: menus and the main pages in Spanish, French, German or Portuguese, picked per device under Settings, Appearance (the default follows the dev...
 - [ ] Install it as an app: on a phone or PC, Add to Home Screen or Install app in the browser menu.
@@ -321,7 +321,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `GET /api/games` (kid profiles see only kid-safe games). Checked against TS on a copy of the real data (milestone 12): same lists, sorts and filters for an admin and a kid
 - [x] `GET /api/genres`
 - [x] `GET /api/platforms`
-- [ ] `GET /api/home`
+- [~] `GET /api/home` (all rows but "Updates available", which needs the store version check; TS test ported in tests/auth.rs)
 - [x] `GET /api/games/:id` (404 for kid profiles unless kid-safe)
 - [x] `GET /api/games/:id/files/:index` and `GET /api/games/:id/files/:index/:name` (ranges, 416, kid profiles 404)
 - [ ] `GET /api/games/:id/updates`

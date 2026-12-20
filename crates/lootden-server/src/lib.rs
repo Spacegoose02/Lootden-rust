@@ -13,6 +13,7 @@ pub mod downloads;
 pub mod emulation;
 pub mod family_gate;
 pub mod files;
+pub mod home;
 pub mod http;
 pub mod images;
 pub mod library;
@@ -193,6 +194,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(downloads::routes())
         .merge(emulation::routes())
         .route("/api/games", get(list_games))
+        .route("/api/home", get(home::home))
         .route("/api/games/{id}", get(get_game).patch(patch_game))
         .route("/api/games/{id}/package", put(put_package))
         .route("/api/games/{id}/cover", get(|s, w, p| image(s, w, p, "cover")))
@@ -211,7 +213,15 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         None => api,
     };
     let api = match web_dir {
-        Some(dir) => api.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(dir.join("index.html")))),
+        // Precompressed .br/.gz copies next to a file are sent to browsers that take them (the
+        // TS build writes them; dx can too). Unknown non-API paths get the app shell, so the
+        // web UI's own addresses (/library, /games/...) load on refresh.
+        Some(dir) => api.fallback_service(
+            ServeDir::new(dir)
+                .precompressed_br()
+                .precompressed_gzip()
+                .fallback(ServeFile::new(dir.join("index.html"))),
+        ),
         None => api,
     };
     api.layer(middleware::from_fn_with_state(

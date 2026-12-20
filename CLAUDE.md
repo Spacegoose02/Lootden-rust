@@ -58,7 +58,7 @@ The Rust server replaces the TS server in place, so:
 | `crates/lootden-server` | binary + lib. `config.rs` (env), `db.rs` (open, migrate), `scanner.rs` (games folder scan), `library.rs` (catalog: package verdicts, views, overrides), `titles.rs`, `images.rs`, `demo.rs` (stand-in games), `lib.rs` (axum router, `AppState`, `AppError`). `build.rs` embeds `migrations/*.sql`. |
 | `crates/lootden-client` | reqwest API client; compiles for native and wasm32. |
 | `crates/lootden-cli` | the `lootden` binary (clap). |
-| `crates/lootden-ui` | Dioxus 0.7 components shared by web and desktop. `assets/styles.css` and `fx.css` are copied verbatim from the TS `packages/web/src`; spike-only CSS lives in `assets/spike.css`. Binary `lootden-web` (feature `web`) is the browser app. `Nav` / `NavKey` is the keyboard and controller navigation model. |
+| `crates/lootden-ui` | Dioxus 0.7 components shared by web and desktop. `assets/styles.css`, `fx.css` and `fun.css` are copied verbatim from the TS `packages/web/src` (refresh them from `origin/main` when TS fixes CSS); Rust-only CSS lives in `assets/spike.css`. Binary `lootden-web` (feature `web`) is the browser app. `router.rs` (pages and URLs, dioxus-router), `layout.rs` (top bar), `pages/` (home, library, game, settings, not_yet), `components.rs` (cards, covers, badges), `theme.rs` (50 themes, picker), `prefs.rs` (device choices: localStorage or the desktop's file), `nav.rs` + `nav_web.rs` (keys and controllers). |
 | `crates/lootden-desktop` | native desktop app: `dioxus-native` (Blitz: stylo + taffy + vello/wgpu), no webview; gilrs for controllers. `assets/native.css` holds desktop-only CSS fixes for what Blitz draws differently (see HANDOFF.md for the unsupported CSS list). |
 
 ## Build, test, run
@@ -74,6 +74,8 @@ LOOTDEN_DATA_DIR=./data cargo run -p lootden-server -- --demo   # demo games in 
 cargo run -p lootden-cli -- games
 cargo run -p lootden-desktop --release -- http://localhost:8080
 cd crates/lootden-ui && dx serve --platform web --features web   # dioxus-cli 0.7.x; proxies /api to :8080
+cd crates/lootden-ui && dx build --platform web --features web --release --profile wasm-release   # release web UI (not plain --release: strip breaks wasm-bindgen)
+node scripts/screenshot-web.mjs --url http://localhost:8099 --user admin --password <pw>   # web screenshots to docs/phase-2 (headless Edge)
 powershell -File scripts/measure-desktop.ps1   # Windows: times desktop start, clicks, keys; saves screenshots to docs/phase-0
 ```
 

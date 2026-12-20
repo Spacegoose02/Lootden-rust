@@ -1,0 +1,117 @@
+[
+  {
+    "name": "web-home",
+    "path": "/",
+    "title": "Hollow Knight",
+    "errors": []
+  },
+  {
+    "name": "web-library-grid",
+    "path": "/library",
+    "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-library-compact",
+    "path": "/library",
+    "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-library-covers",
+    "path": "/library",
+    "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-library-list-by-genre",
+    "path": "/library",
+    "title": "Platform 2",
+    "errors": []
+  },
+  {
+    "name": "web-library-filtered",
+    "path": "/library?search=a&sort=rating&controller=any",
+    "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-game",
+    "path": "/games/FIRST",
+    "title": "Baldur's Gate 3",
+    "errors": []
+  },
+  {
+    "name": "web-game-files",
+    "path": "/games/FIRST?tab=files",
+    "title": "Baldur's Gate 3",
+    "errors": []
+  },
+  {
+    "name": "web-game-admin",
+    "path": "/games/FIRST?tab=admin",
+    "title": "Baldur's Gate 3",
+    "errors": []
+  },
+  {
+    "name": "web-settings-themes",
+    "path": "/settings/themes",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-settings-library",
+    "path": "/settings/library",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-settings-downloads",
+    "path": "/settings/downloads",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-settings-services",
+    "path": "/settings/services",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-settings-backups",
+    "path": "/settings/backups",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-theme-daylight",
+    "path": "/library",
+    "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-theme-laser-grid",
+    "path": "/",
+    "title": "Terraria",
+    "errors": []
+  },
+  {
+    "name": "web-theme-c64",
+    "path": "/library",
+    "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-not-yet",
+    "path": "/downloads",
+    "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-keyboard-nav",
+    "path": "/library",
+    "title": "",
+    "errors": [],
+    "focused": "Baldur's Gate 3"
+  }
+]
