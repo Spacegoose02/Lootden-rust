@@ -288,10 +288,7 @@ pub fn matches_rules(g: &GameSummary, r: &SmartRules, ctx: &dyn RuleContext) -> 
             return false;
         }
     }
-    if r.search.as_ref().is_some_and(|s| !lc(&g.title).contains(&lc(s))) {
-        return false;
-    }
-    true
+    r.search.as_ref().is_none_or(|s| lc(&g.title).contains(&lc(s)))
 }
 
 /// The release date as a sort key (TS `releaseSortKey`).
