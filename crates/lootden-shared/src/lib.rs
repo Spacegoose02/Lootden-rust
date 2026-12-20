@@ -12,6 +12,7 @@ pub mod dlc;
 pub mod emulation;
 pub mod family;
 pub mod gameinfo;
+pub mod helper;
 pub mod integrations;
 pub mod launch;
 pub mod licences;
