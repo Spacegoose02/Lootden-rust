@@ -30,6 +30,7 @@ pub mod images;
 pub mod integrations;
 pub mod library;
 pub mod manage;
+pub mod marks;
 pub mod media;
 pub mod metadata;
 pub mod mfa;
@@ -331,6 +332,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(direct::routes())
         .merge(scans::routes())
         .merge(clients::routes())
+        .merge(marks::routes())
         .route("/api/games", get(list_games))
         .route("/api/home", get(home::home))
         .route(

@@ -355,8 +355,11 @@ pub fn filter_games(
     q: &Query,
     installed: &HashSet<String>,
     states: &[UserGameState],
+    marks: &HashMap<String, lootden_shared::organize::GameMarks>,
 ) -> Vec<GameSummary> {
     let only_installed = q.str("installed") == "true";
+    let none = lootden_shared::organize::GameMarks::default();
+    let (hidden, favourites, tag) = (q.str("hidden"), q.str("fav") == "1", q.str("tag"));
     let format = q.str("format");
     let together = q.str("together");
     let mut out: Vec<GameSummary> = games
@@ -368,6 +371,7 @@ pub fn filter_games(
             "any" => !g.together.is_empty(),
             t => g.together.iter().any(|x| x == t),
         })
+        .filter(|g| crate::marks::passes(marks.get(&g.id).unwrap_or(&none), hidden, favourites, tag))
         .cloned()
         .collect();
     if q.str("sort") == "played" {
@@ -493,6 +497,9 @@ fn AllGames(query: Query) -> Element {
         "installed",
         "format",
         "together",
+        "tag",
+        "fav",
+        "hidden",
     ]
     .iter()
     .any(|k| !q.str(k).is_empty())
@@ -508,7 +515,15 @@ fn AllGames(query: Query) -> Element {
     let shelf = (system != "all" && system != "pc").then(|| platform_info(&system).cover_aspect);
     let genres = genres.read().clone().unwrap_or_default();
     let platforms = platforms.read().clone().unwrap_or_default();
-    let shown = list.as_ref().map(|l| filter_games(l, &q, &installed, &states));
+    let marks = crate::marks::use_marks();
+    let all_marks = marks.all();
+    let tags = crate::marks::tag_list(&all_marks);
+    let hidden_count = all_marks.values().filter(|m| m.hidden).count();
+    let mut selecting = use_signal(|| false);
+    let mut picked = use_signal(Vec::<String>::new);
+    let shown = list
+        .as_ref()
+        .map(|l| filter_games(l, &q, &installed, &states, &all_marks));
     let sort = q.get("sort").unwrap_or("title").to_string();
 
     rsx! {
@@ -559,6 +574,14 @@ fn AllGames(query: Query) -> Element {
                     option { key: "{v}", value: "{v}", selected: sort == v, "{label}" }
                 }
             }
+            if !tags.is_empty() {
+                select { aria_label: "Tag", onchange: move |e| set("tag")(e.value()),
+                    option { value: "", selected: q.str("tag").is_empty(), "Any tag" }
+                    for t in tags.iter() {
+                        option { key: "{t}", value: "{t}", selected: q.str("tag") == t, "🏷 {t}" }
+                    }
+                }
+            }
             label { class: "check",
                 input {
                     r#type: "checkbox",
@@ -566,6 +589,30 @@ fn AllGames(query: Query) -> Element {
                     onchange: move |e| set("kidSafe")(if e.checked() { "true".into() } else { String::new() }),
                 }
                 "Kid-safe only"
+            }
+            label { class: "check",
+                input {
+                    r#type: "checkbox",
+                    checked: q.str("fav") == "1",
+                    onchange: move |e| set("fav")(if e.checked() { "1".into() } else { String::new() }),
+                }
+                "♥ Favourites"
+            }
+            select { aria_label: "Hidden games", onchange: move |e| set("hidden")(e.value()),
+                option { value: "", selected: q.str("hidden").is_empty(), "Leave out hidden games" }
+                option { value: "1", selected: q.str("hidden") == "1", "Show hidden games too" }
+                option { value: "only", selected: q.str("hidden") == "only",
+                    if hidden_count > 0 { "Only hidden games ({hidden_count})" } else { "Only hidden games" }
+                }
+            }
+            button {
+                class: if *selecting.read() { "secondary active" } else { "ghost" },
+                aria_pressed: *selecting.read(),
+                onclick: move |_| {
+                    selecting.toggle();
+                    picked.set(Vec::new());
+                },
+                if *selecting.read() { "Stop selecting" } else { "Select…" }
             }
             if !installed.is_empty() {
                 div { class: "segmented pill-toggle", role: "radiogroup", aria_label: "Show",
@@ -607,7 +654,18 @@ fn AllGames(query: Query) -> Element {
             },
             Some(list) => rsx! {
                 p { class: "muted count", "{list.len()} games" }
-                GameCollection { games: list, prefs: prefs.clone(), installed: installed.clone(), aspect: shelf }
+                if *selecting.read() {
+                    crate::marks::BulkBar {
+                        keys: picked.read().clone(),
+                        on_clear: move |_| {
+                            selecting.set(false);
+                            picked.set(Vec::new());
+                        },
+                    }
+                    SelectList { games: list, picked }
+                } else {
+                    GameCollection { games: list, prefs: prefs.clone(), installed: installed.clone(), aspect: shelf }
+                }
             },
         }
     }
@@ -825,6 +883,71 @@ pub fn sort_entries(mut v: Vec<Entry>, sort: &str) -> Vec<Entry> {
     v
 }
 
+/// Picking games for a bulk edit instead of opening them.
+#[component]
+fn SelectList(games: Vec<GameSummary>, picked: Signal<Vec<String>>) -> Element {
+    let marks = crate::marks::use_marks();
+    let all_ids: Vec<String> = games.iter().map(|g| g.id.clone()).collect();
+    let all = !games.is_empty() && all_ids.iter().all(|id| picked.read().contains(id));
+    let mut toggle = move |id: String| {
+        let mut p = picked.write();
+        match p.iter().position(|x| *x == id) {
+            Some(i) => {
+                p.remove(i);
+            }
+            None => p.push(id),
+        }
+    };
+    rsx! {
+        table { class: "table select-list",
+            thead {
+                tr {
+                    th {
+                        input {
+                            r#type: "checkbox",
+                            checked: all,
+                            aria_label: "Select every game shown",
+                            onchange: move |_| picked.set(if all { Vec::new() } else { all_ids.clone() }),
+                        }
+                    }
+                    th { "Game" }
+                    th { "Tags" }
+                }
+            }
+            tbody {
+                for g in games {
+                    {
+                        let m = marks.get(&g.id);
+                        let on = picked.read().contains(&g.id);
+                        let (id1, id2) = (g.id.clone(), g.id.clone());
+                        rsx! {
+                            tr { key: "{g.id}", class: if on { "picked" }, onclick: move |_| toggle(id1.clone()),
+                                td {
+                                    input {
+                                        r#type: "checkbox",
+                                        checked: on,
+                                        aria_label: "Select {g.title}",
+                                        onclick: move |e| e.stop_propagation(),
+                                        onchange: move |_| toggle(id2.clone()),
+                                    }
+                                }
+                                td {
+                                    if m.favourite { "♥ " }
+                                    Link { to: Route::game(&g.id), onclick: move |e: MouseEvent| e.stop_propagation(), "{g.title}" }
+                                    if m.hidden {
+                                        span { class: "muted small", " (hidden)" }
+                                    }
+                                }
+                                td { class: "muted small", "{m.tags.join(\", \")}" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -910,15 +1033,33 @@ mod tests {
         let all = vec![a.clone(), b.clone()];
         let ids = |v: Vec<GameSummary>| v.into_iter().map(|g| g.id).collect::<Vec<_>>();
         assert_eq!(
-            ids(filter_games(&all, &Query::from("together=any"), &inst, &states)),
+            ids(filter_games(
+                &all,
+                &Query::from("together=any"),
+                &inst,
+                &states,
+                &HashMap::new()
+            )),
             ["a"]
         );
         assert_eq!(
-            ids(filter_games(&all, &Query::from("installed=true"), &inst, &states)),
+            ids(filter_games(
+                &all,
+                &Query::from("installed=true"),
+                &inst,
+                &states,
+                &HashMap::new()
+            )),
             ["b"]
         );
         assert_eq!(
-            ids(filter_games(&all, &Query::from("sort=played"), &inst, &states)),
+            ids(filter_games(
+                &all,
+                &Query::from("sort=played"),
+                &inst,
+                &states,
+                &HashMap::new()
+            )),
             ["b", "a"]
         );
         let entries = installed_entries(&all, &states);

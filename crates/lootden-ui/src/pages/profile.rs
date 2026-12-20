@@ -149,6 +149,16 @@ pub fn Profile() -> Element {
                 }
             }
             section { class: "panel",
+                h2 { "Export my library" }
+                p { class: "muted small",
+                    "Everything in your library and on your stores, with play time, status, rating, tags, favourites and your own fields. Open it in a spreadsheet, or keep it as a backup."
+                }
+                div { class: "inline",
+                    a { class: "button", href: client.url("/api/me/export/library.csv"), download: "", "Spreadsheet (CSV)" }
+                    a { class: "button ghost", href: client.url("/api/me/export/library.json"), download: "", "JSON" }
+                }
+            }
+            section { class: "panel",
                 h2 { "My games" }
                 if states.is_empty() {
                     p { class: "muted", "Nothing installed yet. Installs and play time from the LootDen app show up here." }

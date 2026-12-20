@@ -15,15 +15,15 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 - [~] Installers and disc images: Inno Setup installers (most GOG games) are installed on the server while a download is imported.
 - [~] Updates and DLC are kept on their own page and applied over an installed game with a backup, so they can be undone. _(Rust: client side in `engine::updates`, `lootden apply/undo-update`; no page yet.)_
 - [x] Time to beat from HowLongToBeat, with IGDB's times as the fallback. _(server)_
-- [ ] ProtonDB and Steam Deck badges on Steam games' pages.
-- [ ] Manuals: PDFs that come with a game show as "Read the manual" on its page and open full screen (B closes them).
-- [ ] Organizing: your own tags and custom fields (like "Mods installed"), favourites, hiding games, and Select… on the Library page to tag, favourite, hide, set a...
-- [~] Admins can delete a game from its page. _(Server: `DELETE /api/games/:id`, to .deleted/ or for good; the page's button comes with the UI.)_
+- [x] ProtonDB and Steam Deck badges on Steam games' pages.
+- [x] Manuals: PDFs that come with a game show as "Read the manual" on its page and open full screen (B closes them).
+- [x] Organizing: your own tags and custom fields (like "Mods installed"), favourites, hiding games, and Select… on the Library page to tag, favourite, hide, set a...
+- [x] Admins can delete a game from its page. _(Server: `DELETE /api/games/:id`, to .deleted/ or for good; the button is under Admin.)_
 - [~] (Server done: settings, item lookup and browsing; adding them is the desktop client's.) Steam Workshop items for PC games, added to the game's mods folder by the desktop app (games whose Workshop allows anonymous downloads).
 
 ### Web UI
 
-- [~] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), Profile, Updates, Downloads, Emulation, Requests, Wishlist, Game night, Family wall, Library Shelves, Family, Backlog and Stats tabs, Discover, the release calendar, News and videos, admins' alerts bell, store game pages (with journal, achievements, saves, Workshop, artwork), emulator and BIOS setup, in-browser play, Get the app, real URLs and keyboard/controller navigation, in the Rust web build. Not yet: tags and marks, truck and Stardew mod panels (they show "isn't in the new app yet"), favourites/hidden/tags, bulk edit, store games, the More menu's width fitting._
+- [~] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), Profile, Updates, Downloads, Emulation, Requests, Wishlist, Game night, Family wall, Library Shelves, Family, Backlog and Stats tabs, Discover, the release calendar, News and videos, admins' alerts bell, store game pages (with journal, achievements, saves, Workshop, artwork), emulator and BIOS setup, in-browser play, Get the app, real URLs and keyboard/controller navigation, in the Rust web build. Not yet: the truck mod list and load order (they show "isn't in the new app yet"), favourites/hidden/tags, bulk edit, store games, the More menu's width fitting._
 - [~] (Server done: `/api/games/:id/preview`; playing them is the UI's.) Video previews and attract mode: resting on a game in the library plays its trailer muted (from Steam, IGDB or RAWG), and its page shows the trailer.
 - [ ] Other languages: menus and the main pages in Spanish, French, German or Portuguese, picked per device under Settings, Appearance (the default follows the dev...
 - [ ] Install it as an app: on a phone or PC, Add to Home Screen or Install app in the browser menu.
@@ -418,12 +418,12 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### organize.ts
 
-- [ ] `GET /api/me/marks`
-- [ ] `GET /api/me/tags`
-- [ ] `PATCH /api/me/marks/:key`
-- [ ] `POST /api/me/marks/bulk`
-- [ ] `GET /api/me/export/library.json`
-- [ ] `GET /api/me/export/library.csv`
+- [x] `GET /api/me/marks`
+- [x] `GET /api/me/tags`
+- [x] `PATCH /api/me/marks/:key`
+- [x] `POST /api/me/marks/bulk`
+- [x] `GET /api/me/export/library.json`
+- [x] `GET /api/me/export/library.csv`
 - [x] `GET /api/backups`
 - [x] `PUT /api/backups/settings`
 - [x] `POST /api/backups`

@@ -1,10 +1,11 @@
 //! A game from another store (pages/StoreGame.tsx): its details from IGDB, RAWG or Steam,
 //! Open in the store's launcher, the person's own title, metadata match and artwork, their
-//! journal, achievements (Steam, Xbox), save backups, and the Steam Workshop.
+//! journal, favourite/hide, tags and fields, achievements (Steam, Xbox), save backups, and the
+//! Steam Workshop.
 //!
 //! The web has no view of what's installed on this PC (the desktop app's launcher scan), so
-//! Play here always hands over to the store. Not here yet: marks and tags (no server routes),
-//! local screenshots (the desktop app's), and the truck and Stardew mod panels.
+//! Play here always hands over to the store. Not here yet: local screenshots (the desktop
+//! app's), and the truck mod list and load order.
 
 use dioxus::prelude::*;
 use lootden_client::{Client, encode_component, with_query};
@@ -192,6 +193,12 @@ pub fn StoreGame(addon: String, id: String, query: Query) -> Element {
             if me.user.is_some() && !roblox {
                 JournalPanel { game_id: journal_key.clone() }
             }
+            if me.user.is_some() {
+                div { class: "inline mark-row",
+                    crate::marks::MarkButtons { game_key: journal_key.clone() }
+                }
+                crate::marks::TagsPanel { game_key: journal_key.clone() }
+            }
             if me.user.is_some() && (addon == "steam" || addon == "xbox") {
                 AchievementsPanel { path: store_path(&addon, &id, "/achievements", ""), journal_id: Some(journal_key.clone()) }
             }
@@ -203,6 +210,15 @@ pub fn StoreGame(addon: String, id: String, query: Query) -> Element {
             }
             if steam_app && !kid {
                 WorkshopPanel { base: format!("/api/store-games/steam/{}/workshop", encode_component(&id)), on_steam: true, admin }
+            }
+            if me.user.is_some()
+                && !kid
+                && lootden_shared::stardewmods::is_stardew(if addon == "steam" { Some(id.as_str()) } else { None }, Some(&name))
+            {
+                crate::pages::stardew::StardewModsPanel { admin }
+            }
+            if let Some(tg) = (steam_app && !kid).then(|| crate::pages::truck::truck_game_for(Some(id.as_str()), "")).flatten() {
+                crate::pages::truck::TruckModsPanel { game: tg }
             }
         }
     }

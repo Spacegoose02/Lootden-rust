@@ -10,6 +10,7 @@ mod alerts;
 mod components;
 mod layout;
 mod login;
+mod marks;
 pub mod nav;
 pub mod nav_web;
 mod pages;

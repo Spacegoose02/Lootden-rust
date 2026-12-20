@@ -702,8 +702,28 @@ For the server routes the emulation and family workstreams merged into main:
   show journal, achievements (Steam, Xbox), saves, Workshop (Steam games) and artwork.
 - **ArtworkPicker** (`pages/game.rs`) is now shared: library games (admins) and store games
   (`?title=` for games known only by title).
-- Not ported yet: tags and marks (no server routes), the truck mod and Stardew mod panels
-  (large; next PR), local screenshots and play sessions on a game's page.
+- **Stardew shared mods** (`pages/stardew.rs`) and **truck mods** (`pages/truck.rs`), web
+  versions: the shared set or server mods, problems, PCs compared, admins' on/off, upload a
+  zip, Download, Delete, Forget a PC. This PC's mod folders, syncing and installing are the
+  desktop app's. Shown on Stardew Valley and ATS/ETS2 pages (library and Steam store games).
+- Not ported yet: tags and marks (no server routes), the truck mod list and load order
+  (`TruckModListPanel`, desktop-heavy), local screenshots and play sessions on a game's page.
+
+### Milestone 9 (2026-12-20): tags and marks, manuals, badges, delete
+
+- **Server: marks** (`marks.rs`, port of `users/marks.ts` and the marks and export half of
+  `routes/organize.ts`): `GET /api/me/marks`, `GET /api/me/tags`, `PATCH /api/me/marks/:key`
+  (library ids or `store:<addon>:<id>`), `POST /api/me/marks/bulk` (up to 2000 games, all or
+  nothing, with a backlog status and a shelf along), `GET /api/me/export/library.{json,csv}`
+  (formula-safe CSV with custom fields). `apply_marks`/`clean_fields` are in
+  `lootden-shared::organize`; `shelves::put_game` is shared by the shelf route and bulk edit.
+  Tests: `tests/marks.rs` (the TS organize cases for marks, export and smart shelves).
+- **UI** (`marks.rs`): marks loaded once by the page frame (`provide_marks` in `Shell`), ♥
+  Favourite and Hide on game and store pages, the tags and fields panel, the Library's tag,
+  favourites and hidden filters (`?tag=`, `?fav=1`, `?hidden=1|only`), Select… with the bulk
+  edit bar (favourite, hide, tags, status, add to shelf), and Export my library on Profile.
+- **Game page**: manuals (reader, admins upload or remove a PDF under Admin), ProtonDB and
+  Steam Deck badges for PC games with a Steam app id, Delete game under Admin.
 
 To check on Underwood-51 (native desktop, needs the GPU):
 

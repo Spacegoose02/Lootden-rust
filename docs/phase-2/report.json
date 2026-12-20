@@ -2,7 +2,7 @@
   {
     "name": "web-home",
     "path": "/",
-    "title": "Portal 2",
+    "title": "Terraria",
     "errors": []
   },
   {
@@ -92,7 +92,7 @@
   {
     "name": "web-theme-laser-grid",
     "path": "/",
-    "title": "Baldur's Gate 3",
+    "title": "Stardew Valley",
     "errors": []
   },
   {
@@ -232,6 +232,6 @@
     "path": "/library",
     "title": "",
     "errors": [],
-    "focused": "Baldur's Gate 3"
+    "focused": "Hidden games"
   }
 ]
