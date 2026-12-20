@@ -14,7 +14,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 - [x] Pulls covers, descriptions, genres, age ratings and controller support from IGDB, RAWG, Steam, PCGamingWiki and SteamGridDB, and for console games ScreenScra...
 - [~] Installers and disc images: Inno Setup installers (most GOG games) are installed on the server while a download is imported.
 - [~] Updates and DLC are kept on their own page and applied over an installed game with a backup, so they can be undone. _(Rust: client side in `engine::updates`, `lootden apply/undo-update`; no page yet.)_
-- [ ] Time to beat from HowLongToBeat, with IGDB's times as the fallback.
+- [x] Time to beat from HowLongToBeat, with IGDB's times as the fallback. _(server)_
 - [ ] ProtonDB and Steam Deck badges on Steam games' pages.
 - [ ] Manuals: PDFs that come with a game show as "Read the manual" on its page and open full screen (B closes them).
 - [ ] Organizing: your own tags and custom fields (like "Mods installed"), favourites, hiding games, and Select… on the Library page to tag, favourite, hide, set a...
@@ -23,7 +23,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 
 ### Web UI
 
-- [~] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), Profile, Updates, Downloads, real URLs and keyboard/controller navigation, in the Rust web build. Not yet: release calendar, news, videos, Discover and the other pages (they show "isn't in the new app yet"), favourites/hidden/tags, bulk edit, store games, the More menu's width fitting._
+- [~] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), Profile, Updates, Downloads, Emulation, Requests, Wishlist, Game night, Family wall, Library Shelves, Family, Backlog and Stats tabs, Discover, the release calendar, News and videos, admins' alerts bell, real URLs and keyboard/controller navigation, in the Rust web build. Not yet: the store game page, in-browser play, emulator setup, Apps and Handheld (they show "isn't in the new app yet"), favourites/hidden/tags, bulk edit, store games, the More menu's width fitting._
 - [~] (Server done: `/api/games/:id/preview`; playing them is the UI's.) Video previews and attract mode: resting on a game in the library plays its trailer muted (from Steam, IGDB or RAWG), and its page shows the trailer.
 - [ ] Other languages: menus and the main pages in Spanish, French, German or Portuguese, picked per device under Settings, Appearance (the default follows the dev...
 - [ ] Install it as an app: on a phone or PC, Add to Home Screen or Install app in the browser menu.
@@ -46,6 +46,8 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 - [ ] Discord status, launch splash and pause: show what you're playing on Discord, cover the screen with the game's art while it loads (handheld mode or always), ...
 - [ ] Philips Hue Sync while you play (Windows): LootDen opens the Hue Sync PC app when a game starts and closes it when the last game closes, so the lights sync o...
 - [ ] Screenshots on this PC: a game's Steam and Xbox Game Bar screenshots show on its page in the app, one click from the family wall.
+
+- [~] _(Rust only, not in TS)_ Move an installed game to another folder or drive. _(Rust: `engine::mover`, `lootden move <game> --to <folder>`; no desktop page yet.)_
 
 ### Android, command line and Playnite
 
@@ -74,8 +76,8 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 - [~] (Server done: backups per player, pruning, save paths with PCGamingWiki suggestions; the backing up is the desktop client's.) Save backups to the server when a game closes, restored on another PC.
 - [~] (Server done: Ludusavi manifest lookups and store-game backups.) Save backups for other stores' games: the app finds Steam, GOG, Epic, Rockstar and other games' saves through Ludusavi's list of save locations, backs them u...
-- [ ] Game achievements from Steam, Xbox (OpenXBL) and RetroAchievements (for emulated games) on each game's page, with rarity, a profile summary and a family "Ach...
-- [ ] Play history: every session per game (when, which PC, how long), and charts of play time per day, weekday, hour, genre and PC on Library, Stats.
+- [~] Game achievements from Steam, Xbox (OpenXBL) and RetroAchievements (for emulated games) on each game's page, with rarity, a profile summary and a family "Ach... (server side done)
+- [~] (Server side done.) Play history: every session per game (when, which PC, how long), and charts of play time per day, weekday, hour, genre and PC on Library, Stats.
 
 ### Other stores and streaming
 
@@ -96,12 +98,14 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 ### Chat, smart home and alerts
 
 - [~] Den Duty link (the family chore tracker): Den Duty time-outs can lock games (or only Roblox), games can wait until today's chores are done, game time bought ... (Server side done in server-family milestone 2; the apps' side is still to port.)
-- [ ] Family chat (Dendrop): Share to chat and "Who wants to play?" on game pages, requests with Approve and Decline buttons, kids' more-time asks answered with +1...
+- [~] Family chat (Dendrop): Share to chat and "Who wants to play?" on game pages, requests with Approve and Decline buttons, kids' more-time asks answered with +1... (server side done; Bandit answering in chat waits for the helper)
 - [~] Home Assistant: sensors over MQTT (with discovery) for who's playing what, games, PCs online and downloads, plus controls: a "games allowed" switch and a +30... _(Rust server: `integrations/homeassistant.rs`, `mqtt.rs` (mqtt:// and mqtts://), `power.rs`; play sessions get their energy; no page yet.)_
-- [~] Discord: a channel webhook gets new games, game nights (with a reminder an hour before), rare achievements and finished games. _(Rust server: `integrations/discord.rs`; new games, new game nights and finished games are posted. Game night reminders wait for the house watch, and achievement posts wait for the achievements port.)_
+- [~] Discord: a channel webhook gets new games, game nights (with a reminder an hour before), rare achievements and finished games. _(Rust server: `integrations/discord.rs`; new games, new game nights, finished games and achievements are posted. Game night reminders wait for the house watch.)_
 - [ ] More alerts: a game installed on a PC, a kid reaching today's play time while playing, game night starting within the hour, and a save backup that failed.
 
 ## Server API routes (from packages/server/src/routes)
+
+_Side-by-side check on a copy of the real data folder (2026-12-20, `scripts/compare-servers.mjs`): every GET route the script lists, now including emulation, saves, add-ons, backlog, stats, alerts and the family routes, answers the same as the TS server (8,809 requests, no unexplained differences; details in HANDOFF.md)._
 
 Every route must keep its path, method and JSON shape: the Android app, the Playnite plugin and the TS desktop app call them.
 Also in app.ts: `GET /api/health`, served by Rust already (same `status`, `version`, `apiVersion` as TS, plus `schemaVersion`).
@@ -110,12 +114,12 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### achievements.ts
 
-- [ ] `GET /api/games/:id/achievements`
-- [ ] `GET /api/store-games/:addon/:id/achievements`
-- [ ] `GET /api/me/achievements`
-- [ ] `GET /api/family/achievements`
-- [ ] `GET /api/games/:id/sessions`
-- [ ] `GET /api/me/play-history`
+- [x] `GET /api/games/:id/achievements`
+- [x] `GET /api/store-games/:addon/:id/achievements`
+- [x] `GET /api/me/achievements`
+- [x] `GET /api/family/achievements`
+- [x] `GET /api/games/:id/sessions`
+- [x] `GET /api/me/play-history`
 
 ### addons.ts
 
@@ -174,14 +178,15 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### chat.ts
 
-- [ ] `GET /api/chat`
-- [ ] `GET /api/chat/channels`
-- [ ] `POST /api/chat/test`
-- [ ] `GET /api/chat/status`
-- [ ] `GET /api/chat/family`
-- [ ] `POST /api/chat/family`
-- [ ] `POST /api/chat/share`
-- [ ] `POST /api/chat/lfg`
+- [x] `GET /api/chat`
+- [x] `PUT /api/chat` (the TS route exists; it was missing from this list)
+- [x] `GET /api/chat/channels`
+- [x] `POST /api/chat/test`
+- [x] `GET /api/chat/status`
+- [x] `GET /api/chat/family`
+- [x] `POST /api/chat/family`
+- [x] `POST /api/chat/share`
+- [x] `POST /api/chat/lfg`
 
 ### clients.ts
 
@@ -201,23 +206,24 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### direct.ts
 
-- [ ] `GET /api/direct`
-- [ ] `POST /api/direct/check`
-- [ ] `POST /api/direct`
-- [ ] `POST /api/direct/:id`
+- [x] `GET /api/direct`
+- [x] `POST /api/direct/check`
+- [x] `POST /api/direct`
+- [x] `POST /api/direct/:id`
 
 ### discover.ts
 
-- [ ] `GET /api/calendar`
-- [ ] `POST /api/calendar/entries`
-- [ ] `DELETE /api/calendar/entries/:id`
-- [ ] `GET /api/discover/free`
-- [ ] `POST /api/discover/free/itch`
-- [ ] `GET /api/discover`
-- [ ] `GET /api/discover/game/:provider/:id`
-- [ ] `GET /api/discover/search`
-- [ ] `GET /api/videos`
-- [ ] `GET /api/videos/groups`
+- [x] `GET /api/calendar`
+- [x] `POST /api/calendar/entries`
+- [x] `DELETE /api/calendar/entries/:id`
+- [x] `GET /api/discover/free`
+- [x] `POST /api/discover/free/itch`
+- [x] `GET /api/discover`
+- [x] `GET /api/discover/game/:provider/:id`
+- [x] `GET /api/discover/search`
+- [x] `GET /api/videos`
+- [x] `GET /api/videos/groups`
+- [x] `PUT /api/videos/groups`
 
 ### downloads.ts
 
@@ -225,7 +231,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `POST /api/connectors/:name/test`
 - [x] `GET /api/downloads/search`
 - [x] `POST /api/downloads`
-- [~] `POST /api/downloads/link` (torrents and NZBs; file-host links wait for the Download Manager)
+- [x] `POST /api/downloads/link` (torrents, NZBs, and file-host links to the Download Manager)
 - [x] `GET /api/downloads/folder`
 - [x] `POST /api/downloads/folder/import`
 - [x] `POST /api/downloads/folder/skip`
@@ -260,9 +266,9 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `GET /api/alerts`
 - [x] `POST /api/alerts/read`
 - [x] `POST /api/alerts/test`
-- [ ] `GET /api/scans`
-- [ ] `POST /api/scans/:id`
-- [ ] `POST /api/scans/test`
+- [x] `GET /api/scans`
+- [x] `POST /api/scans/:id`
+- [x] `POST /api/scans/test`
 - [x] `POST /api/wanted/run`
 - [x] `PUT /api/wishlist/:id`
 - [x] `POST /api/wishlist/:id/search`
@@ -277,7 +283,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `DELETE /api/journal/entries/:id`
 - [x] `GET /api/backlog`
 - [x] `GET /api/backlog/roulette`
-- [ ] `GET /api/games/:id/time-to-beat`
+- [x] `GET /api/games/:id/time-to-beat`
 - [x] `GET /api/games/:id/mods`
 - [x] `POST /api/mods/test`
 - [x] `GET /api/stats/library`
@@ -331,7 +337,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [~] `GET /api/home` (all rows but "Updates available", which needs the store version check; TS test ported in tests/auth.rs)
 - [x] `GET /api/games/:id` (404 for kid profiles unless kid-safe)
 - [x] `GET /api/games/:id/files/:index` and `GET /api/games/:id/files/:index/:name` (ranges, 416, kid profiles 404)
-- [ ] `GET /api/games/:id/updates`
+- [x] `GET /api/games/:id/updates`
 - [x] `GET /api/games/:id/screenshots/:index`
 - [x] `GET /api/games/:id/artwork/:kind`
 - [x] `PUT /api/games/:id/artwork/:kind`
@@ -405,10 +411,10 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### news.ts
 
-- [ ] `GET /api/news`
-- [ ] `GET /api/news/feeds`
-- [ ] `POST /api/news/feeds`
-- [ ] `DELETE /api/news/feeds/:id`
+- [x] `GET /api/news`
+- [x] `GET /api/news/feeds`
+- [x] `POST /api/news/feeds`
+- [x] `DELETE /api/news/feeds/:id`
 
 ### organize.ts
 
@@ -446,10 +452,10 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### push.ts
 
-- [ ] `GET /api/push`
-- [ ] `POST /api/push/subscribe`
-- [ ] `POST /api/push/unsubscribe`
-- [ ] `POST /api/push/test`
+- [x] `GET /api/push`
+- [x] `POST /api/push/subscribe`
+- [x] `POST /api/push/unsubscribe`
+- [x] `POST /api/push/test`
 
 ### requests.ts
 

@@ -6,6 +6,7 @@
 //! page and Settings; the rest of the TS pages say they aren't here yet. Navigation is the
 //! router ([`Route`], real URLs on the web) plus keys and controllers ([`Nav`]).
 
+mod alerts;
 mod components;
 mod layout;
 mod login;

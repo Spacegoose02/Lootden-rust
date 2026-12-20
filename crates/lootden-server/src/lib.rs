@@ -1,16 +1,20 @@
 //! The LootDen server: the TypeScript server's HTTP API over the same SQLite database
 //! and games folder.
 
+pub mod achievements;
 pub mod addons;
 pub mod alerts;
 pub mod auth;
 mod auth_routes;
 pub mod avatars;
 pub mod backups;
+pub mod chat;
 pub mod config;
 pub mod db;
 pub mod demo;
 pub mod denduty;
+pub mod direct;
+pub mod discover;
 pub mod disk;
 pub mod downloads;
 pub mod emulation;
@@ -29,14 +33,17 @@ pub mod media;
 pub mod metadata;
 pub mod mfa;
 pub mod news;
+pub mod newsfeeds;
 pub mod nexus;
 pub mod oidc;
 pub mod peek;
 pub mod presence;
+pub mod push;
 pub mod requests;
 pub mod roblox;
 pub mod saves;
 pub mod scanner;
+pub mod scans;
 pub mod screenshots;
 pub mod settings;
 pub mod settings_row;
@@ -110,10 +117,20 @@ pub struct AppState {
     pub presence: Arc<presence::Presence>,
     /// The Den Duty link's sync state (its last answer lives in a TEMP table, see `denduty`).
     pub denduty: Arc<denduty::DenDuty>,
+    /// The Dendrop chat link: its gateway connection and open invites.
+    pub chat: Arc<chat::ChatLink>,
+    /// Web Push: the VAPID keys.
+    pub push: Arc<push::Push>,
+    /// News feeds' last downloads.
+    pub news_feeds: Arc<newsfeeds::News>,
     /// Emulation: recomp downloads, ROM check progress, arcade races.
     pub emulation: Arc<emulation::Emulation>,
     /// Ludusavi's list of where PC games keep their saves.
     pub ludusavi: Arc<saves::ludusavi::LudusaviManifest>,
+    /// The release calendar's caches and the time-to-beat clients.
+    pub discover: Arc<discover::Discover>,
+    /// The Download Manager's running download and live counts.
+    pub direct: Arc<direct::DirectDownloads>,
     /// Library refreshes and DLC shares that PCs were asked to upload.
     pub pc_uploads: Arc<manage::jobs::PcUploads>,
     pub previews: Arc<media::Previews>,
@@ -156,7 +173,7 @@ impl AppState {
         let vault = Arc::new(mfa::Vault::open(&config.data_dir, &config.secret_key)?);
         // Store accounts saved before their settings were encrypted get encrypted once.
         addons::accounts::encrypt_stored(&conn, &vault)?;
-        Ok(Self {
+        let state = Self {
             ludusavi: Arc::new(saves::ludusavi::LudusaviManifest::new(&config.data_dir, fetch.clone())),
             previews: Default::default(),
             compat: Default::default(),
@@ -187,10 +204,18 @@ impl AppState {
             wishlist: Default::default(),
             presence: Default::default(),
             denduty: Default::default(),
+            chat: Default::default(),
+            push: Default::default(),
+            news_feeds: Default::default(),
             pc_uploads: Default::default(),
+            discover: Default::default(),
+            direct: Default::default(),
             scan_lock: Arc::new(tokio::sync::Mutex::new(())),
             peeking: Default::default(),
-        })
+        };
+        state.alerts.listen(|st, a| st.push_on_alert(a));
+        state.alerts.listen(|st, a| st.chat_on_alert(a));
+        Ok(state)
     }
 
     /// Runs CPU-heavy work (password hashing) on a blocking thread, without the database.
@@ -255,6 +280,7 @@ impl AppState {
         if self.config.metadata_auto {
             self.queue_missing(self.library.all_scanned(), false).await?;
         }
+        self.chat_scanned().await;
         Ok(())
     }
 }
@@ -277,9 +303,13 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(requests::routes())
         .merge(wishlist::routes())
         .merge(presence::routes())
+        .merge(push::routes())
+        .merge(newsfeeds::routes())
         .merge(screenshots::routes())
         .merge(denduty::routes())
         .merge(gamenight::routes())
+        .merge(achievements::routes())
+        .merge(chat::routes())
         .merge(emulation::routes())
         .merge(saves::routes())
         .merge(workshop::routes())
@@ -293,6 +323,9 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(extras::routes())
         .merge(truckmods::routes())
         .merge(manage::routes())
+        .merge(discover::routes())
+        .merge(direct::routes())
+        .merge(scans::routes())
         .route("/api/games", get(list_games))
         .route("/api/home", get(home::home))
         .route(

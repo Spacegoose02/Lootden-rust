@@ -2,7 +2,7 @@
   {
     "name": "web-home",
     "path": "/",
-    "title": "Portal 2",
+    "title": "Celeste",
     "errors": []
   },
   {
@@ -92,7 +92,7 @@
   {
     "name": "web-theme-laser-grid",
     "path": "/",
-    "title": "Baldur's Gate 3",
+    "title": "Terraria",
     "errors": []
   },
   {
@@ -103,8 +103,14 @@
   },
   {
     "name": "web-not-yet",
-    "path": "/wishlist",
+    "path": "/apps",
     "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-news",
+    "path": "/news",
+    "title": "Gaming news",
     "errors": []
   },
   {
@@ -123,6 +129,72 @@
     "name": "web-downloads",
     "path": "/downloads",
     "title": "Downloads",
+    "errors": []
+  },
+  {
+    "name": "web-emulation",
+    "path": "/emulation",
+    "title": "Emulation",
+    "errors": []
+  },
+  {
+    "name": "web-requests",
+    "path": "/requests",
+    "title": "Requests",
+    "errors": []
+  },
+  {
+    "name": "web-wishlist",
+    "path": "/wishlist",
+    "title": "Wishlist",
+    "errors": []
+  },
+  {
+    "name": "web-game-night",
+    "path": "/game-night",
+    "title": "🎲 Game night",
+    "errors": []
+  },
+  {
+    "name": "web-family-wall",
+    "path": "/screenshots",
+    "title": "📸 Family wall",
+    "errors": []
+  },
+  {
+    "name": "web-library-shelves",
+    "path": "/library?tab=shelves",
+    "title": "No shelves yet 🦝",
+    "errors": []
+  },
+  {
+    "name": "web-library-family",
+    "path": "/library?tab=family",
+    "title": "This week in the Den",
+    "errors": []
+  },
+  {
+    "name": "web-library-backlog",
+    "path": "/library?tab=backlog",
+    "title": "Can't decide?",
+    "errors": []
+  },
+  {
+    "name": "web-library-stats",
+    "path": "/library?tab=stats",
+    "title": "Added in the last year",
+    "errors": []
+  },
+  {
+    "name": "web-discover",
+    "path": "/discover",
+    "title": "Discover",
+    "errors": []
+  },
+  {
+    "name": "web-calendar",
+    "path": "/calendar",
+    "title": "Release calendar",
     "errors": []
   },
   {

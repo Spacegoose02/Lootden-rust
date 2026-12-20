@@ -1220,11 +1220,10 @@ async fn approve_time(
     body: Body,
 ) -> Result<Json<TimeRequest>, AppError> {
     let minutes = body.get("minutes").cloned();
-    let t = state
-        .with_db(move |c, _| decide_time(c, request_id(&id), true, minutes.as_ref()))
-        .await?;
-    state.time_decided(&t);
-    Ok(Json(t))
+    state
+        .decide_time_request(request_id(&id), true, minutes)
+        .await
+        .map(Json)
 }
 
 async fn decline_time(
@@ -1232,11 +1231,7 @@ async fn decline_time(
     _: Admin,
     Path(id): Path<String>,
 ) -> Result<Json<TimeRequest>, AppError> {
-    let t = state
-        .with_db(move |c, _| decide_time(c, request_id(&id), false, None))
-        .await?;
-    state.time_decided(&t);
-    Ok(Json(t))
+    state.decide_time_request(request_id(&id), false, None).await.map(Json)
 }
 
 async fn my_progress(State(state): State<AppState>, Person(me): Person) -> Result<Json<Progress>, AppError> {
@@ -1340,6 +1335,34 @@ impl AppState {
         self.denduty_sync_soon();
     }
 
-    /// An ask for more time was answered (push notifications listen).
-    fn time_decided(&self, _t: &TimeRequest) {}
+    /// Answers an ask for more time: yes (optionally with different minutes) or no.
+    pub async fn decide_time_request(
+        &self,
+        id: i64,
+        approve: bool,
+        minutes: Option<Value>,
+    ) -> Result<TimeRequest, AppError> {
+        let t = self
+            .with_db(move |c, _| decide_time(c, id, approve, minutes.as_ref()))
+            .await?;
+        self.time_decided(&t);
+        Ok(t)
+    }
+
+    /// An ask for more time was answered: the kid hears back on their phone.
+    fn time_decided(&self, t: &TimeRequest) {
+        self.push_later(
+            t.user_id,
+            crate::push::PushMessage {
+                title: if t.state == "approved" {
+                    format!("You got {} more minutes", t.minutes)
+                } else {
+                    "No extra time today".into()
+                },
+                body: t.note.clone(),
+                link: Some("/".into()),
+                tag: Some(format!("time-{}", t.id)),
+            },
+        );
+    }
 }

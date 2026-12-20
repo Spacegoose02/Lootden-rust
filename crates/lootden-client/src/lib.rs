@@ -520,6 +520,10 @@ pub struct Activity {
     pub seconds: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ended_at: Option<String>,
+    /// With "installed": the game only moved to another folder on this PC, so the server
+    /// updates its path without calling it a new install. Servers that don't know it ignore it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub moved: bool,
 }
 
 /// A path with a query string of the non-empty pairs.

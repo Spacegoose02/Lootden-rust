@@ -416,3 +416,41 @@ async fn finds_steam_covers_for_feed_entries_that_came_without_one_and_follows_a
     assert_eq!(names(item(&state, "Rooted (2027)").unwrap()), vec!["Watchmask"]);
     assert_eq!(state["feeds"].as_array().unwrap().len(), 1);
 }
+
+/// The wishlist's library links come from a title matcher that is cached between requests (it
+/// cleans every title in the library, too slow per request on a large library); a change to the
+/// library must still show up straight away.
+#[tokio::test]
+async fn wishlist_links_follow_library_changes_while_the_title_matcher_is_cached() {
+    let t = make_app(None).await;
+    let admin = t.person("boss", Role::Admin, false).await;
+    let linked = |v: &Value, title: &str| -> Option<String> {
+        v["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["title"] == title)
+            .and_then(|i| i["libraryId"].as_str().map(String::from))
+    };
+    t.post("/api/wishlist", &admin.h(), json!({ "title": "Moonlit Den" }))
+        .await;
+    let before = t.get("/api/wishlist", &admin.h()).await.json();
+    assert_eq!(linked(&before, "Moonlit Den"), None, "not in the library yet");
+    assert_eq!(
+        linked(&t.get("/api/wishlist", &admin.h()).await.json(), "Moonlit Den"),
+        None
+    );
+
+    // Renaming a library game to the wished-for title links it on the next read.
+    let id = t.game_id("portal").await;
+    let r = t
+        .patch(
+            &format!("/api/games/{id}"),
+            &admin.h(),
+            json!({ "title": "Moonlit Den" }),
+        )
+        .await;
+    assert_eq!(r.code(), 200, "{}", r.text);
+    let after = t.get("/api/wishlist", &admin.h()).await.json();
+    assert_eq!(linked(&after, "Moonlit Den").as_deref(), Some(id.as_str()));
+}

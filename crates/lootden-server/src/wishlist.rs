@@ -23,7 +23,7 @@ use crate::alerts::AlertMeta;
 use crate::auth::Principal;
 use crate::family::{now_ms, parse_ms};
 use crate::http::{Admin, AppError, Body};
-use crate::library::{GameQuery, Library};
+use crate::library::Library;
 use crate::metadata::http::Req;
 use crate::scanner::now;
 use crate::titles::{LibraryMatcher, list_title, title_key};
@@ -164,8 +164,8 @@ pub fn feeds(c: &Connection) -> rusqlite::Result<Vec<WishFeed>> {
     .collect()
 }
 
-fn matcher(c: &Connection, lib: &Library) -> rusqlite::Result<LibraryMatcher> {
-    Ok(LibraryMatcher::new(&lib.list(c, &GameQuery::default())?))
+fn matcher(c: &Connection, lib: &Library) -> rusqlite::Result<std::sync::Arc<LibraryMatcher>> {
+    lib.matcher(c)
 }
 
 /// Visible entries, newest first, each linked to the library game when there is one.
@@ -382,7 +382,7 @@ pub fn state_json(c: &Connection, lib: &Library) -> rusqlite::Result<Value> {
 // ---- Feeds ------------------------------------------------------------------------------------
 
 /// Text of an element, as fast-xml-parser gives it (trimmed).
-fn text_of(n: Option<roxmltree::Node>) -> String {
+pub(crate) fn text_of(n: Option<roxmltree::Node>) -> String {
     n.map(|n| {
         n.descendants()
             .filter(|d| d.is_text())
@@ -394,12 +394,12 @@ fn text_of(n: Option<roxmltree::Node>) -> String {
     .to_string()
 }
 
-fn child<'a, 'i>(n: roxmltree::Node<'a, 'i>, name: &str) -> Option<roxmltree::Node<'a, 'i>> {
+pub(crate) fn child<'a, 'i>(n: roxmltree::Node<'a, 'i>, name: &str) -> Option<roxmltree::Node<'a, 'i>> {
     n.children().find(|c| c.is_element() && qname(c) == name)
 }
 
 /// "prefix:local" for namespaced elements, as written in the document.
-fn qname(n: &roxmltree::Node) -> String {
+pub(crate) fn qname(n: &roxmltree::Node) -> String {
     let local = n.tag_name().name();
     match n.tag_name().namespace().and_then(|ns| n.lookup_prefix(ns)) {
         Some(p) if !p.is_empty() => format!("{p}:{local}"),
@@ -407,7 +407,7 @@ fn qname(n: &roxmltree::Node) -> String {
     }
 }
 
-fn img_in_html(html: &str) -> Option<String> {
+pub(crate) fn img_in_html(html: &str) -> Option<String> {
     static IMG: std::sync::LazyLock<fancy_regex::Regex> =
         std::sync::LazyLock::new(|| fancy_regex::Regex::new(r#"<img[^>]+src="([^"]+)""#).expect("valid"));
     IMG.captures(html).ok().flatten().map(|c| c[1].to_string())

@@ -390,6 +390,7 @@ pub async fn finish_install(client: &Client, game: &GameDetail, game_dir: &Path,
                 install_path: Some(game_dir.to_string_lossy().into_owned()),
                 seconds: None,
                 ended_at: None,
+                moved: false,
             })
             .await;
     }

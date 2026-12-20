@@ -16,9 +16,9 @@ use serde_json::{Value, json};
 use crate::alerts::AlertMeta;
 use crate::auth::Principal;
 use crate::http::{Admin, AppError, Body, Person};
-use crate::library::{GameQuery, Library};
+use crate::library::Library;
 use crate::scanner::now;
-use crate::titles::{LibraryMatcher, title_key};
+use crate::titles::title_key;
 use crate::{AppState, wishlist};
 
 #[derive(Debug, Clone, Serialize)]
@@ -100,7 +100,7 @@ pub fn list(c: &Connection, lib: &Library, user_id: Option<i64>) -> rusqlite::Re
     if rows.is_empty() {
         return Ok(Vec::new());
     }
-    let in_library = LibraryMatcher::new(&lib.list(c, &GameQuery::default())?);
+    let in_library = lib.matcher(c)?;
     let wishes: HashMap<i64, Option<i64>> = wishlist::list(c, lib)?
         .into_iter()
         .map(|w| (w.id, w.download_id))
@@ -321,8 +321,27 @@ impl AppState {
         Ok(done)
     }
 
-    /// A request was approved or declined (push notifications listen).
-    fn request_decided(&self, _r: &GameRequest) {}
+    /// A request was approved or declined: the person who asked hears back on their phone.
+    fn request_decided(&self, r: &GameRequest) {
+        let declined = r.status == "declined";
+        self.push_later(
+            r.requested_by.id,
+            crate::push::PushMessage {
+                title: if declined {
+                    format!("Not this time: {}", r.title)
+                } else {
+                    format!("{} was approved", r.title)
+                },
+                body: if declined {
+                    r.reason.clone()
+                } else {
+                    Some("It's on the wanted list now.".into())
+                },
+                link: Some("/requests".into()),
+                tag: Some(format!("request-{}", r.id)),
+            },
+        );
+    }
 }
 
 async fn approve(
@@ -333,25 +352,34 @@ async fn approve(
     state.approve_request(num_id(&id)).await.map(Json)
 }
 
+impl AppState {
+    /// Declines a request, with an optional reason (from the Requests page or a chat button).
+    pub async fn decline_request(&self, id: i64, reason: Option<Value>) -> Result<GameRequest, AppError> {
+        let done = self
+            .with_db(move |c, lib| {
+                raw(c, id)?;
+                c.execute(
+                    "UPDATE game_requests SET state = 'declined', reason = ?, decided_at = ? WHERE id = ?",
+                    params![clip(reason.as_ref(), 300), now(), id],
+                )?;
+                Ok(get_one(c, lib, id)?.expect("listed"))
+            })
+            .await?;
+        self.request_decided(&done);
+        Ok(done)
+    }
+}
+
 async fn decline(
     State(state): State<AppState>,
     _: Admin,
     Path(id): Path<String>,
     Body(b): Body,
 ) -> Result<Json<GameRequest>, AppError> {
-    let id = num_id(&id);
-    let done = state
-        .with_db(move |c, lib| {
-            raw(c, id)?;
-            c.execute(
-                "UPDATE game_requests SET state = 'declined', reason = ?, decided_at = ? WHERE id = ?",
-                params![clip(b.get("reason"), 300), now(), id],
-            )?;
-            Ok(get_one(c, lib, id)?.expect("listed"))
-        })
-        .await?;
-    state.request_decided(&done);
-    Ok(Json(done))
+    state
+        .decline_request(num_id(&id), b.get("reason").cloned())
+        .await
+        .map(Json)
 }
 
 async fn remove_route(

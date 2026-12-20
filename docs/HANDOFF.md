@@ -55,8 +55,71 @@ integrations.ts; D takes the import virus scan (`/api/scans*`, the import hold) 
   `shareDlc` is now there.
 - Not ported: live page updates when a job moves on (TS `onChange`, no live.ts yet).
 
-Next: milestone 2 (HowLongToBeat, release calendar, store details, Steam update notes),
-milestone 3 (Download Manager for file-host links, virus scan before import).
+### Milestone 2: release calendar, Discover, HowLongToBeat, Steam update notes
+
+- `src/discover/calendar.rs` (news/calendar.ts): upcoming and recent releases from IGDB, then
+  RAWG, then Steam's store search (no keys needed), six-hour caches (`reset()` when settings
+  change), game pages via `metadata::details::game_info`, library games marked by title.
+- `src/discover/hltb.rs` (metadata/hltb.ts): HowLongToBeat finds its search endpoint in the
+  site's scripts (falls back to the known ones), sends the init token and honeypot pair, caches a
+  day; IGDB's `game_time_to_beats` is the fallback. `Hours` serializes like a JS number.
+- `src/discover/mod.rs`: `/api/calendar`, `/api/calendar/entries` (POST, DELETE `:id`),
+  `/api/discover`, `/api/discover/game/:provider/:id`, `/api/discover/search`,
+  `/api/games/:id/time-to-beat` (HowLongToBeat unless connectors `hltb.enabled` is false) and
+  `/api/games/:id/updates` (workstream C's `news::GameUpdates`).
+- `metadata::metadata_search_all` also returns the sources that failed (Discover search says
+  "No game source answered: ...").
+- Tests: `tests/discover.rs` ports hltb.test.ts, discover.test.ts (minus the YouTube rows) and
+  the calendar half of wishlist.test.ts.
+- Known difference: TS's cached calendar answers carry a stray `at` field (the cache time);
+  Rust leaves it out. Nothing reads it.
+
+### Milestone 3: gaming videos and free games
+
+- `src/discover/videos.rs` (news/videos.ts): YouTube channel rows from the channels' Atom feeds,
+  groups in the `video_groups` setting (defaults until edited; "Reviews and Guides" offered once),
+  channels given as UC ids, @handles or links are looked up on save. Kids get 403 on the rows.
+- `src/discover/freegames.rs` (news/freegames.ts): Epic, Steam, GOG, itch.io and a Prime Gaming
+  link, cached three hours; `POST /api/discover/free/itch` downloads an itch.io game's Windows (or
+  Linux) build with the admin's itch.io key (`connectors.itch.apiKey`) into its own folder with
+  `.itch.json`. itch.io requests go one at a time with a gap (`GM_ITCH_GAP_MS`, 1 s; none for
+  test fakes) and retry 429s three times.
+- Tests: the video and free-games cases of discover.test.ts and freegames.test.ts, in
+  `tests/discover.rs` and unit tests beside the code.
+
+### Milestone 4: the Download Manager (file-host links)
+
+- `src/direct/hosts.rs` (direct/hosts.ts): MediaFire, Datanodes and other XFileSharing sites,
+  Pixeldrain, Buzzheavier, Google Drive and plain file links resolved to direct downloads;
+  Gofile, 1fichier, MEGA and Rapidgator refused with a clear message.
+- `src/direct/mod.rs` (direct/manager.ts + routes/direct.ts): packages in `direct_packages` /
+  `direct_files`, one game at a time (`AppState::direct`), files resumed from `.part` with a
+  Range request, archives checked (`tidy::archive_problem_as`) before the import, staging in
+  `<games>/.lootden-direct/<id>`, failures raise a "failed" alert. `main.rs` calls
+  `direct_resume_all()` at start. `POST /api/downloads/link` sends file-host links here.
+- `downloads::manager`: `AppState::import_downloaded` (TS `importDownloaded`, move + tidy +
+  rescan) and `import_progress(key)`.
+- Not ported: live page updates (TS `onChange`).
+- Tests: `tests/direct.rs` ports direct.test.ts; the downloads link test now expects the
+  Download Manager.
+
+### Milestone 5: virus scan before import
+
+- `src/scans.rs` (connectors/scan.ts + the `/api/scans` routes of routes/extras.ts): ClamAV
+  (clamd over TCP with `MULTISCAN`, or the `clamscan` command) and VirusTotal hash lookups of
+  the four biggest programs, from the connectors `scan` settings. Results in the `scans` table.
+- `AppState::after_import(target, name)` is TS `afterImport`: scans, moves a flagged import to
+  `<games>/.held/<ms>-<name>` when "hold" is on, sends the "flagged" or "imported" alert. It runs
+  in `import_from_folder`, the reconcile import of client downloads and `import_downloaded`
+  (Download Manager), each with the TS "Held for review" messages.
+- Tests: `tests/scans.rs` (a fake clamd on a local port), unit test for the output parser.
+
+`scripts/compare-servers.mjs` compares the offline ones (`LIBRARY_ROUTES`: refresh and DLC jobs, the
+Download Manager, scans, video groups); the rest ask the internet.
+
+All of workstream D's routes are ported. Still open for the UI workstreams: the pages for the
+Download Manager, held imports, videos, free games, calendar and Discover; live page updates
+(TS `onChange` for the Download Manager and PC upload jobs).
 
 ## Workstream: server-family (family and social server routes)
 
@@ -143,14 +206,74 @@ second half), the in-browser player's own test (another workstream's route).
 - Tests: `tests/presence.rs`, `tests/screenshots.rs`, `tests/gamenight.rs`, `tests/denduty.rs`
   (the TS tests, plus pausing closes games and earned-game closes).
 
-Not ported yet: live page updates (`GET /api/events`, live.ts: `live.publish("playing")` and
-`"screenshots"` are no-ops here; nobody owns live.ts yet), Home Assistant's house state and
+Not ported in milestone 2: live page updates (`GET /api/events`, live.ts: `live.publish("playing")`
+and `"screenshots"` are no-ops here; nobody owns live.ts yet), Home Assistant's house state and
 controls and the Discord webhook (integrations), the house watch alerts (game night within the
-hour, play time used up), game achievements and play history (achievements.ts: needs the add-on
-registry's connected accounts, which the server-emulation workstream ports).
+hour, play time used up).
 
-Next: milestone 3 (achievements once the add-on registry is on main, chat, push, news), then
-`scripts/compare-servers.mjs` on these routes.
+### Milestone 3 (2026-12-20): achievements, play history, the Dendrop chat link
+
+- `achievements.rs` (users/achievements.ts + routes/achievements.ts): Steam (schema, the
+  player's unlocks, global rarity; hidden ones show "Hidden achievement" and the grey icon until
+  unlocked), RetroAchievements (an emulated game found by loose title in the player's completion
+  list), Xbox through OpenXBL, the 6-hour `achievement_cache`, the profile summary and the family
+  board. Accounts come from the add-on registry (`addons::registry::account_config`).
+  `GET /api/games/:id/sessions` and `GET /api/me/play-history` (per day/weekday/hour in the
+  browser's `tz`, which, like TS, only accepts letters, `_`, `+` and `-`, so `Etc/GMT+5` falls
+  back to the household zone). Fresh unlocks (not on the first look) with rarity of 10% or less
+  go to the family chat.
+- `chat.rs` (integrations/chat.ts + routes/chat.ts): settings (`settings` key `chat`, secrets
+  shown as `********`), posting through the bot or the webhook, Share to chat, Looking for a
+  group (with "Installed on" PCs), the in-game family channel (read; grown-ups can post),
+  request / time-ask posts with buttons (an `alerts.listen` hook registered in
+  `AppState::with_fetch`), other wanted alerts, new games five minutes after a scan finds them
+  (the first scan only remembers), rare achievements. Clicks and messages come over Dendrop's
+  gateway, a WebSocket (`tokio-tungstenite`, rustls with webpki roots; ping every 25 s, retry
+  5 s doubling to 5 min). `state.chat.set_socket` swaps the socket in tests. Started from
+  `main.rs` (`chat_restart`) and again on every save.
+- `requests.rs` / `family.rs`: `AppState::decline_request` and `AppState::decide_time_request`
+  (used by the routes and the chat buttons; both still call the empty `request_decided` /
+  `time_decided` hooks that push notifications will fill).
+- Tests: `tests/achievements.rs` and `tests/chat.rs` (the TS tests).
+
+Not ported in milestone 3: Bandit answering in his chat channel. The helper (Bandit) isn't in
+the Rust server yet; `state.chat.set_helper(...)` is the hook it plugs into, and until then
+questions in his channel get no answer. The journal's "finished a game" post
+(`chat_finished`) waits for the journal routes. Discord's copies of these posts wait for the
+Discord integration.
+
+### Milestone 4 (2026-12-20): Web Push and news
+
+- `push.rs` (alerts/webpush.ts + routes/push.ts): VAPID keys in `<data>/vapid.json` (same file
+  and format as TS, so browsers subscribed through either server keep working), RFC 8291
+  aes128gcm encryption and the ES256 VAPID header (`p256` with `ecdh`, `aes-gcm`, `hmac`),
+  subscriptions in `push_subscriptions`, devices dropped on 404/410. Admins get wanted alerts
+  (an `alerts.listen` hook); `request_decided` and `time_decided` now push to the person who
+  asked.
+- `newsfeeds.rs` (news/service.ts + routes/news.ts): feeds in the `news_feeds` setting, RSS 2.0 and
+  Atom (reusing the wishlist feed helpers), RFC 822 dates through `jiff::fmt::rfc2822`, a
+  30-minute cache per AppState, feed errors listed beside the items.
+- Tests: `tests/push.rs` (push.test.ts, plus a declined request reaching the kid's phone),
+  `tests/news.rs`, and the parser test in `newsfeeds.rs` (`news.rs` is the Steam news of `news/updates.ts`, from workstream C).
+
+All section B routes are now `[x]` in PARITY.md.
+
+`scripts/compare-servers.mjs` now seeds family data through the TS server (household time zone,
+a kid's limits, a request, a time ask, a shelf, a wish, a game night, a PC) and compares the
+section B GET routes as the admin and the kid (`FAMILY_ROUTES`, plus per-game earners, lock,
+shelves, sessions, achievements and stream hosts, and every user's limits and card). Run in
+the cloud container on 2026-12-20 against TS 5957aa6 with a seeded data folder (not the real
+data copy): 158 requests, 0 problems. The new expected differences, with reasons, are in
+`KNOWN`: household achievements' `unlockedAt` (written when progress is first read, so each
+server records its own moment), the game night calendar feed key (made on first view) and
+backup times (each copy's file times). `routeMatches` now takes `*` for one path segment.
+Still worth a run on ai-base with the real data copy.
+
+The Dockerfile's cargo cache mounts are `sharing=locked`: the server and web stages ran at the
+same time and now and then failed with "failed to unpack package ... File exists".
+
+Next: the gaps listed above (Bandit in chat, journal "finished" posts, house watch, Home
+Assistant, Discord) as their owners land.
 
 ## Workstream: server emulation, saves and add-ons (branch `server-emulation`)
 
@@ -292,8 +415,8 @@ commit. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
   checks 2 minutes after start, then every 12 hours.
 - `src/integrations/discord.rs`: the webhook (`integrations/discord.ts`). New game nights
   (gamenight.rs), finished games (the journal's status hook in extras.rs) and new games (after
-  each scan, five minutes later, first scan only remembers) are posted. `achievements()` is
-  there for when achievements are ported; game night reminders wait for the house watch
+  each scan, five minutes later, first scan only remembers) are posted, and achievements from
+  `achievements.rs` (rare ones or all, as set); game night reminders wait for the house watch
   (TS `alerts/housewatch.ts`, not ported).
 - `src/integrations/mqtt.rs`: the MQTT 3.1.1 publish/subscribe client on tokio; mqtts:// through
   tokio-rustls with webpki roots (both were already in the tree through reqwest).
@@ -312,6 +435,48 @@ commit. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
 **Next:** workstream C's routes are all ported. What's left is compare-servers against the data
 copy on ai-base (needs the owner's PC; this thread runs in the cloud), and the house watch /
 chat link if no other workstream takes them.
+
+## Real-data comparison (2026-12-20, branch `compare-real-data`)
+
+`scripts/compare-servers.mjs` was run again on ai-base against the scratch copy of the owner's
+data folder (`C:\Code\lootden-data-copy\scratch`, roughly 2,500 library entries, placeholder
+game files in `stub-games`), with the throwaway admin and kid sign-ins (fresh random passwords
+set in the scratch copy only, kept outside the repo). TS server: `origin/main` 1d208ac; Rust
+server: main 757bab2 (before PR #17).
+
+- **Result: 8,809 requests (7,591 as the admin, the rest as the kid), 0 unexplained
+  differences.** 11 requests differ only in listed ways: the Rust version and schema version
+  in `/api/health`, request and scan times, free disk space, the OS wording of a missing
+  downloads folder, store-version results (the TS server's online check runs during the
+  comparison), and now each server's own background wishlist sync times (`syncedAt`,
+  `checkedAt` on `/api/wishlist`, new in `KNOWN`).
+- **Routes added to the script** (`LIBRARY_ROUTES`, for both the admin and the kid): emulation
+  (`/api/emulation`, BIOS list for both, PS2-in-browser status), recomps, saves, store games
+  and plays, backlog, library stats, alerts, add-ons, custom store games, truck mod list and
+  load orders; per game (the first PC games and one game of each emulated system): journal,
+  ROM check, licences, workshop settings and saves. Routes that look things up online
+  (Discover, calendar, workshop items, save-path suggestions, recomp releases) are left out.
+- Script: progress lines every 500 requests; `CARGO_TARGET_DIR` is honoured (a worktree can
+  build elsewhere). The first run listed `/api/me/journal`, which isn't a TS route (both
+  answered 404 with each framework's own 404 body); it was dropped.
+- **Speed** (not a JSON difference, debug build): on this library some Rust routes took ~3 s
+  (`/api/stats/library`) or ~1 s (`/api/store-games`, `/api/family/recap`) where TS answers in
+  0.1–0.6 s, and the run took about an hour. **Profiled 2026-12-20 (release build, a copy of
+  the scratch database, ~2,500 entries):** stats 30 ms, store games 80–110 ms, family recap
+  150–170 ms (TS 125, 133 and 633 ms); the debug build is ~6× slower, and in the comparison
+  run the TS server shared the CPU. The ~3 s answers were **stalls, not the routes**: every
+  request (even `/api/auth/providers`) waited ~3 s at the wanted pass, 90 s after start. The
+  pass lists the wishlist twice, and each list built a `LibraryMatcher` over every library
+  title (cleaning each with regexes) while holding the database: ~240 ms in release, ~3 s in
+  debug. Fixed: `Library::matcher` caches it with the views (same key, rebuilt only when the
+  library changes); the wishlist and requests use it. `/api/wishlist` 240 ms → 25 ms; after a
+  library write the first read rebuilds it (~250 ms) once. Test:
+  `wishlist_links_follow_library_changes_while_the_title_matcher_is_cached` in
+  `tests/requests.rs`. Store games still match every library title per request (~80 ms of its
+  ~100 ms); it could use the same cache if it ever matters.
+- Not covered: anything reading real game files (placeholders are empty), routes needing the
+  network, and writes (only GETs are compared). PR #17 (wishlist prices, Discord, Home
+  Assistant) wasn't on main yet: run again once it is.
 
 ## Workstream: Phase 2 UI
 
@@ -430,6 +595,54 @@ from `~/.cargo/bin`; it was put back by copying `cargo.exe`, which is the same p
   Switch dumps and repacks; the TS guess also reads ROM extensions) and Skip, import progress.
   Not ported: the Download Manager tab (file-host links), held for review (virus scan).
 - Shared: `known_platforms()`. UI: `RowSkeletons`, `RefreshMe` (asks `/api/me` again).
+
+### Milestone 4 (2026-12-20): emulation and family pages
+
+For the server routes the emulation and family workstreams merged into main:
+
+- **Emulation** (`pages/emulation.rs`, `/emulation`, `/emulation/:platform`): system tiles
+  (count, size, emulator from `GET /api/emulation`), one system's shelf with its cover shape,
+  search and sort in the URL, admins' metadata refresh for the system. `/emulation/setup`
+  (emulators and BIOS) says not yet.
+- **Requests** (`pages/requests.rs`, `/requests`): ask for a game, follow it, admins approve or
+  decline with a reason, withdraw/remove; admins also answer bonus-time requests (Yes, Half, No).
+- **Wishlist** (`pages/wishlist.rs`, `/wishlist`): sources, sync, add by name, filters (All,
+  Wanted, Not in library, In library, Out now, Coming out), release lines, admins' wanted line
+  (Watch, found release, Search now, Grab), Request it for others. Not ported: prices, All results.
+- **Game night** (`pages/gamenight.rs`, `/game-night`): coming up and recent nights, planner
+  (Den Duty goals, who's playing, suggested games, Surprise us drum roll, share to chat, date,
+  time, note), the calendar feed and a new feed address.
+- **Family wall** (`pages/wall.rs`, `/screenshots`): screenshots newest first, reactions, picture
+  view with download and delete, uploads, older pages.
+- **Shelves** (`pages/shelves.rs`): the Library's Shelves tab (make, edit, delete, take games
+  off; smart shelves keep their rules, making rules here comes later), Add to shelf on a game's
+  page, and shelves marked for Home on Home.
+- **Family recap** (`pages/family.rs`): the Library's Family tab, the weekly leaderboard week by
+  week. Not ported: the share picture, holo cards, the achievement board.
+
+### Milestone 5 (2026-12-20): Backlog, Stats, Discover, Calendar
+
+- **Library Backlog and Stats tabs** (`pages/views.rs`): statuses with counts and "Pick something
+  for me" (`/api/backlog`, `/api/backlog/roulette`); the library in numbers, columns and bars
+  (`/api/stats/library`). Not ported: play history charts, other stores' numbers.
+- **Discover** (`pages/discover.rs`, `/discover?q=`): search every game, recently released,
+  Request it (non-admins) or Find downloads (admins: opens `/downloads?q=`, which now searches
+  straight away, as TS). The Free games tab says not yet.
+- **A game outside the library** (`/discover/:provider/:id`): details, trailer (YouTube
+  no-cookie frame, allowed by the page policy, or a video file), screenshots, In your library,
+  Request it or Search for releases.
+- **Release calendar** (`/calendar`): PC or all platforms, past range, length, months and days,
+  "Date to be confirmed", custom dates (add, remove), Request it.
+
+### Milestone 6 (2026-12-20): alerts bell, News
+
+- **Alerts bell** (`alerts.rs`, admins, top bar): unread count, the last 30 alerts with links,
+  marks them read on opening, Alert settings link; read again every 5 minutes (the event
+  stream isn't wired yet).
+- **News** (`pages/news.rs`, `/news`): articles from the RSS feeds, and the Videos tab with
+  rows of YouTube videos that play in a no-cookie frame.
+- Still not ported (no page yet): a store game's page (`/store/:addon/:id`), in-browser
+  emulation (`/play/:id`), emulator and BIOS setup, Apps, Handheld, Browser.
 
 To check on Underwood-51 (native desktop, needs the GPU):
 
@@ -847,6 +1060,39 @@ Left out of milestone 1 (pick up later):
   redirects to its source.
 - Sorting follows ICU `localeCompare` through `collate::locale_compare` (ICU4X root collation,
   any script; since milestone 12).
+
+## Feature: move installed games between drives (branch `move-installs`, 2026-12-20)
+
+New in Rust (the TS app has no move; the owner asked for it on 2026-12-20). Done:
+
+- `engine::mover::move_game(dir, dest_root, MoveOptions)`: moves an install into `dest_root`,
+  keeping its folder name. Same drive: a rename. Across drives (EXDEV / ERROR_NOT_SAME_DEVICE):
+  the folder is first renamed aside to `.lootden-moving-<name>` on its own drive (fails while the
+  game runs on Windows, giving "is in use; close the game..."), copied with progress and
+  modified times kept (Verify and the exe-changed check rely on them) into
+  `<dest_root>/.lootden-moving-<name>`, renamed into place, and only then is the old copy deleted.
+  A failure or cancel (`Signal`, checked between files) removes the half copy and puts the old
+  folder back. Free space is checked before copying. Refuses folders without a manifest, a taken
+  target, the same folder, and moving into itself. Absolute `installedDir` / `executable` in the
+  manifest that point inside the old folder are rewritten; everything else in the folder
+  (`.lootden-files.json`, `.lootden-backup`) is relative already.
+- `ClientConfig.library_dirs` (`libraryDirs` in config.json, like the TS desktop setting) and
+  `ClientConfig::search_dirs()` = installDir + libraryDirs + each drive's existing `Games`
+  folder (TS desktop `searchDirs`). `add_library_dir` remembers a destination. The CLI's
+  `installed`, `verify`, `play`, `uninstall` now search all of them.
+- CLI: `lootden move <game> --to D:\Games` (progress line, remembers the folder, reports to the server).
+- `Activity.moved` (new optional JSON field `moved: true` on `POST /api/me/activity` with
+  `event: "installed"`): the Rust server only updates `install_path` (keeps `installed_at`, no
+  "was installed on" alert); the TS server ignores the field and records a fresh install.
+- Tests: 6 in `engine::mover`, 1 in `engine::config`, and the move case in
+  `tests/auth.rs` (tracks_installs_and_playtime...). Checked by hand across filesystems
+  (/tmp to /dev/shm) with the CLI.
+
+Next: when the desktop app gets installed-game pages (Phase 4), add a **Move** button beside
+Uninstall on the game page: pick a drive from `engine::drives::list_drives()` (show free space,
+default folder `<drive>\Games`), run `move_game` with a progress bar and a Cancel that aborts
+the `Signal`, then `add_library_dir` the desktop's own settings equivalent and report with
+`moved: true`.
 
 ## Workstream: Phase 3 client engine (branch `phase-3-client`, ai-base)
 
