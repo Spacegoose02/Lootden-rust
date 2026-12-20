@@ -553,6 +553,20 @@ For the server routes the emulation and family workstreams merged into main:
 - **Family recap** (`pages/family.rs`): the Library's Family tab, the weekly leaderboard week by
   week. Not ported: the share picture, holo cards, the achievement board.
 
+### Milestone 5 (2026-12-20): Backlog, Stats, Discover, Calendar
+
+- **Library Backlog and Stats tabs** (`pages/views.rs`): statuses with counts and "Pick something
+  for me" (`/api/backlog`, `/api/backlog/roulette`); the library in numbers, columns and bars
+  (`/api/stats/library`). Not ported: play history charts, other stores' numbers.
+- **Discover** (`pages/discover.rs`, `/discover?q=`): search every game, recently released,
+  Request it (non-admins) or Find downloads (admins: opens `/downloads?q=`, which now searches
+  straight away, as TS). The Free games tab says not yet.
+- **A game outside the library** (`/discover/:provider/:id`): details, trailer (YouTube
+  no-cookie frame, allowed by the page policy, or a video file), screenshots, In your library,
+  Request it or Search for releases.
+- **Release calendar** (`/calendar`): PC or all platforms, past range, length, months and days,
+  "Date to be confirmed", custom dates (add, remove), Request it.
+
 To check on Underwood-51 (native desktop, needs the GPU):
 
 1. `cargo run -p lootden-desktop --release -- http://localhost:8099` against `--demo`: Home

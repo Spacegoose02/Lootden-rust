@@ -85,7 +85,7 @@ pub fn guess_platform(name: &str) -> &'static str {
 }
 
 #[component]
-pub fn Downloads() -> Element {
+pub fn Downloads(query: crate::Query) -> Element {
     let admin = is_admin(&use_me());
     let client = use_context::<Client>();
     let mut reload = use_signal(|| 0u32);
@@ -104,7 +104,8 @@ pub fn Downloads() -> Element {
             reload += 1;
         }
     });
-    let mut query = use_signal(String::new);
+    let first = query.str("q").to_string();
+    let mut query = use_signal(|| first.clone());
     let mut results = use_signal(|| None::<Vec<Value>>);
     let mut msg = use_signal(String::new);
     let mut busy = use_signal(|| false);
@@ -128,6 +129,17 @@ pub fn Downloads() -> Element {
                 }
                 busy.set(false);
             });
+        }
+    });
+    // Arriving from Discover with ?q= runs the search straight away.
+    use_hook(move || {
+        if !first.trim().is_empty() {
+            act.call((
+                "GET",
+                with_query("/api/downloads/search", &[("q", first.trim())]),
+                None,
+                String::new(),
+            ));
         }
     });
     if !admin {

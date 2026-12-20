@@ -57,6 +57,10 @@ const SHOTS = [
   { name: "web-family-wall", path: "/screenshots" },
   { name: "web-library-shelves", path: "/library?tab=shelves" },
   { name: "web-library-family", path: "/library?tab=family" },
+  { name: "web-library-backlog", path: "/library?tab=backlog" },
+  { name: "web-library-stats", path: "/library?tab=stats" },
+  { name: "web-discover", path: "/discover" },
+  { name: "web-calendar", path: "/calendar" },
   // Keyboard: three presses of the right arrow and two down from the library, with the selection box.
   { name: "web-keyboard-nav", path: "/library", view: { mode: "grid", group: "none" }, keys: ["ArrowDown", "ArrowDown", "ArrowDown", "ArrowRight", "ArrowRight", "ArrowDown"] },
 ];

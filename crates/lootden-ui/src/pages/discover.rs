@@ -1,0 +1,804 @@
+//! Discover, a game outside the library, and the release calendar (pages/Discover.tsx,
+//! DiscoverGame.tsx, Calendar.tsx, components/Listing.tsx). Admins find downloads (on the
+//! Downloads page); everyone else, kids too, requests games.
+//!
+//! Not here yet: the Free games tab and release sources (their routes aren't ported).
+
+use dioxus::prelude::*;
+use lootden_client::{Client, encode_component, with_query};
+use serde_json::{Value, json};
+
+use crate::components::{day_month, now_ms};
+use crate::layout::{is_admin, use_me};
+use crate::{Query, Route};
+
+fn s(v: &Value, k: &str) -> String {
+    v[k].as_str().unwrap_or_default().to_string()
+}
+
+fn strs(v: &Value, k: &str) -> Vec<String> {
+    v[k].as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|x| x.as_str().map(String::from))
+        .collect()
+}
+
+/// The in-app page for a game that isn't in the library.
+pub fn discover_route(l: &Value) -> Route {
+    Route::from_path(&format!(
+        "/discover/{}/{}",
+        encode_component(&s(l, "provider")),
+        encode_component(&s(l, "providerId"))
+    ))
+}
+
+/// "5 Mar 2027", the service's words, or "TBA".
+pub fn listing_date(l: &Value) -> String {
+    match l["releaseDate"].as_str() {
+        Some(d) => format!("{} {}", day_month(d), d.get(..4).unwrap_or_default()),
+        None => l["dateText"].as_str().map(String::from).unwrap_or_else(|| "TBA".into()),
+    }
+}
+
+/// Titles compared without case or punctuation (Requests.tsx `sameGame`).
+fn same_game(a: &str, b: &str) -> bool {
+    let n = |t: &str| {
+        t.to_lowercase()
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .collect::<String>()
+    };
+    n(a) == n(b)
+}
+
+/// "Request it" for a game that isn't in the library; "✓ Requested" once this person asked.
+#[component]
+pub fn RequestButton(game: Value, #[props(default)] small: bool) -> Element {
+    let client = use_context::<Client>();
+    let name = s(&game, "name");
+    let n2 = name.clone();
+    let mine = use_resource({
+        let client = client.clone();
+        move || {
+            let client = client.clone();
+            let name = n2.clone();
+            async move {
+                client
+                    .get_json("/api/requests")
+                    .await
+                    .ok()
+                    .and_then(|v| v.as_array().cloned())
+                    .is_some_and(|l| {
+                        l.iter()
+                            .any(|r| r["status"] != "declined" && same_game(&s(r, "title"), &name))
+                    })
+            }
+        }
+    });
+    let mut asked = use_signal(|| false);
+    let mut error = use_signal(String::new);
+    let size = if small { " small" } else { "" };
+    if *asked.read() || mine.read().unwrap_or(false) {
+        return rsx! { Link { class: "button secondary{size}", to: Route::from_path("/requests"), "✓ Requested" } };
+    }
+    let steam = game["steamAppId"].as_i64().or_else(|| {
+        (game["provider"] == "steam")
+            .then(|| s(&game, "providerId").parse().ok())
+            .flatten()
+    });
+    let body = json!({ "title": name, "url": game["url"], "image": game["coverUrl"], "steamAppId": steam });
+    rsx! {
+        button {
+            class: "secondary{size}",
+            onclick: move |_| {
+                let client = client.clone();
+                let body = body.clone();
+                spawn(async move {
+                    match client.send_json("POST", "/api/requests", Some(&body)).await {
+                        Ok(_) => asked.set(true),
+                        Err(e) => error.set(e.message()),
+                    }
+                });
+            },
+            "Request it"
+        }
+        if !error.read().is_empty() {
+            span { class: "error small", "{error}" }
+        }
+    }
+}
+
+/// A game from IGDB, RAWG or Steam that may or may not be in the library.
+#[component]
+pub fn ListingCard(item: Value, #[props(default)] action: Option<Element>) -> Element {
+    let client = use_context::<Client>();
+    let image = item["imageUrl"]
+        .as_str()
+        .or(item["coverUrl"].as_str())
+        .map(|u| client.url(u));
+    let name = s(&item, "name");
+    let initial: String = name.chars().take(1).collect();
+    let library = s(&item, "libraryId");
+    let to = if library.is_empty() {
+        discover_route(&item)
+    } else {
+        Route::game(&library)
+    };
+    let genre = strs(&item, "genres")
+        .first()
+        .map(|g| format!(" · {g}"))
+        .unwrap_or_default();
+    rsx! {
+        div { class: "listing",
+            Link { to, class: "listing-link",
+                span { class: "listing-image",
+                    match image {
+                        Some(i) => rsx! { img { src: "{i}", alt: "", loading: "lazy", referrerpolicy: "no-referrer" } },
+                        None => rsx! { span { class: "listing-blank", "{initial}" } },
+                    }
+                    if !library.is_empty() {
+                        span { class: "tag in-library", "In library" }
+                    }
+                }
+                span { class: "listing-body",
+                    span { class: "card-title", "{name}" }
+                    span { class: "card-meta", "{listing_date(&item)}{genre}" }
+                }
+            }
+            {action}
+        }
+    }
+}
+
+/// What a listing offers: Open, Find downloads (admins) or Request it.
+fn listing_action(item: &Value, admin: bool, always: bool) -> Option<Element> {
+    let library = s(item, "libraryId");
+    if !library.is_empty() {
+        return always.then(|| rsx! { Link { class: "button small", to: Route::game(&library), "Open" } });
+    }
+    if admin {
+        let q = s(item, "name");
+        return always.then(|| rsx! { Link { class: "button small", to: Route::Downloads { query: Query::from_pairs(&[("q", &q)]) }, "Find downloads" } });
+    }
+    Some(rsx! { RequestButton { game: item.clone(), small: true } })
+}
+
+/// Find games that aren't in the library yet.
+#[component]
+pub fn Discover(query: Query) -> Element {
+    let admin = is_admin(&use_me());
+    let client = use_context::<Client>();
+    let q = query.str("q").to_string();
+    let mut text = use_signal(|| q.clone());
+    let mut attempt = use_signal(|| 0u32);
+    let recent = use_resource({
+        let client = client.clone();
+        move || {
+            let client = client.clone();
+            async move { client.get_json("/api/discover").await.map_err(|e| e.message()) }
+        }
+    });
+    let q2 = q.clone();
+    let results = use_resource(use_reactive!(|q2| {
+        let client = client.clone();
+        let _ = attempt();
+        async move {
+            if q2.is_empty() {
+                return None;
+            }
+            Some(
+                client
+                    .get_json(&with_query("/api/discover/search", &[("q", &q2)]))
+                    .await
+                    .map_err(|e| e.message()),
+            )
+        }
+    }));
+    let tab = if query.str("tab") == "free" { "free" } else { "search" };
+    let submit = {
+        let q = q.clone();
+        move |e: FormEvent| {
+            e.prevent_default();
+            let t = text.read().trim().to_string();
+            if t == q {
+                attempt += 1;
+            } else {
+                navigator().push(Route::Discover {
+                    query: Query::from_pairs(&[("q", &t)]),
+                });
+            }
+        }
+    };
+    let res = results.read().clone();
+    let rec = recent.read().clone();
+    rsx! {
+        div { class: "discover",
+            h1 { "Discover" }
+            nav { class: "tabs",
+                Link { class: if tab == "search" { "active" } else { "" }, to: Route::Discover { query: Query::default() }, "Find games" }
+                Link { class: if tab == "free" { "active" } else { "" }, to: Route::Discover { query: Query::from_pairs(&[("tab", "free")]) }, "Free games" }
+            }
+            if tab == "free" {
+                p { class: "muted", "Free games from the stores come in a later phase of the new app." }
+            } else {
+                form { class: "panel inline search-hero", onsubmit: submit,
+                    input {
+                        r#type: "search",
+                        placeholder: "Search every game, not just your library",
+                        value: "{text}",
+                        style: "flex: 1",
+                        autofocus: true,
+                        oninput: move |e| text.set(e.value()),
+                    }
+                    button { class: "primary", r#type: "submit", disabled: text.read().trim().is_empty(), "Search" }
+                }
+                if let Some(Err(e)) = &rec {
+                    p { class: "error", "{e}" }
+                }
+                if !q.is_empty() {
+                    section { class: "row",
+                        h2 { "Results for “{q}”" }
+                        match res.flatten() {
+                            None => rsx! { p { class: "muted", "Searching…" } },
+                            Some(Err(e)) => rsx! {
+                                div { class: "inline",
+                                    p { class: "error", "Search failed: {e}" }
+                                    button { class: "small", onclick: move |_| attempt += 1, "Try again" }
+                                }
+                            },
+                            Some(Ok(v)) => {
+                                let list = v.as_array().cloned().unwrap_or_default();
+                                if list.is_empty() {
+                                    rsx! { p { class: "muted", "Nothing found." } }
+                                } else {
+                                    rsx! {
+                                        div { class: "listing-grid",
+                                            for r in list {
+                                                ListingCard { key: "{s(&r, \"provider\")}:{s(&r, \"providerId\")}", item: r.clone(), action: listing_action(&r, admin, true) }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if let Some(Ok(d)) = rec {
+                    section { class: "row",
+                        div { class: "row-head",
+                            h2 { "Recently released" }
+                            Link { to: Route::from_path("/calendar"), class: "muted small", "Coming soon" }
+                        }
+                        {
+                            let items = d["recent"]["items"].as_array().cloned().unwrap_or_default();
+                            if items.is_empty() {
+                                rsx! { p { class: "muted", "Nothing new right now." } }
+                            } else {
+                                rsx! {
+                                    div { class: "listing-grid",
+                                        for r in items {
+                                            ListingCard { key: "{s(&r, \"provider\")}:{s(&r, \"providerId\")}", item: r.clone(), action: listing_action(&r, admin, false) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        p { class: "muted small",
+                            "From {s(&d[\"recent\"], \"source\")}. Open a game for its trailer and details"
+                            if admin { " and to find downloads" }
+                            "."
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A game that isn't in the library yet, shown from IGDB, RAWG or Steam.
+#[component]
+pub fn DiscoverGame(provider: String, id: String) -> Element {
+    let admin = is_admin(&use_me());
+    let client = use_context::<Client>();
+    let (p2, i2) = (provider.clone(), id.clone());
+    let data = use_resource(use_reactive!(|p2, i2| {
+        let client = client.clone();
+        async move {
+            client
+                .get_json(&format!(
+                    "/api/discover/game/{}/{}",
+                    encode_component(&p2),
+                    encode_component(&i2)
+                ))
+                .await
+                .map_err(|e| e.message())
+        }
+    }));
+    let client = use_context::<Client>();
+    let g = match &*data.read() {
+        None => return rsx! { p { class: "muted", "Loading…" } },
+        Some(Err(e)) => return rsx! { p { class: "error", "{e}" } },
+        Some(Ok(g)) => g.clone(),
+    };
+    let name = s(&g, "name");
+    let shots = strs(&g, "screenshots");
+    let bg = g["imageUrl"]
+        .as_str()
+        .map(String::from)
+        .or(shots.first().cloned())
+        .or(g["coverUrl"].as_str().map(String::from))
+        .map(|u| client.url(&u));
+    let facts = [
+        Some(listing_date(&g)),
+        Some(strs(&g, "genres").join(", ")).filter(|x| !x.is_empty()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" · ");
+    let library = s(&g, "libraryId");
+    let source = match g["provider"].as_str() {
+        Some("igdb") => "IGDB",
+        Some("rawg") => "RAWG",
+        Some("steam") => "Steam",
+        _ => "source",
+    };
+    let trailer = g["trailer"].clone();
+    rsx! {
+        article { class: "detail discover-game",
+            if let Some(b) = bg {
+                div { class: "detail-bg wide", style: "background-image: url(\"{b}\")" }
+            }
+            div { class: "detail-head",
+                match g["coverUrl"].as_str() {
+                    Some(c) => rsx! { img { class: "cover cover-hero cover-natural", src: client.url(c), alt: "" } },
+                    None => rsx! { div { class: "cover cover-hero cover-placeholder", "{name}" } },
+                }
+                div { class: "detail-info",
+                    h1 { "{name}" }
+                    p { class: "muted", "{facts}" }
+                    div { class: "inline wrap",
+                        if let Some(r) = g["rating"].as_i64() {
+                            span { class: "badge", "★ {r}/100" }
+                        }
+                        for p in strs(&g, "platforms") {
+                            span { key: "{p}", class: "badge", "{p}" }
+                        }
+                    }
+                    if !strs(&g, "developers").is_empty() {
+                        p { class: "muted small", "By {strs(&g, \"developers\").join(\", \")}" }
+                    }
+                    if g["ageRatings"].as_array().is_some_and(|a| !a.is_empty()) {
+                        p { class: "muted small",
+                            "Age ratings: "
+                            {g["ageRatings"].as_array().into_iter().flatten().map(|r| format!("{} {}", s(r, "organization"), s(r, "rating"))).collect::<Vec<_>>().join(", ")}
+                        }
+                    }
+                    if let Some(sum) = g["summary"].as_str() {
+                        p { class: "summary", "{sum}" }
+                    }
+                    div { class: "inline wrap",
+                        if admin && library.is_empty() {
+                            Link { class: "button primary", to: Route::Downloads { query: Query::from_pairs(&[("q", &name)]) }, "Search for releases" }
+                        }
+                        if library.is_empty() && !admin {
+                            RequestButton { game: g.clone() }
+                        }
+                        if !library.is_empty() {
+                            Link { class: "button primary", to: Route::game(&library), "In your library" }
+                        }
+                        if let Some(u) = g["url"].as_str() {
+                            a { class: "button", href: "{u}", target: "_blank", rel: "noreferrer", "View on {source}" }
+                        }
+                    }
+                }
+            }
+            if let Some(yt) = trailer["youtubeId"].as_str() {
+                section { class: "row",
+                    h2 { "Trailer" }
+                    div { class: "video-frame trailer",
+                        iframe {
+                            src: "https://www.youtube-nocookie.com/embed/{yt}?rel=0",
+                            title: "{name} trailer",
+                            allow: "encrypted-media; picture-in-picture; fullscreen",
+                            allowfullscreen: true,
+                        }
+                    }
+                }
+            } else if let Some(u) = trailer["url"].as_str() {
+                section { class: "row",
+                    h2 { "Trailer" }
+                    div { class: "video-frame trailer",
+                        video { src: "{u}", poster: trailer["poster"].as_str().unwrap_or_default(), controls: true, preload: "none" }
+                    }
+                }
+            }
+            if !shots.is_empty() {
+                section { class: "row",
+                    h2 { "Screenshots" }
+                    div { class: "screenshots",
+                        for sh in shots {
+                            a { key: "{sh}", class: "screenshot", href: client.url(&sh), target: "_blank", rel: "noreferrer",
+                                img { src: client.url(&sh), alt: "", loading: "lazy" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+const MONTHS: [&str; 12] = [
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+];
+const DOW: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/// Today as YYYY-MM-DD (UTC).
+fn today() -> String {
+    let days = (now_ms() / 86_400_000.0).floor() as i64;
+    ymd(days)
+}
+
+fn ymd(days: i64) -> String {
+    let z = days + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    format!("{:04}-{m:02}-{d:02}", yoe + era * 400 + i64::from(m <= 2))
+}
+
+fn dow(date: &str) -> &'static str {
+    let ms = crate::components::parse_iso_ms(&format!("{date}T12:00:00Z")).unwrap_or(0.0);
+    DOW[((ms / 86_400_000.0).floor() as i64 + 4).rem_euclid(7) as usize]
+}
+
+/// Upcoming releases grouped by month, then by day; the rest under "Date to be confirmed".
+/// A month (YYYY-MM) and its days, each a date and its releases.
+pub type Month = (String, Vec<(String, Vec<Value>)>);
+
+pub fn group_by_month(items: &[Value]) -> (Vec<Month>, Vec<Value>) {
+    let mut months: Vec<Month> = Vec::new();
+    let mut later = Vec::new();
+    for i in items {
+        let Some(date) = i["releaseDate"].as_str() else {
+            later.push(i.clone());
+            continue;
+        };
+        let month = date.get(..7).unwrap_or(date).to_string();
+        let m = match months.iter().position(|(k, _)| *k == month) {
+            Some(p) => p,
+            None => {
+                months.push((month, Vec::new()));
+                months.len() - 1
+            }
+        };
+        let days = &mut months[m].1;
+        match days.iter_mut().find(|(d, _)| d == date) {
+            Some((_, l)) => l.push(i.clone()),
+            None => days.push((date.to_string(), vec![i.clone()])),
+        }
+    }
+    (months, later)
+}
+
+#[component]
+pub fn Calendar() -> Element {
+    let me = use_me();
+    let admin = is_admin(&me);
+    let kid = me.user.as_ref().is_some_and(|u| u.kid_mode);
+    let client = use_context::<Client>();
+    let mut days = use_signal(|| 90u32);
+    let mut platform = use_signal(|| "pc");
+    let mut past = use_signal(|| 0u32);
+    let mut reload = use_signal(|| 0u32);
+    let mut adding = use_signal(|| false);
+    let data = use_resource({
+        let client = client.clone();
+        move || {
+            let client = client.clone();
+            let (d, p, ps) = (days.read().to_string(), *platform.read(), past.read().to_string());
+            let _ = reload();
+            async move {
+                client
+                    .get_json(&with_query(
+                        "/api/calendar",
+                        &[("days", &d), ("platform", p), ("past", &ps)],
+                    ))
+                    .await
+                    .map_err(|e| e.message())
+            }
+        }
+    });
+    let remove = use_callback({
+        let client = client.clone();
+        move |id: String| {
+            let client = client.clone();
+            spawn(async move {
+                let _ = client
+                    .send_json(
+                        "DELETE",
+                        &format!("/api/calendar/entries/{}", encode_component(&id)),
+                        None,
+                    )
+                    .await;
+                reload += 1;
+            });
+        }
+    });
+    let today = today();
+    let d = data.read().clone();
+    let items: Vec<Value> = d
+        .as_ref()
+        .and_then(|r| r.as_ref().ok())
+        .and_then(|v| v["items"].as_array().cloned())
+        .unwrap_or_default();
+    let (months, later) = group_by_month(&items);
+    rsx! {
+        div { class: "calendar",
+            div { class: "inline", style: "justify-content: space-between",
+                h1 { "Release calendar" }
+                div { class: "inline",
+                    div { class: "segmented", role: "tablist", aria_label: "Platforms",
+                        for (p , l) in [("pc", "PC"), ("all", "All platforms")] {
+                            button { key: "{p}", role: "tab", aria_selected: *platform.read() == p, class: if *platform.read() == p { "active" }, onclick: move |_| platform.set(p), "{l}" }
+                        }
+                    }
+                    div { class: "segmented", role: "tablist", aria_label: "Past",
+                        for (p , l) in [(0u32, "From today"), (30, "Last month too"), (90, "Last 3 months too")] {
+                            button { key: "{p}", role: "tab", aria_selected: *past.read() == p, class: if *past.read() == p { "active" }, onclick: move |_| past.set(p), "{l}" }
+                        }
+                    }
+                    div { class: "segmented", role: "tablist", aria_label: "Range",
+                        for (n , l) in [(30u32, "Month"), (90, "3 months"), (180, "6 months")] {
+                            button { key: "{n}", role: "tab", aria_selected: *days.read() == n, class: if *days.read() == n { "active" }, onclick: move |_| days.set(n), "{l}" }
+                        }
+                    }
+                    if !kid {
+                        button { class: "primary", aria_expanded: *adding.read(), onclick: move |_| adding.toggle(), "Add a date" }
+                    }
+                }
+            }
+            if *adding.read() {
+                AddEntry { on_added: move |_| { adding.set(false); reload += 1; } }
+            }
+            match &d {
+                None => rsx! { p { class: "muted", "Loading…" } },
+                Some(Err(e)) => rsx! { p { class: "error", "{e}" } },
+                Some(Ok(v)) => rsx! {
+                    if let Some(e) = v["error"].as_str() {
+                        p { class: "error small", "Couldn't load store releases right now: {e}" }
+                    }
+                    if !s(v, "source").is_empty() {
+                        p { class: "muted small",
+                            "From {s(v, \"source\")}, plus your wishlist and dates people added."
+                            if v["source"] == "Steam" {
+                                if admin {
+                                    " Steam only lists PC games and often has no exact date; add an IGDB or RAWG key in "
+                                    Link { to: Route::Settings { section: "services".into() }, "Settings" }
+                                    " for a fuller calendar."
+                                } else {
+                                    " Steam only lists PC games."
+                                }
+                            }
+                        }
+                    }
+                    if items.is_empty() {
+                        p { class: "muted", "Nothing announced for this range." }
+                    }
+                },
+            }
+            for (month , days_) in months {
+                section { key: "{month}", class: "cal-month",
+                    h2 {
+                        {
+                            let m: usize = month.get(5..7).and_then(|x| x.parse().ok()).unwrap_or(1);
+                            format!("{} {}", MONTHS[m.clamp(1, 12) - 1], month.get(..4).unwrap_or_default())
+                        }
+                    }
+                    for (date , list) in days_ {
+                        div {
+                            key: "{date}",
+                            class: if date < today { "cal-day past" } else if date == today { "cal-day today" } else { "cal-day" },
+                            div { class: "cal-date",
+                                span { class: "cal-dow", "{dow(&date)}" }
+                                span { class: "cal-num", {date.get(8..10).map(|d| d.trim_start_matches('0').to_string()).unwrap_or_default()} }
+                            }
+                            div { class: "cal-games",
+                                for i in list {
+                                    CalendarGame { key: "{s(&i, \"provider\")}:{s(&i, \"providerId\")}", item: i, can_request: !admin, on_delete: remove }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if !later.is_empty() {
+                section { class: "cal-month",
+                    h2 { "Date to be confirmed" }
+                    div { class: "cal-games loose",
+                        for i in later {
+                            CalendarGame { key: "{s(&i, \"provider\")}:{s(&i, \"providerId\")}", item: i, can_request: !admin, on_delete: remove }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A date of your own: a launch party, a beta weekend, a sale ending.
+#[component]
+fn AddEntry(on_added: EventHandler<()>) -> Element {
+    let client = use_context::<Client>();
+    let mut title = use_signal(String::new);
+    let mut date = use_signal(today);
+    let mut note = use_signal(String::new);
+    let mut url = use_signal(String::new);
+    let mut error = use_signal(String::new);
+    let submit = move |e: FormEvent| {
+        e.prevent_default();
+        let client = client.clone();
+        let body = json!({ "title": *title.read(), "date": *date.read(), "note": *note.read(), "url": *url.read() });
+        spawn(async move {
+            match client.send_json("POST", "/api/calendar/entries", Some(&body)).await {
+                Ok(_) => on_added.call(()),
+                Err(e) => error.set(e.message()),
+            }
+        });
+    };
+    rsx! {
+        form { class: "panel cal-add", onsubmit: submit,
+            div { class: "inline wrap",
+                input { placeholder: "What's happening (e.g. Elden Ring DLC launch party)", value: "{title}", style: "flex: 2; min-width: 220px", autofocus: true, oninput: move |e| title.set(e.value()) }
+                input { r#type: "date", value: "{date}", aria_label: "Date", oninput: move |e| date.set(e.value()) }
+            }
+            div { class: "inline wrap",
+                input { placeholder: "Note (optional)", value: "{note}", style: "flex: 1; min-width: 200px", oninput: move |e| note.set(e.value()) }
+                input { r#type: "url", placeholder: "Link (optional)", value: "{url}", style: "flex: 1; min-width: 200px", oninput: move |e| url.set(e.value()) }
+                button { class: "primary", r#type: "submit", disabled: title.read().trim().is_empty() || date.read().is_empty(), "Add" }
+            }
+            if !error.read().is_empty() {
+                p { class: "error small", "{error}" }
+            }
+        }
+    }
+}
+
+#[component]
+fn CalendarGame(item: Value, can_request: bool, on_delete: Callback<String>) -> Element {
+    let client = use_context::<Client>();
+    let name = s(&item, "name");
+    if item["provider"] == "custom" {
+        let id = s(&item, "providerId");
+        return rsx! {
+            div { class: "cal-game custom",
+                span { class: "cal-cover blank cal-pin", aria_hidden: "true", "★" }
+                span {
+                    strong {
+                        match item["url"].as_str() {
+                            Some(u) => rsx! { a { href: "{u}", target: "_blank", rel: "noreferrer", "{name}" } },
+                            None => rsx! { "{name}" },
+                        }
+                    }
+                    if let Some(n) = item["note"].as_str() {
+                        span { class: "muted small", "{n}" }
+                    }
+                    span { class: "tag", "Custom date" }
+                }
+                if item["canDelete"] == true {
+                    button { class: "ghost small", title: "Remove this date", onclick: move |_| on_delete.call(id.clone()), "Remove" }
+                }
+            }
+        };
+    }
+    let cover = item["coverUrl"].as_str().is_some();
+    let image = item["coverUrl"]
+        .as_str()
+        .or(item["imageUrl"].as_str())
+        .map(|u| client.url(u));
+    let meta = [
+        item["dateText"].as_str().map(String::from),
+        Some(
+            strs(&item, "platforms")
+                .into_iter()
+                .take(4)
+                .collect::<Vec<_>>()
+                .join(", "),
+        )
+        .filter(|x| !x.is_empty()),
+        Some(strs(&item, "genres").into_iter().take(2).collect::<Vec<_>>().join(", ")).filter(|x| !x.is_empty()),
+    ]
+    .into_iter()
+    .flatten()
+    .collect::<Vec<_>>()
+    .join(" · ");
+    let library = s(&item, "libraryId");
+    let to = if !library.is_empty() {
+        Route::game(&library)
+    } else if item["provider"] == "wishlist" {
+        let app = s(&item, "url")
+            .split("/app/")
+            .nth(1)
+            .map(|r| r.chars().take_while(|c| c.is_ascii_digit()).collect::<String>())
+            .filter(|a| !a.is_empty());
+        match app {
+            Some(a) => Route::from_path(&format!("/discover/steam/{a}")),
+            None => Route::from_path("/wishlist"),
+        }
+    } else {
+        discover_route(&item)
+    };
+    let link = rsx! {
+        Link { to, class: "cal-game",
+            match image {
+                Some(i) => rsx! { img { src: "{i}", alt: "", loading: "lazy", referrerpolicy: "no-referrer", class: if cover { "cal-cover" } else { "cal-wide" } } },
+                None => rsx! { span { class: "cal-cover blank" } },
+            }
+            span {
+                strong { "{name}" }
+                span { class: "muted small", "{meta}" }
+                if !library.is_empty() {
+                    span { class: "tag in-library", "In library" }
+                }
+                if item["wishlisted"] == true {
+                    span { class: "tag wished", "On wishlist" }
+                }
+            }
+        }
+    };
+    if !can_request || !library.is_empty() {
+        return link;
+    }
+    let game = json!({ "name": name, "url": item["url"], "coverUrl": item["coverUrl"].as_str().or(item["imageUrl"].as_str()), "provider": item["provider"], "providerId": item["providerId"] });
+    rsx! {
+        div { class: "cal-game-line",
+            {link}
+            RequestButton { game, small: true }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn groups_releases_by_month_and_day() {
+        let items = vec![
+            json!({ "name": "A", "releaseDate": "2027-01-05" }),
+            json!({ "name": "B", "releaseDate": "2027-01-05" }),
+            json!({ "name": "C", "releaseDate": "2027-02-01" }),
+            json!({ "name": "D", "releaseDate": null }),
+        ];
+        let (months, later) = group_by_month(&items);
+        assert_eq!(months.len(), 2);
+        assert_eq!(months[0].1[0].1.len(), 2);
+        assert_eq!(later.len(), 1);
+        assert_eq!(listing_date(&json!({ "releaseDate": "2027-03-05" })), "5 Mar 2027");
+        assert_eq!(
+            listing_date(&json!({ "releaseDate": null, "dateText": "Q1 2027" })),
+            "Q1 2027"
+        );
+        assert_eq!(listing_date(&json!({})), "TBA");
+        assert_eq!(dow("2026-12-20"), "Sun");
+        assert_eq!(ymd(0), "1970-01-01");
+        assert!(same_game("Hollow Knight: Silksong", "hollow knight silksong"));
+    }
+}
