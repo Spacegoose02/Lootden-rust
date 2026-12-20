@@ -25,7 +25,7 @@ this file tracks phases.
 
 - [~] Port the TS server's tests as the spec, suite by suite (scanner, catalog, packages, accounts and auth, security, MFA without passkeys, pairing)
 - [x] Auth: sessions, API tokens, OIDC and forward-auth, kid profiles, MFA (TOTP, passkeys)
-- [~] Catalogue: library scan, game ids, layouts, packed games, updates and DLC matching (done; archive peeking with 7-Zip and replace/retire/delete not yet)
+- [x] Catalogue: library scan, game ids, layouts, packed games, updates and DLC matching, archive peeking with 7-Zip, replace/retire/delete (workstream D)
 - [x] Full `GameSummary` / `GameDetail` JSON shapes, identical to the TS server (needs the side-by-side check)
 - [x] Metadata sources (IGDB, RAWG...), covers and artwork serving, uploads (HowLongToBeat, the release calendar and store details are later features)
 - [x] File downloads for clients (ranges, resume)
