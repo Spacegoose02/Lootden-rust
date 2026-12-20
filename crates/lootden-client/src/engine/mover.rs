@@ -323,7 +323,7 @@ mod tests {
     async fn moves_a_game_and_points_its_paths_at_the_new_folder() {
         let work = tempfile::tempdir().unwrap();
         let dir = game(&work.path().join("C"), "Hades");
-        let dest = work.path().join("D/Games");
+        let dest = work.path().join("D").join("Games");
         let moved = move_game(&dir, &dest, MoveOptions::default()).await.unwrap();
         assert!(!dir.exists());
         assert_eq!(moved.dir, dest.join("Hades"));
