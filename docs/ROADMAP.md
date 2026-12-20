@@ -43,8 +43,8 @@ this file tracks phases.
 
 ## Phase 3. Client and CLI (4 to 6 weeks)
 
-- [~] Downloads with resume, unpack zip/7z/rar, installers and disc images (resume, unpack, queue, speed limit done; installers and disc images next)
-- [~] Install, update, verify and repair, launch, play time, saves (install, verify, repair, uninstall done)
+- [~] Downloads with resume, unpack zip/7z/rar, installers and disc images (resume, unpack, queue, speed limit, running installers and disc images done; uploading prepared games waits for the server)
+- [~] Install, update, verify and repair, launch, play time, saves (install, update/undo, verify, repair, uninstall, launch, play time tracking, save backup/restore done; play time limits next)
 - [~] CLI parity with the TS `lootden` CLI
 
 ## Phase 4. Desktop app (3 to 5 weeks)
