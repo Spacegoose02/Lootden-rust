@@ -199,8 +199,38 @@ questions in his channel get no answer. The journal's "finished a game" post
 (`chat_finished`) waits for the journal routes. Discord's copies of these posts wait for the
 Discord integration.
 
-Next: milestone 4 (push: alerts/webpush.ts, filling `time_decided` / `request_decided`; news:
-news/service.ts and routes/news.ts), then `scripts/compare-servers.mjs` on these routes.
+### Milestone 4 (2026-12-20): Web Push and news
+
+- `push.rs` (alerts/webpush.ts + routes/push.ts): VAPID keys in `<data>/vapid.json` (same file
+  and format as TS, so browsers subscribed through either server keep working), RFC 8291
+  aes128gcm encryption and the ES256 VAPID header (`p256` with `ecdh`, `aes-gcm`, `hmac`),
+  subscriptions in `push_subscriptions`, devices dropped on 404/410. Admins get wanted alerts
+  (an `alerts.listen` hook); `request_decided` and `time_decided` now push to the person who
+  asked.
+- `newsfeeds.rs` (news/service.ts + routes/news.ts): feeds in the `news_feeds` setting, RSS 2.0 and
+  Atom (reusing the wishlist feed helpers), RFC 822 dates through `jiff::fmt::rfc2822`, a
+  30-minute cache per AppState, feed errors listed beside the items.
+- Tests: `tests/push.rs` (push.test.ts, plus a declined request reaching the kid's phone),
+  `tests/news.rs`, and the parser test in `newsfeeds.rs` (`news.rs` is the Steam news of `news/updates.ts`, from workstream C).
+
+All section B routes are now `[x]` in PARITY.md.
+
+`scripts/compare-servers.mjs` now seeds family data through the TS server (household time zone,
+a kid's limits, a request, a time ask, a shelf, a wish, a game night, a PC) and compares the
+section B GET routes as the admin and the kid (`FAMILY_ROUTES`, plus per-game earners, lock,
+shelves, sessions, achievements and stream hosts, and every user's limits and card). Run in
+the cloud container on 2026-12-20 against TS 5957aa6 with a seeded data folder (not the real
+data copy): 158 requests, 0 problems. The new expected differences, with reasons, are in
+`KNOWN`: household achievements' `unlockedAt` (written when progress is first read, so each
+server records its own moment), the game night calendar feed key (made on first view) and
+backup times (each copy's file times). `routeMatches` now takes `*` for one path segment.
+Still worth a run on ai-base with the real data copy.
+
+The Dockerfile's cargo cache mounts are `sharing=locked`: the server and web stages ran at the
+same time and now and then failed with "failed to unpack package ... File exists".
+
+Next: the gaps listed above (Bandit in chat, journal "finished" posts, house watch, Home
+Assistant, Discord) as their owners land.
 
 ## Workstream: server emulation, saves and add-ons (branch `server-emulation`)
 
