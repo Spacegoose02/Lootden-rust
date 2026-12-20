@@ -1063,7 +1063,8 @@ mod tests {
     fn reads_browser_time_zones() {
         assert!(tz_name("Europe/London"));
         assert!(tz_name("America/Argentina/Buenos_Aires"));
-        assert!(tz_name("Etc/GMT+5"));
+        // The TS pattern has no digits, so offset zones fall back to the server's zone there too.
+        assert!(!tz_name("Etc/GMT+5"));
         assert!(!tz_name("../etc"));
     }
 }

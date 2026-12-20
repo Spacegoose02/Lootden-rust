@@ -458,7 +458,7 @@ impl AppState {
         if !webhook_url.is_empty() && !hook_ok.is_match(&webhook_url).unwrap_or(false) {
             return Err("A Dendrop webhook address looks like https://chat.example.com/api/hooks/3/…".into());
         }
-        let flag = |k: &str, keep: bool| field(k).map_or(keep, |v| truthy(v));
+        let flag = |k: &str, keep: bool| field(k).map_or(keep, truthy);
         let id = |k: &str, keep: Option<i64>| field(k).map_or(keep, id_or_null);
         let post = patch.get("post");
         let pick = |k: &str, keep: bool| post.and_then(|p| p.get(k)).map_or(keep, truthy);
