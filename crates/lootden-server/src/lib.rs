@@ -8,6 +8,7 @@ pub mod auth;
 mod auth_routes;
 pub mod avatars;
 pub mod backups;
+pub mod bandit;
 pub mod chat;
 pub mod clients;
 pub mod config;
@@ -97,6 +98,8 @@ pub struct AppState {
     pub library: Arc<Library>,
     pub data_dir: Arc<std::path::PathBuf>,
     pub config: Arc<Config>,
+    /// Bandit, the AI helper: the environment's key and the AI he asks.
+    pub bandit: Arc<bandit::Bandit>,
     /// Encrypts TOTP secrets (and later store keys) in the database.
     pub vault: Arc<mfa::Vault>,
     /// Failed sign-ins and codes per address, in memory as in the TS server.
@@ -214,6 +217,7 @@ impl AppState {
             data_dir: Arc::new(config.data_dir.clone()),
             vault,
             config: Arc::new(config.clone()),
+            bandit: Arc::new(bandit::Bandit::new(config.anthropic_api_key.clone())),
             failures: Default::default(),
             tickets: Default::default(),
             challenges: Default::default(),
@@ -234,6 +238,9 @@ impl AppState {
         };
         state.alerts.listen(|st, a| st.push_on_alert(a));
         state.alerts.listen(|st, a| st.chat_on_alert(a));
+        state.chat.set_helper(Arc::new(|st, as_user, kid_safe, question| {
+            Box::pin(async move { st.bandit_in_chat(as_user, kid_safe, question).await })
+        }));
         state.alerts.listen(|st, _| st.tell_pages("alerts", true));
         Ok(state)
     }
@@ -349,6 +356,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(scans::routes())
         .merge(clients::routes())
         .merge(marks::routes())
+        .merge(bandit::routes())
         .merge(profiles::routes())
         .merge(live::routes())
         .merge(sources::routes())

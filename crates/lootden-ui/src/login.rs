@@ -11,7 +11,7 @@ use lootden_client::{Client, SignIn};
 use lootden_shared::AuthProviders;
 
 use crate::passkeys::{get_passkey, passkeys_work};
-use crate::{save_token, token_mode};
+use crate::{save_token, t, token_mode};
 
 /// The server's answer when a token sign-in needs the authenticator code in the same request.
 const CLIENT_NEEDS_CODE: &str = "This account uses two-step sign-in";
@@ -240,7 +240,7 @@ pub fn Login(on_signed_in: EventHandler<()>) -> Element {
         div { class: "login",
             form { class: "panel login-panel", onsubmit: submit, onkeydown: enter_submits,
                 BrandLogo { size: 88 }
-                h1 { if setup { "Create the admin account" } else { "LootDen" } }
+                h1 { if setup { {t("Create the admin account")} } else { "LootDen" } }
                 if setup {
                     p { class: "muted",
                         "This is the first start. The account you create here manages the library and other profiles."
@@ -290,7 +290,7 @@ pub fn Login(on_signed_in: EventHandler<()>) -> Element {
                     }
                 } else {
                     label {
-                        "Username"
+                        {t("Username")}
                         input {
                             autofocus: true,
                             autocomplete: "username",
@@ -300,7 +300,7 @@ pub fn Login(on_signed_in: EventHandler<()>) -> Element {
                         }
                     }
                     label {
-                        "Password"
+                        {t("Password")}
                         // Blitz 0.2 draws a password field's text in the clear, so the native
                         // renderer draws it transparent with bullets laid over it
                         // (native.css `.masked-field`). Setting the value to bullets instead
@@ -316,7 +316,7 @@ pub fn Login(on_signed_in: EventHandler<()>) -> Element {
                     }
                 }
                 button { class: "primary", disabled: *busy.read(), onclick: click_submit,
-                    if setup { "Create admin" } else if step.is_some() { "Continue" } else { "Sign in" }
+                    if setup { {t("Create admin")} } else if step.is_some() { {t("Continue")} } else { {t("Sign in")} }
                 }
                 if !setup && passkeys_work() && (step.is_none() || passkey_step) && !pairing_mode {
                     button {
@@ -324,7 +324,7 @@ pub fn Login(on_signed_in: EventHandler<()>) -> Element {
                         class: "secondary",
                         disabled: *busy.read(),
                         onclick: passkey,
-                        if step.is_some() { "Use my passkey" } else { "Sign in with a passkey" }
+                        if step.is_some() { {t("Use my passkey")} } else { {t("Sign in with a passkey")} }
                     }
                 }
                 if step.is_some() {
@@ -347,7 +347,7 @@ pub fn Login(on_signed_in: EventHandler<()>) -> Element {
                             with_code.set(!now);
                             error.set(String::new());
                         },
-                        if pairing_mode { "Sign in with a password" } else { "Sign in with a code" }
+                        if pairing_mode { {t("Sign in with a password")} } else { {t("Sign in with a code")} }
                     }
                 }
                 // Single sign-on opens the provider's page; the desktop app's system-browser

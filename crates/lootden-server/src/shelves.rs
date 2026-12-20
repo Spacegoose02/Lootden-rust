@@ -230,7 +230,7 @@ fn rules_json(v: Option<&Value>) -> Option<String> {
     clean_smart_rules(v.unwrap_or(&Value::Null)).map(|r| serde_json::to_string(&r).unwrap_or_default())
 }
 
-fn create(c: &Connection, user_id: i64, admin: bool, b: &Value) -> Result<i64, AppError> {
+pub(crate) fn create(c: &Connection, user_id: i64, admin: bool, b: &Value) -> Result<i64, AppError> {
     let Some(name) = text(b.get("name"), 60) else {
         return Err(bad("Give the shelf a name"));
     };
