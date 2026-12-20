@@ -984,6 +984,39 @@ Left out of milestone 1 (pick up later):
 - Sorting follows ICU `localeCompare` through `collate::locale_compare` (ICU4X root collation,
   any script; since milestone 12).
 
+## Feature: move installed games between drives (branch `move-installs`, 2026-12-20)
+
+New in Rust (the TS app has no move; the owner asked for it on 2026-12-20). Done:
+
+- `engine::mover::move_game(dir, dest_root, MoveOptions)`: moves an install into `dest_root`,
+  keeping its folder name. Same drive: a rename. Across drives (EXDEV / ERROR_NOT_SAME_DEVICE):
+  the folder is first renamed aside to `.lootden-moving-<name>` on its own drive (fails while the
+  game runs on Windows, giving "is in use; close the game..."), copied with progress and
+  modified times kept (Verify and the exe-changed check rely on them) into
+  `<dest_root>/.lootden-moving-<name>`, renamed into place, and only then is the old copy deleted.
+  A failure or cancel (`Signal`, checked between files) removes the half copy and puts the old
+  folder back. Free space is checked before copying. Refuses folders without a manifest, a taken
+  target, the same folder, and moving into itself. Absolute `installedDir` / `executable` in the
+  manifest that point inside the old folder are rewritten; everything else in the folder
+  (`.lootden-files.json`, `.lootden-backup`) is relative already.
+- `ClientConfig.library_dirs` (`libraryDirs` in config.json, like the TS desktop setting) and
+  `ClientConfig::search_dirs()` = installDir + libraryDirs + each drive's existing `Games`
+  folder (TS desktop `searchDirs`). `add_library_dir` remembers a destination. The CLI's
+  `installed`, `verify`, `play`, `uninstall` now search all of them.
+- CLI: `lootden move <game> --to D:\Games` (progress line, remembers the folder, reports to the server).
+- `Activity.moved` (new optional JSON field `moved: true` on `POST /api/me/activity` with
+  `event: "installed"`): the Rust server only updates `install_path` (keeps `installed_at`, no
+  "was installed on" alert); the TS server ignores the field and records a fresh install.
+- Tests: 6 in `engine::mover`, 1 in `engine::config`, and the move case in
+  `tests/auth.rs` (tracks_installs_and_playtime...). Checked by hand across filesystems
+  (/tmp to /dev/shm) with the CLI.
+
+Next: when the desktop app gets installed-game pages (Phase 4), add a **Move** button beside
+Uninstall on the game page: pick a drive from `engine::drives::list_drives()` (show free space,
+default folder `<drive>\Games`), run `move_game` with a progress bar and a Cancel that aborts
+the `Signal`, then `add_library_dir` the desktop's own settings equivalent and report with
+`moved: true`.
+
 ## Workstream: Phase 3 client engine (branch `phase-3-client`, ai-base)
 
 Owns `crates/lootden-client` (the `engine` module, native only; the API client part stays

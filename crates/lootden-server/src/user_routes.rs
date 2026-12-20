@@ -283,9 +283,14 @@ async fn activity(State(state): State<AppState>, Person(me): Person, body: Body)
     let path = body.str("installPath").map(String::from);
     let seconds = body.get("seconds").and_then(Value::as_f64).unwrap_or(0.0);
     let ended_at = body.str("endedAt").map(String::from);
+    let moved = event == ActivityEvent::Installed && body.get("moved").and_then(Value::as_bool) == Some(true);
     let (g, d) = (game_id.clone(), device.clone());
     let installed = state
         .with_db(move |c, lib| {
+            if moved {
+                users::record_move(c, me.id, &g, &d, path.as_deref())?;
+                return Ok(None);
+            }
             users::record_activity(c, me.id, &g, &d, event, path.as_deref(), seconds)?;
             if event == ActivityEvent::Played {
                 crate::family::record_session(c, me.id, &g, &d, seconds, ended_at.as_deref())?;

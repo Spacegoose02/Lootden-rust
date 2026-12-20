@@ -46,9 +46,11 @@ this file tracks phases.
 - [~] Downloads with resume, unpack zip/7z/rar, installers and disc images (resume, unpack, queue, speed limit, running installers and disc images done; uploading prepared games waits for the server)
 - [~] Install, update, verify and repair, launch, play time, saves (install, update/undo, verify, repair, uninstall, launch, play time tracking, save backup/restore done; play time limits next)
 - [~] CLI parity with the TS `lootden` CLI
+- [x] Move an installed game to another folder or drive (new in Rust: `engine::mover`, `lootden move`; desktop button comes with Phase 4)
 
 ## Phase 4. Desktop app (3 to 5 weeks)
 
+- [ ] Move button on an installed game's page (engine done: `engine::mover`)
 - [ ] Native window, tray, gamepad (gilrs), handheld mode, auto-update, offline library
 - [ ] Windows and Linux packages
 
