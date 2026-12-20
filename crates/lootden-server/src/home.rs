@@ -159,7 +159,17 @@ pub fn build(
             "Needs setting up",
             plain(all.iter().filter(|g| g.needs_setup.is_some()).cloned().collect()),
         );
-        // "Updates available" needs the daily store version check, which isn't ported yet.
+        // Copies that are behind GOG, itch.io or Steam (the daily update check).
+        let behind: std::collections::HashSet<String> = crate::versions::behind(c, lib)?
+            .into_iter()
+            .map(|v| v.game_id)
+            .collect();
+        add(
+            &mut sections,
+            "updates",
+            "Updates available",
+            plain(all.iter().filter(|g| behind.contains(&g.id)).cloned().collect()),
+        );
     }
     let recent = |platform: &str| GameQuery {
         kid_safe,

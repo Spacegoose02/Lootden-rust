@@ -261,3 +261,108 @@ mod tests {
         assert_eq!(image_kind(b"GIF89a"), None);
     }
 }
+
+/// Where an upload a PC was asked for is at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum JobState {
+    Waiting,
+    Uploading,
+    Done,
+    Failed,
+}
+
+/// A PC with DLC the server is missing (`GET /api/library/dlc`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DlcCandidatePc {
+    pub device: String,
+    pub online: bool,
+    pub shareable: bool,
+    pub names: Vec<String>,
+}
+
+/// A library game with DLC on a PC that the server doesn't have.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DlcCandidate {
+    pub game_id: String,
+    pub title: String,
+    pub cover_url: Option<String>,
+    /// The DLC the server is missing, from all PCs.
+    pub dlc: Vec<DlcItem>,
+    /// PCs that have some of it; shareable ones can upload it.
+    pub pcs: Vec<DlcCandidatePc>,
+}
+
+/// A DLC share an admin started: where it's at.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DlcShareJob {
+    pub ticket: String,
+    pub game_id: String,
+    pub title: String,
+    pub device: String,
+    pub names: Vec<String>,
+    pub state: JobState,
+    pub message: Option<String>,
+    pub started_at: String,
+    /// The new DLC package's id once it's on the server.
+    pub package_id: Option<String>,
+}
+
+/// An update or full copy a refresh makes unnecessary.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RefreshEntry {
+    pub id: String,
+    pub title: String,
+    pub version: Option<String>,
+    pub size_bytes: u64,
+}
+
+/// A PC with a newer copy of a library game.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RefreshCandidatePc {
+    pub device: String,
+    pub version: String,
+    pub from_exe: bool,
+    pub online: bool,
+}
+
+/// A library game that a household PC has a newer copy of than the server does.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RefreshCandidate {
+    pub game_id: String,
+    pub title: String,
+    pub cover_url: Option<String>,
+    /// The library copy's own version (null when its name doesn't say).
+    pub library_version: Option<String>,
+    /// Newest version the server has counting its updates.
+    pub latest_version: Option<String>,
+    /// Updates on the server that the refresh makes unnecessary (moved out afterwards).
+    pub updates: Vec<RefreshEntry>,
+    /// Other full copies of the game, older than the PC's, that go too.
+    pub old_copies: Vec<RefreshEntry>,
+    pub size_bytes: u64,
+    /// PCs with a newer copy, newest version first.
+    pub pcs: Vec<RefreshCandidatePc>,
+}
+
+/// A refresh an admin started: where it's at.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RefreshJob {
+    pub ticket: String,
+    pub game_id: String,
+    pub title: String,
+    pub device: String,
+    pub version: String,
+    pub state: JobState,
+    pub message: Option<String>,
+    pub started_at: String,
+    /// The game's id once the new copy is in (it changes with the file name).
+    pub new_game_id: Option<String>,
+}
