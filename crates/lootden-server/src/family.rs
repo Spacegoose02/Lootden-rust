@@ -1103,6 +1103,7 @@ async fn put_paused(
         })
         .await?;
     crate::integrations::homeassistant::changed(&state);
+    state.tell_pages("playing", false);
     if on {
         state.close_games_of(user_id, "A grown-up paused games for now.").await;
     }

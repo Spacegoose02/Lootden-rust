@@ -614,7 +614,9 @@ impl AppState {
             store(c, &id, &r, locked)?;
             Ok(())
         })
-        .await
+        .await?;
+        self.tell_pages("library", false);
+        Ok(())
     }
 
     /// Looks one game up again now: a hand-picked match is fetched again from its source; any

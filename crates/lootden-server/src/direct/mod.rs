@@ -280,6 +280,7 @@ impl AppState {
             })
             .await?;
         self.direct_kick();
+        self.tell_pages("downloads", true);
         self.direct_get(id)
             .await?
             .ok_or_else(|| AppError::NotFound("No such download".into()))
@@ -363,6 +364,7 @@ impl AppState {
         if let Err(e) = r {
             tracing::warn!("Download Manager: couldn't update the database: {e:?}");
         }
+        self.tell_pages("downloads", true);
     }
 
     async fn direct_set_status(&self, id: i64, status: &str, error: Option<String>) {
@@ -375,6 +377,8 @@ impl AppState {
     }
 
     pub async fn direct_control(&self, id: i64, action: &str) -> Result<(), AppError> {
+        // Whatever the action, the downloads page shows it at once.
+        self.tell_pages("downloads", true);
         let pkg = self.direct_get(id).await?.ok_or_else(|| bad("No such download"))?;
         match action {
             "pause" => {

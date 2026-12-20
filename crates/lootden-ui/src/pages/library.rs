@@ -429,10 +429,13 @@ fn AllGames(query: Query) -> Element {
     let client = use_context::<Client>();
     let q = query.clone();
     let mut revision = use_signal(|| 0u32);
-    // The list, fetched again 200 ms after the filters stop changing.
+    let live = crate::live::use_live();
+    // The list, fetched again 200 ms after the filters stop changing (and when the server says
+    // the library changed).
     let games = use_resource(use_reactive!(|q| {
         let client = client.clone();
         let _ = revision();
+        let _ = live.tick("library");
         async move {
             crate::sleep(200).await;
             let params = server_params(&q);

@@ -101,7 +101,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 - [~] Family chat (Dendrop): Share to chat and "Who wants to play?" on game pages, requests with Approve and Decline buttons, kids' more-time asks answered with +1... (server side done; Bandit answering in chat waits for the helper)
 - [~] Home Assistant: sensors over MQTT (with discovery) for who's playing what, games, PCs online and downloads, plus controls: a "games allowed" switch and a +30... _(Rust server: `integrations/homeassistant.rs`, `mqtt.rs` (mqtt:// and mqtts://), `power.rs`; play sessions get their energy; no page yet.)_
 - [~] Discord: a channel webhook gets new games, game nights (with a reminder an hour before), rare achievements and finished games. _(Rust server: `integrations/discord.rs`; new games, new game nights, finished games and achievements are posted. Game night reminders wait for the house watch.)_
-- [ ] More alerts: a game installed on a PC, a kid reaching today's play time while playing, game night starting within the hour, and a save backup that failed.
+- [x] More alerts: a game installed on a PC, a kid reaching today's play time while playing, game night starting within the hour, and a save backup that failed.
 
 ## Server API routes (from packages/server/src/routes)
 
@@ -398,7 +398,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### live.ts
 
-- [ ] `GET /api/events`
+- [x] `GET /api/events`
 
 ### media.ts
 
@@ -483,7 +483,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `POST /api/games/:id/saves`
 - [x] `GET /api/games/:id/saves/:saveId`
 - [x] `DELETE /api/games/:id/saves/:saveId`
-- [~] `POST /api/games/:id/saves/failed` _(answers like TS; the admin alert waits for the alerts module)_
+- [x] `POST /api/games/:id/saves/failed`
 - [x] `PUT /api/games/:id/save-path`
 - [x] `GET /api/games/:id/save-path/suggest`
 - [x] `GET /api/store-games/:addon/:id/save-paths`
@@ -554,7 +554,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `GET /api/me/sso`
 - [x] `POST /api/me/sso/header`
 - [x] `DELETE /api/me/sso`
-- [ ] `GET /api/me/browser`
+- [x] `GET /api/me/browser`
 - [x] `GET /api/me/tokens`
 - [x] `POST /api/me/tokens`
 - [x] `DELETE /api/me/tokens/:id`
@@ -562,12 +562,12 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `POST /api/me/activity`
 - [x] `POST /api/users`
 - [x] `PATCH /api/users/:id`
-- [ ] `PUT /api/users/:id/browser`
-- [ ] `GET /api/me/export/yamtrack.csv`
+- [x] `PUT /api/users/:id/browser`
+- [x] `GET /api/me/export/yamtrack.csv`
 - [x] `GET /api/users`
-- [ ] `GET /api/users/:id/browser`
-- [ ] `GET /api/users/:id/merge`
-- [ ] `POST /api/users/:id/merge`
+- [x] `GET /api/users/:id/browser`
+- [x] `GET /api/users/:id/merge`
+- [x] `POST /api/users/:id/merge`
 - [x] `DELETE /api/users/:id`
 
 ### wishlist.ts

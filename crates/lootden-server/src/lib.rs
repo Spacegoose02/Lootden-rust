@@ -30,6 +30,7 @@ pub mod http;
 pub mod images;
 pub mod integrations;
 pub mod library;
+pub mod live;
 pub mod manage;
 pub mod marks;
 pub mod media;
@@ -151,6 +152,8 @@ pub struct AppState {
     pub clients: Arc<clients::ClientDownloads>,
     /// Out-of-time alerts already given today (the house watch).
     pub house: Arc<housewatch::HouseWatch>,
+    /// Server-sent events telling open pages what changed.
+    pub live: Arc<live::Live>,
     /// The Discord webhook's last failure.
     pub discord: Arc<integrations::discord::Discord>,
     /// The Home Assistant (MQTT) link.
@@ -191,6 +194,7 @@ impl AppState {
             nexus: Default::default(),
             clients: Arc::new(clients::ClientDownloads::new(&config.data_dir, fetch.clone())),
             house: Default::default(),
+            live: Default::default(),
             discord: Default::default(),
             home_assistant: Default::default(),
             power: Default::default(),
@@ -225,6 +229,7 @@ impl AppState {
         };
         state.alerts.listen(|st, a| st.push_on_alert(a));
         state.alerts.listen(|st, a| st.chat_on_alert(a));
+        state.alerts.listen(|st, _| st.tell_pages("alerts", true));
         Ok(state)
     }
 
@@ -285,6 +290,7 @@ impl AppState {
             .map_err(|e| AppError::Internal(e.into()))?
             .map_err(|e| AppError::Internal(e.into()))?;
         self.with_db(move |c, lib| Ok(lib.apply(c, games, ms)?)).await?;
+        self.tell_pages("library", false);
         integrations::discord::scanned(self);
         self.peek_archives();
         if self.config.metadata_auto {
@@ -339,6 +345,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(clients::routes())
         .merge(marks::routes())
         .merge(profiles::routes())
+        .merge(live::routes())
         .route("/api/games", get(list_games))
         .route("/api/home", get(home::home))
         .route(
