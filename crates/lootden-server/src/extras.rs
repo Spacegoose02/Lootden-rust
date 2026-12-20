@@ -92,8 +92,11 @@ pub struct Journal {
     pub updated_at: Option<String>,
 }
 
+/// status, rating, notes, updated_at
+type JournalRow = (Option<String>, Option<i64>, Option<String>, String);
+
 pub fn journal(c: &Connection, user: i64, game: &str) -> rusqlite::Result<Journal> {
-    let row: Option<(Option<String>, Option<i64>, Option<String>, String)> = c
+    let row: Option<JournalRow> = c
         .query_row(
             "SELECT status, rating, notes, updated_at FROM journal WHERE user_id = ? AND game_id = ?",
             params![user, game],
@@ -230,7 +233,7 @@ fn is_store_key(id: &str) -> bool {
         && !ext.contains('/')
 }
 
-fn visible(c: &Connection, lib: &Library, kid: bool, id: &str) -> Result<GameSummary, AppError> {
+pub(crate) fn visible(c: &Connection, lib: &Library, kid: bool, id: &str) -> Result<GameSummary, AppError> {
     lib.get(c, id)?
         .map(|g| g.summary)
         .filter(|g| !kid || g.kid_safe == Some(true))
@@ -487,7 +490,7 @@ async fn stats(State(state): State<AppState>, p: Principal) -> Result<Json<Value
                 .collect();
             platforms.sort_by(|a, b| b["count"].as_u64().cmp(&a["count"].as_u64()));
             let mut genres: Vec<(String, usize)> = group(&games, |g| g.genres.clone()).into_iter().map(|(n, gs)| (n, gs.len())).collect();
-            genres.sort_by(|a, b| b.1.cmp(&a.1));
+            genres.sort_by_key(|g| std::cmp::Reverse(g.1));
             genres.truncate(12);
             let mut decades: Vec<(i32, usize)> = group(&games, |g| g.release_year.map(|y| y.div_euclid(5) * 5).into_iter().collect())
                 .into_iter()
@@ -517,17 +520,17 @@ async fn stats(State(state): State<AppState>, p: Principal) -> Result<Json<Value
                 }
                 per_person.push((u.display_name.clone(), total));
             }
-            per_person.sort_by(|a, b| b.1.cmp(&a.1));
+            per_person.sort_by_key(|p| std::cmp::Reverse(p.1));
             let by_id: HashMap<&str, &GameSummary> = games.iter().map(|g| (g.id.as_str(), g)).collect();
             playtime.retain(|(id, s)| by_id.contains_key(id.as_str()) && *s > 0);
-            playtime.sort_by(|a, b| b.1.cmp(&a.1));
+            playtime.sort_by_key(|p| std::cmp::Reverse(p.1));
             let most_played: Vec<Value> = playtime
                 .iter()
                 .take(10)
                 .map(|(id, s)| json!({ "id": id, "title": by_id[id.as_str()].title, "seconds": s }))
                 .collect();
             let mut biggest = all.clone();
-            biggest.sort_by(|a, b| b.size_bytes.cmp(&a.size_bytes));
+            biggest.sort_by_key(|g| std::cmp::Reverse(g.size_bytes));
             let biggest: Vec<Value> = biggest.iter().take(10).map(|g| json!({ "id": g.id, "title": g.title, "bytes": g.size_bytes })).collect();
             let rated: Vec<i64> = games.iter().filter_map(|g| g.rating).collect();
             let average = (!rated.is_empty()).then(|| (rated.iter().sum::<i64>() as f64 / rated.len() as f64 + 0.5).floor() as i64);

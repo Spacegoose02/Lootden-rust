@@ -27,6 +27,7 @@ pub mod library;
 pub mod media;
 pub mod metadata;
 pub mod mfa;
+pub mod news;
 pub mod oidc;
 pub mod presence;
 pub mod requests;
@@ -43,6 +44,7 @@ pub mod truckmods;
 pub mod upload;
 mod user_routes;
 pub mod users;
+pub mod versions;
 pub mod webauthn;
 pub mod wishlist;
 pub mod workshop;
@@ -115,6 +117,10 @@ pub struct AppState {
     pub addons: Arc<addons::accounts::Addons>,
     /// Roblox posters, made once per game.
     pub roblox: Arc<roblox::poster::Posters>,
+    /// Steam news, cached per game.
+    pub news: Arc<news::GameUpdates>,
+    /// One update-check pass at a time.
+    pub version_run: Arc<tokio::sync::Mutex<()>>,
     /// One scan at a time; callers that arrive during a scan wait for the next one.
     scan_lock: Arc<tokio::sync::Mutex<()>>,
 }
@@ -139,6 +145,8 @@ impl AppState {
             compat: Default::default(),
             addons: Default::default(),
             roblox: Default::default(),
+            news: Default::default(),
+            version_run: Default::default(),
             emulation: Arc::new(emulation::Emulation::new(config, fetch)),
             metadata: Arc::new(meta),
             downloads: Default::default(),
@@ -255,6 +263,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(integrations::routes())
         .merge(addons::routes::routes())
         .merge(roblox::routes())
+        .merge(versions::routes())
         .merge(extras::routes())
         .merge(truckmods::routes())
         .route("/api/games", get(list_games))
