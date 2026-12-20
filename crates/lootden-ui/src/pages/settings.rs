@@ -271,6 +271,12 @@ pub fn Settings(section: String) -> Element {
                         "downloads" => rsx! { DownloadsSection { say } },
                         "services" => rsx! { ServicesSection { say } },
                         "backups" => rsx! { BackupsSection { say } },
+                        "content" => rsx! {
+                            section { class: "panel",
+                                p { class: "muted small", "News feeds and video rows are edited in the TypeScript app for now; they come here in a later phase." }
+                            }
+                            crate::pages::apps::AdminApps { say }
+                        },
                         _ => rsx! {
                             section { class: "panel",
                                 p { "This section isn't in the new app yet." }

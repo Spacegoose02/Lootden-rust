@@ -668,6 +668,32 @@ For the server routes the emulation and family workstreams merged into main:
   web app does (both are Android/desktop bridge pages).
 - **Apps** stays "not yet": `/api/clients` isn't ported on the server.
 
+### Milestone 8 (2026-12-20): app downloads, Get the app, game panels
+
+- **Server: hosted app downloads** (`clients.rs`, port of `clients/store.ts` and
+  `routes/clients.ts`): `GET/PUT/DELETE /api/clients[/:name]` in `<data>/clients` (signed-in
+  players download, admins upload and delete), `GET /api/clients/source`, and
+  `POST/GET /api/clients/github`: the latest GitHub release fetched in the background, one at
+  a time, with progress; older builds of the same kind are pruned (`outdated`, `build_kind`,
+  `compare_versions`), and once a release was fetched newer ones are fetched by themselves (5
+  minutes after start, then every 12 hours, `main.rs`). Tests: `tests/clients.rs` (the TS
+  `client-prune.test.ts` cases, the ARM and rename labels, and the routes). Not checked yet by
+  `compare-servers.mjs`: add `/api/clients` and `/api/clients/source` to its lists.
+- **Get the app** (`pages/apps.rs`, `/apps`) and **App downloads** in Settings, News & apps
+  (`AdminApps`): upload, Get latest release with progress (picked up again after a reload),
+  remove. News feeds and video rows in that section still say "in the TS app for now".
+- **Game page panels** (`pages/extras.rs`): `JournalPanel` (status, stars, notes, dated
+  entries, time to beat for library games), `AchievementsPanel` (Steam, RetroAchievements,
+  Xbox; Mark as Completed 100%), `ModsPanel` (NexusMods trending), `WorkshopPanel` (browse,
+  search, look up links; admins set a library game's app id and mods folder; adding items to a
+  PC is the desktop app's), `StoreSavesPanel` (a store game's backups: upload a zip, download,
+  delete). Library game pages show journal, achievements, mods and Workshop; store game pages
+  show journal, achievements (Steam, Xbox), saves, Workshop (Steam games) and artwork.
+- **ArtworkPicker** (`pages/game.rs`) is now shared: library games (admins) and store games
+  (`?title=` for games known only by title).
+- Not ported yet: tags and marks (no server routes), the truck mod and Stardew mod panels
+  (large; next PR), local screenshots and play sessions on a game's page.
+
 To check on Underwood-51 (native desktop, needs the GPU):
 
 1. `cargo run -p lootden-desktop --release -- http://localhost:8099` against `--demo`: Home

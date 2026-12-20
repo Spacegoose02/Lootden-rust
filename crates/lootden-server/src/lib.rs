@@ -9,6 +9,7 @@ mod auth_routes;
 pub mod avatars;
 pub mod backups;
 pub mod chat;
+pub mod clients;
 pub mod config;
 pub mod db;
 pub mod demo;
@@ -143,6 +144,8 @@ pub struct AppState {
     pub news: Arc<news::GameUpdates>,
     /// NexusMods' game list and trending mods, cached.
     pub nexus: Arc<nexus::Nexus>,
+    /// The app downloads hosted for players, and the GitHub release fetch.
+    pub clients: Arc<clients::ClientDownloads>,
     /// The Discord webhook's last failure.
     pub discord: Arc<integrations::discord::Discord>,
     /// The Home Assistant (MQTT) link.
@@ -181,6 +184,7 @@ impl AppState {
             roblox: Default::default(),
             news: Default::default(),
             nexus: Default::default(),
+            clients: Arc::new(clients::ClientDownloads::new(&config.data_dir, fetch.clone())),
             discord: Default::default(),
             home_assistant: Default::default(),
             power: Default::default(),
@@ -326,6 +330,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(discover::routes())
         .merge(direct::routes())
         .merge(scans::routes())
+        .merge(clients::routes())
         .route("/api/games", get(list_games))
         .route("/api/home", get(home::home))
         .route(

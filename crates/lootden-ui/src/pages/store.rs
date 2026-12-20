@@ -1,9 +1,10 @@
 //! A game from another store (pages/StoreGame.tsx): its details from IGDB, RAWG or Steam,
-//! Open in the store's launcher, and the person's own title and metadata match.
+//! Open in the store's launcher, the person's own title, metadata match and artwork, their
+//! journal, achievements (Steam, Xbox), save backups, and the Steam Workshop.
 //!
 //! The web has no view of what's installed on this PC (the desktop app's launcher scan), so
-//! Play here always hands over to the store. Not here yet: journal, marks and tags,
-//! achievements, saves, local screenshots, workshop and mod panels, and the artwork picker.
+//! Play here always hands over to the store. Not here yet: marks and tags (no server routes),
+//! local screenshots (the desktop app's), and the truck and Stardew mod panels.
 
 use dioxus::prelude::*;
 use lootden_client::{Client, encode_component, with_query};
@@ -14,6 +15,8 @@ use crate::Route;
 use crate::components::format_playtime;
 use crate::layout::use_me;
 use crate::pages::discover::{GameMedia, listing_date};
+use crate::pages::extras::{AchievementsPanel, JournalPanel, StoreSavesPanel, WorkshopPanel};
+use crate::pages::game::ArtworkPicker;
 
 const ROBLOX: &str = "roblox";
 
@@ -97,6 +100,10 @@ pub fn StoreGame(addon: String, id: String, query: Query) -> Element {
         .join(" · ");
     let launch = game["launchUrl"].as_str().map(String::from);
     let played = game["playtimeSeconds"].as_i64().filter(|n| *n > 0);
+    let journal_key = format!("store:{addon}:{id}");
+    let steam_app = addon == "steam" && !id.is_empty() && id.chars().all(|c| c.is_ascii_digit());
+    let kid = me.user.as_ref().is_some_and(|u| u.kid_mode);
+    let admin = crate::layout::is_admin(&me);
     let open = {
         let client = client.clone();
         let (addon, id, name) = (addon.clone(), id.clone(), name.clone());
@@ -182,8 +189,20 @@ pub fn StoreGame(addon: String, id: String, query: Query) -> Element {
             if *editing.read() && me.user.is_some() {
                 StoreGameEditor { addon: addon.clone(), id: id.clone(), title: title.clone(), detail: d.clone(), on_change: move |v| detail.set(Some(v)) }
             }
+            if me.user.is_some() && !roblox {
+                JournalPanel { game_id: journal_key.clone() }
+            }
+            if me.user.is_some() && (addon == "steam" || addon == "xbox") {
+                AchievementsPanel { path: store_path(&addon, &id, "/achievements", ""), journal_id: Some(journal_key.clone()) }
+            }
             if !info.is_null() {
                 GameMedia { info: info.clone() }
+            }
+            if me.user.is_some() && !roblox {
+                StoreSavesPanel { addon: addon.clone(), id: id.clone(), title: name.clone() }
+            }
+            if steam_app && !kid {
+                WorkshopPanel { base: format!("/api/store-games/steam/{}/workshop", encode_component(&id)), on_steam: true, admin }
             }
         }
     }
@@ -337,6 +356,16 @@ fn StoreGameEditor(addon: String, id: String, title: String, detail: Value, on_c
                         }
                     }
                 }
+            }
+            ArtworkPicker {
+                base: format!("/api/store-games/{}/{}/artwork/", encode_component(&addon), encode_component(&id)),
+                title: title.clone(),
+                cover: detail["coverUrl"].as_str().map(String::from),
+                background: detail["backgroundUrl"].as_str().map(String::from),
+                custom_cover: !detail["custom"]["cover"].is_null(),
+                custom_background: !detail["custom"]["background"].is_null(),
+                reset_label: "Use the found image",
+                on_change: move |v| on_change.call(v),
             }
         }
     }
