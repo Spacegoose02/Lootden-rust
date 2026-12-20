@@ -207,9 +207,9 @@ async fn exports_played_and_installed_games_for_yamtrack() {
     );
     assert_eq!(lines.len(), 2);
     assert!(lines[1].starts_with(",manual,game,"), "{}", lines[1]);
-    assert!(
-        lines[1].ends_with(",In progress,Exported from LootDen,,,90"),
-        "{}",
-        lines[1]
-    );
+    // Played, so "In progress", from the first day it was played, with 90 minutes.
+    let cells: Vec<&str> = lines[1].split(',').collect();
+    assert_eq!(cells[8..10], ["In progress", "Exported from LootDen"]);
+    assert_eq!(cells[10].len(), 10, "a start date: {}", lines[1]);
+    assert_eq!(cells[12], "90");
 }
