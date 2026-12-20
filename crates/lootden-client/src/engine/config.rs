@@ -20,6 +20,10 @@ pub struct ClientConfig {
     pub seven_zip_path: String,
     /// Keep archives after a successful unpack (default false = delete them).
     pub keep_archives: bool,
+    /// More folders games live in besides installDir (games moved to another drive), like the
+    /// TS desktop app's libraryDirs. Each drive's "Games" folder is searched without being listed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub library_dirs: Vec<String>,
 }
 
 pub const CONFIG_KEYS: [&str; 5] = ["serverUrl", "apiToken", "installDir", "sevenZipPath", "keepArchives"];
@@ -36,6 +40,7 @@ impl Default for ClientConfig {
             },
             seven_zip_path: String::new(),
             keep_archives: false,
+            library_dirs: Vec::new(),
         }
     }
 }
@@ -108,6 +113,61 @@ fn load_from(path: &Path, env: impl Fn(&str) -> Option<String>) -> Result<Client
     Ok(config)
 }
 
+impl ClientConfig {
+    /// Every folder to look for installed games in: installDir, libraryDirs, then each drive's
+    /// "Games" folder that exists (TS desktop `searchDirs`). Duplicates are left out.
+    pub fn search_dirs(&self) -> Vec<PathBuf> {
+        let guesses = super::drives::list_drives()
+            .into_iter()
+            .map(|d| Path::new(&d.path).join("Games"))
+            .filter(|d| d.is_dir());
+        let mut out: Vec<PathBuf> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let listed =
+            std::iter::once(PathBuf::from(&self.install_dir)).chain(self.library_dirs.iter().map(PathBuf::from));
+        for d in listed.chain(guesses) {
+            let k = std::path::absolute(&d)
+                .unwrap_or(d.clone())
+                .to_string_lossy()
+                .to_lowercase();
+            if seen.insert(k) {
+                out.push(d);
+            }
+        }
+        out
+    }
+}
+
+/// Remembers another folder games live in (after moving one there), keeping the rest of the file.
+pub fn add_library_dir(dir: &Path) -> Result<()> {
+    add_library_dir_to(&config_path(), dir)
+}
+
+fn add_library_dir_to(path: &Path, dir: &Path) -> Result<()> {
+    let mut current: Map<String, Value> = std::fs::read_to_string(path)
+        .ok()
+        .and_then(|t| serde_json::from_str(t.trim_start_matches('\u{feff}')).ok())
+        .unwrap_or_default();
+    let dir = dir.to_string_lossy().into_owned();
+    let list = current.entry("libraryDirs").or_insert_with(|| Value::Array(vec![]));
+    if !list.is_array() {
+        *list = Value::Array(vec![]);
+    }
+    let items = list.as_array_mut().expect("an array");
+    if items
+        .iter()
+        .any(|v| v.as_str().is_some_and(|s| s.eq_ignore_ascii_case(&dir)))
+    {
+        return Ok(());
+    }
+    items.push(Value::String(dir));
+    if let Some(d) = path.parent() {
+        std::fs::create_dir_all(d)?;
+    }
+    std::fs::write(path, super::pretty_json(&Value::Object(current)))?;
+    Ok(())
+}
+
 /// Saves one setting, keeping whatever else the file holds.
 pub fn save_config_value(key: &str, value: &str) -> Result<()> {
     save_to(&config_path(), key, value)
@@ -164,5 +224,19 @@ mod tests {
         assert_eq!(load_from(&path, env).unwrap().api_token, "gmt_x");
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("\"keepArchives\": true"), "{text}");
+    }
+
+    #[test]
+    fn remembers_folders_games_were_moved_to_once_each() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.json");
+        save_to(&path, "installDir", "/games").unwrap();
+        add_library_dir_to(&path, Path::new("/mnt/d/Games")).unwrap();
+        add_library_dir_to(&path, Path::new("/mnt/d/Games")).unwrap();
+        let c = load_from(&path, |_| None).unwrap();
+        assert_eq!(c.install_dir, "/games");
+        assert_eq!(c.library_dirs, ["/mnt/d/Games"]);
+        let dirs = c.search_dirs();
+        assert_eq!(dirs[..2], [PathBuf::from("/games"), PathBuf::from("/mnt/d/Games")]);
     }
 }
