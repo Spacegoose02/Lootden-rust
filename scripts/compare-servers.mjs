@@ -545,7 +545,7 @@ async function adminRoutes(base, token) {
     "/api/chat",
     "/api/denduty",
     "/api/news/feeds",
-    ...LIBRARY_ROUTES,
+    ...PLAY_ROUTES,
     "/api/alerts",
     "/api/emulation/bios",
     "/api/emulation/ps2-browser",
@@ -553,6 +553,11 @@ async function adminRoutes(base, token) {
     "/api/store-games/custom",
     "/api/truck-mod-list",
     "/api/truck-load-orders",
+    // Wishlist prices, Discord and Home Assistant (PR #17).
+    "/api/wishlist/prices",
+    "/api/discord",
+    "/api/homeassistant",
+    "/api/homeassistant/pcs",
   ];
   const games = (await api(base, "GET", "/api/games", { token })).json ?? [];
   for (const g of games) list.push(`/api/games/${g.id}`, `/api/games/${g.id}/cover`, `/api/games/${g.id}/files/0`);
@@ -568,7 +573,7 @@ async function adminRoutes(base, token) {
 }
 
 /** Library extras, emulation, saves and add-ons everyone's apps ask for (no network lookups). */
-const LIBRARY_ROUTES = [
+const PLAY_ROUTES = [
   "/api/emulation",
   "/api/recomps",
   "/api/saves",
@@ -601,7 +606,7 @@ const FAMILY_ROUTES = [
 
 /** What a kid's app asks for, and an admin-only route the kid must be refused. */
 async function kidRoutes(base, token) {
-  const list = ["/api/me", "/api/me/games", "/api/games", "/api/genres", "/api/platforms", "/api/library/stats", "/api/users", "/api/connectors", ...FAMILY_ROUTES, ...LIBRARY_ROUTES, "/api/chat", "/api/pcs", "/api/alerts", "/api/emulation/bios"];
+  const list = ["/api/me", "/api/me/games", "/api/games", "/api/genres", "/api/platforms", "/api/library/stats", "/api/users", "/api/connectors", ...FAMILY_ROUTES, ...PLAY_ROUTES, "/api/chat", "/api/pcs", "/api/alerts", "/api/emulation/bios", "/api/wishlist/prices"];
   const games = (await api(base, "GET", "/api/games", { token })).json ?? [];
   for (const g of games) list.push(`/api/games/${g.id}`, `/api/games/${g.id}/lock`, `/api/games/${g.id}/sessions`);
   return list;
