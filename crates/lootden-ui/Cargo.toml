@@ -30,7 +30,7 @@ web-sys = { version = "0.3", optional = true, features = [
     "Event", "EventInit", "EventTarget", "FocusOptions", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollBehavior",
     "HtmlSelectElement", "HtmlInputElement", "HtmlTextAreaElement", "HtmlOptionElement", "HtmlOptionsCollection",
     "Navigator", "Crypto", "Gamepad", "GamepadButton", "GamepadMappingType", "Performance", "Clipboard",
-    "HtmlIFrameElement", "Blob", "BlobPropertyBag", "EventSource",
+    "HtmlIFrameElement", "Blob", "BlobPropertyBag", "EventSource", "ServiceWorkerContainer", "PointerEvent", "PointerEventInit",
 ] }
 js-sys = { version = "0.3", optional = true }
 wasm-bindgen = { version = "0.2", optional = true }

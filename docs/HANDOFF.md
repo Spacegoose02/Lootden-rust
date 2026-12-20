@@ -938,6 +938,20 @@ For the server routes the emulation and family workstreams merged into main:
   the torrent client); wishlist alerts once per release; a run every 30 minutes. UI: Settings,
   Release sources and Discover's "From your sources". Tests: `tests/sources.rs`.
 
+### Milestone 11 (2026-12-20): PARITY sweep, part 2
+
+- **Install as an app** (`pwa.rs`, `assets/pwa/`): `/manifest.webmanifest` (TS `brand.ts`
+  values), `/sw.js` (the TS service worker, no-cache) and the icons, copied from the TS
+  `packages/web/public`. The web page links them in `lib.rs` and registers the service worker
+  in release builds on a secure origin (`main.rs`).
+- **Trailer previews and attract mode** (`lootden-ui/src/preview.rs`): resting the mouse (or
+  the controller's selection) on a game card for 0.9 s plays its trailer muted over the cover
+  (`/api/games/:id/preview`, asked once per game per page load); after 2/5/10/20 idle minutes
+  with a controller, trailers from the library play full screen until any key, pointer or pad
+  input. Settings, Appearance has the Video previews toggle and the attract mode choice
+  (`gm-media-prefs`, as TS). Off when the system asks for reduced motion, and off on the
+  desktop renderer (no video or frames in Blitz).
+
 To check on Underwood-51 (native desktop, needs the GPU):
 
 1. `cargo run -p lootden-desktop --release -- http://localhost:8099` against `--demo`: Home
