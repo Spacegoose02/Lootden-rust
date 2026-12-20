@@ -79,9 +79,9 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 ### Other stores and streaming
 
-- [ ] More stores: Amazon Games, Battle.net, the Rockstar Games Launcher and the Riot Client's installed games show up and start from LootDen; Humble Bundle (DRM-f...
+- [~] (Server done: Humble Bundle, PlayStation and Xbox console add-ons; the desktop launchers' installed games are the desktop client's.) More stores: Amazon Games, Battle.net, the Rockstar Games Launcher and the Riot Client's installed games show up and start from LootDen; Humble Bundle (DRM-f...
 - [ ] Stream to the TV: with Sunshine on the gaming PC, LootDen adds its games to Sunshine; a TV PC or laptop with Moonlight gets a 📺 Stream button on game pages.
-- [ ] Xbox remote play: stream the games on your own Xbox to the desktop app, in LootDen's own player.
+- [~] (Server done: the Xbox console add-on and its Play remotely links; the player is the desktop app's.) Xbox remote play: stream the games on your own Xbox to the desktop app, in LootDen's own player.
 
 ### Wishlist, downloads and backups
 
@@ -119,22 +119,27 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### addons.ts
 
-- [ ] `GET /api/addons`
-- [ ] `POST /api/addons/:id/sync`
-- [ ] `DELETE /api/addons/:id/account`
-- [ ] `PUT /api/addons/:id`
-- [ ] `POST /api/addons/steam/signin`
-- [ ] `GET /api/store-games`
-- [ ] `GET /api/store-games/plays`
-- [ ] `POST /api/store-games/:addon/:externalId/played`
-- [ ] `GET /api/store-games/custom`
-- [ ] `GET /api/store-games/:addon/:externalId`
-- [ ] `PUT /api/store-games/:addon/:externalId`
-- [ ] `POST /api/store-games/:addon/:externalId/refresh`
-- [ ] `GET /api/store-games/:addon/:externalId/matches`
-- [ ] `GET /api/store-games/:addon/:externalId/artwork/:kind`
-- [ ] `PUT /api/store-games/:addon/:externalId/artwork/:kind`
-- [ ] `DELETE /api/store-games/:addon/:externalId/artwork/:kind`
+- [x] `GET /api/addons`
+- [x] `PUT /api/addons/:id/account`
+- [x] `PUT /api/addons/:id/shared`
+- [x] `GET /api/addons/steam/signin/callback`
+- [x] `POST /api/addons/:id/sync`
+- [x] `DELETE /api/addons/:id/account`
+- [x] `PUT /api/addons/:id`
+- [x] `POST /api/addons/steam/signin`
+- [x] `GET /api/store-games`
+- [x] `GET /api/store-games/plays`
+- [x] `POST /api/store-games/:addon/:externalId/played`
+- [x] `GET /api/store-games/custom`
+- [x] `GET /api/store-games/:addon/:externalId`
+- [x] `GET /api/store-games/:addon/:externalId/cover`
+- [x] `GET /api/store-games/:addon/:externalId/background`
+- [x] `PUT /api/store-games/:addon/:externalId`
+- [x] `POST /api/store-games/:addon/:externalId/refresh`
+- [x] `GET /api/store-games/:addon/:externalId/matches`
+- [x] `GET /api/store-games/:addon/:externalId/artwork/:kind`
+- [x] `PUT /api/store-games/:addon/:externalId/artwork/:kind`
+- [x] `DELETE /api/store-games/:addon/:externalId/artwork/:kind`
 
 ### arcade.ts
 
@@ -455,14 +460,14 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### roblox.ts
 
-- [ ] `GET /api/roblox`
-- [ ] `POST /api/roblox/lookup`
-- [ ] `POST /api/roblox`
-- [ ] `PUT /api/roblox/:id`
-- [ ] `PUT /api/roblox/:id/cover`
-- [ ] `DELETE /api/roblox/:id/cover`
-- [ ] `POST /api/roblox/:id/refresh`
-- [ ] `DELETE /api/roblox/:id`
+- [x] `GET /api/roblox`
+- [x] `POST /api/roblox/lookup`
+- [x] `POST /api/roblox`
+- [x] `PUT /api/roblox/:id`
+- [x] `PUT /api/roblox/:id/cover`
+- [x] `DELETE /api/roblox/:id/cover`
+- [x] `POST /api/roblox/:id/refresh`
+- [x] `DELETE /api/roblox/:id`
 
 ### saves.ts
 

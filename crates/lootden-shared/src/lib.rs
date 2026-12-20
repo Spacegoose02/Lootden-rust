@@ -5,6 +5,7 @@
 //! The helpers ([`archives`], [`packages`], [`platforms`]) are ports of the TS shared
 //! package's pure functions; keep them in step with it.
 
+pub mod addons;
 pub mod archives;
 pub mod collate;
 pub mod emulation;
@@ -19,6 +20,7 @@ pub mod platforms;
 pub mod presence;
 pub mod raccoon;
 pub mod recomps;
+pub mod roblox;
 pub mod romcheck;
 pub mod stardewmods;
 pub mod truckmods;
