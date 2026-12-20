@@ -10,6 +10,7 @@ use lootden_client::{Client, encode_component, with_query};
 use lootden_shared::platform_info;
 use serde_json::{Value, json};
 
+use crate::Select;
 use crate::components::format_bytes;
 use crate::layout::{is_admin, use_me};
 use crate::pages::settings::ConfirmButton;
@@ -254,11 +255,14 @@ fn AddRecomp(consoles: Vec<(String, String)>, on_added: Callback<()>) -> Element
             }
             div { class: "inline",
                 input { value: "{repo}", placeholder: "https://github.com/owner/name", aria_label: "GitHub link", oninput: move |e| repo.set(e.value()) }
-                select { aria_label: "Console", onchange: move |e| platform.set(e.value()),
-                    option { value: "", selected: platform.read().is_empty(), "Console…" }
-                    for (id , n) in consoles {
-                        option { key: "{id}", value: "{id}", selected: *platform.read() == id, "{n}" }
-                    }
+                Select {
+                    aria_label: "Console",
+                    value: platform.read().clone(),
+                    options: [(String::new(), "Console…".to_string())]
+                        .into_iter()
+                        .chain(consoles.iter().map(|(id, n)| (id.to_string(), n.to_string())))
+                        .collect::<Vec<_>>(),
+                    onchange: move |v| platform.set(v),
                 }
                 input { value: "{title}", placeholder: "Game title, e.g. NBA Street Vol. 2", aria_label: "Game title", oninput: move |e| title.set(e.value()) }
                 input { value: "{name}", placeholder: "Name (optional)", aria_label: "Recomp name", oninput: move |e| name.set(e.value()) }
@@ -387,11 +391,14 @@ fn ServerBios(data: Value, on_change: Callback<()>) -> Element {
                 "Upload BIOS and firmware files dumped from your own consoles once, and every PC can fetch them with \"Get BIOS files from the server\". They're only shared with signed-in players."
             }
             div { class: "inline",
-                select { aria_label: "Emulator", onchange: move |e| emulator.set(e.value()),
-                    option { value: "", "Work out the emulator from the file name" }
-                    for (id , n) in names.clone() {
-                        option { key: "{id}", value: "{id}", selected: *emulator.read() == id, "{n}" }
-                    }
+                Select {
+                    aria_label: "Emulator",
+                    value: emulator.read().clone(),
+                    options: [(String::new(), "Work out the emulator from the file name".to_string())]
+                        .into_iter()
+                        .chain(names.iter().map(|(id, n)| (id.to_string(), n.to_string())))
+                        .collect::<Vec<_>>(),
+                    onchange: move |v| emulator.set(v),
                 }
                 label { class: "button primary", aria_disabled: b,
                     "Upload BIOS files"

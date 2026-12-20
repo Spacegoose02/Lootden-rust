@@ -50,6 +50,7 @@ this file tracks phases.
 
 ## Phase 4. Desktop app (3 to 5 weeks)
 
+- [x] Step 1: the Phase 2 desktop checks on Underwood-51, two renderer crashes and the idle redraw loop fixed (patched Blitz crates), first frame ~0.72 s (was ~1.15 s), drop-downs on the native renderer
 - [ ] Move button on an installed game's page (engine done: `engine::mover`)
 - [ ] Native window, tray, gamepad (gilrs), handheld mode, auto-update, offline library
 - [ ] Windows and Linux packages

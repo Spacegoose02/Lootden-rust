@@ -24,8 +24,8 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 ### Web UI
 
 - [~] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), Profile, Updates, Downloads, Emulation, Requests, Wishlist, Game night, Family wall, Library Shelves, Family, Backlog and Stats tabs, Discover, the release calendar, News and videos, admins' alerts bell, store game pages (with journal, achievements, saves, Workshop, artwork), emulator and BIOS setup, in-browser play, Get the app, real URLs and keyboard/controller navigation, in the Rust web build. Not yet: the truck mod list and load order (they show "isn't in the new app yet"), favourites/hidden/tags, bulk edit, store games, the More menu's width fitting._
-- [x] (Rust web UI: `preview.rs`; the native desktop renderer has no video.) Video previews and attract mode: resting on a game in the library plays its trailer muted (from Steam, IGDB or RAWG), and its page shows the trailer.
-- [~] Other languages (`crates/lootden-ui/src/i18n/`; shell, sign-in, Settings done): menus and the main pages in Spanish, French, German or Portuguese, picked per device under Settings, Appearance (the default follows the dev...
+- [x] (Rust web UI: `preview.rs`; server `/api/games/:id/preview`; the native desktop renderer has no video.) Video previews and attract mode: resting on a game in the library plays its trailer muted (from Steam, IGDB or RAWG), and its page shows the trailer.
+- [x] Other languages (`crates/lootden-ui/src/i18n/`; strings of features not ported yet, like the in-game menu and attract mode, go through `t()` when they land): menus and the main pages in Spanish, French, German or Portuguese, picked per device under Settings, Appearance (the default follows the dev...
 - [x] (Rust: `pwa.rs`.) Install it as an app: on a phone or PC, Add to Home Screen or Install app in the browser menu.
 
 ### Desktop app (Windows and Linux)
@@ -93,7 +93,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 ### Bandit (AI helper)
 
-- [x] _(Rust: server and web panel. Browser-checked against a stand-in API (`ANTHROPIC_BASE_URL`, screenshots `docs/phase-2/web-bandit-*.png`); compare-servers matches the TS server on every GET route. Controller X belongs to the desktop thread.)_ Bandit, an AI gaming helper (a raccoon, of course) in the corner of every page: tips and hints for the game you're looking at, with kid-safe answers on kid p...
+- [~] _(Server done, branch `bandit`: settings, per-person switches and limits, budget, usage, streaming chat, web search, actions, and his answers in the Dendrop chat channel. Web panel done too: corner chat, Profile switch, Settings and usage. Left: a browser check, compare-servers on ai-base, and controller X.)_ Bandit, an AI gaming helper (a raccoon, of course) in the corner of every page: tips and hints for the game you're looking at, with kid-safe answers on kid p...
 
 ### Chat, smart home and alerts
 

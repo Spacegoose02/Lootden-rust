@@ -128,7 +128,7 @@ pub fn StoreGame(addon: String, id: String, query: Query) -> Element {
     rsx! {
         article { class: "detail store-game",
             if let Some(bg) = d["backgroundUrl"].as_str() {
-                div { class: "detail-bg wide", style: "background-image: url(\"{client.url(bg)}\")" }
+                div { class: "detail-bg wide", style: crate::components::art_style(&client.url(bg)) }
             }
             div { class: "detail-head", "data-nav-zone": "",
                 match d["coverUrl"].as_str() {

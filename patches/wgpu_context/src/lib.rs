@@ -54,13 +54,33 @@ impl WGPUContext {
         extra_features: Option<Features>,
         override_limits: Option<Limits>,
     ) -> Self {
-        Self {
-            instance: Instance::new(&wgpu::InstanceDescriptor {
-                backends: wgpu::Backends::from_env().unwrap_or_default(),
+        let new_instance = |backends: wgpu::Backends| {
+            Instance::new(&wgpu::InstanceDescriptor {
+                backends,
                 flags: wgpu::InstanceFlags::from_build_config().with_env(),
                 backend_options: wgpu::BackendOptions::from_env_or_default(),
                 memory_budget_thresholds: wgpu::MemoryBudgetThresholds::default(),
-            }),
+            })
+        };
+        // LootDen patch: on Windows, start with Vulkan alone. With every backend on, wgpu
+        // also brings up DX12 and GL just to pick Vulkan in the end (~0.4 s more to the first
+        // frame on Underwood-51), and if it picked DX12, vello's shaders take ~4 s to compile
+        // there. PCs without a Vulkan driver (remote desktops, VMs) get every backend as before.
+        // WGPU_BACKEND still decides when it is set.
+        let instance = match wgpu::Backends::from_env() {
+            Some(b) => new_instance(b),
+            None if cfg!(windows) => {
+                let vulkan = new_instance(wgpu::Backends::VULKAN);
+                if vulkan.enumerate_adapters(wgpu::Backends::VULKAN).is_empty() {
+                    new_instance(wgpu::Backends::default())
+                } else {
+                    vulkan
+                }
+            }
+            None => new_instance(wgpu::Backends::default()),
+        };
+        Self {
+            instance,
             device_pool: Vec::new(),
             extra_features,
             override_limits,

@@ -392,8 +392,8 @@ pub fn native_stylesheet(css: &str) -> String {
         .replace("html[data-", ".ld-root[data-")
 }
 
-/// Settings, You, Appearance (ControllerSettings.tsx `AppearanceSettings`): the language, video
-/// previews, the banner size and the theme picker.
+/// Settings, You, Appearance (ControllerSettings.tsx `AppearanceSettings`): the language, the
+/// banner size and the theme picker, and video previews.
 #[component]
 pub fn AppearanceSettings() -> Element {
     let look = use_context::<Appearance>();

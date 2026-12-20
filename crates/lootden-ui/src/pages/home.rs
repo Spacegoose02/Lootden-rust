@@ -126,7 +126,7 @@ pub fn Home() -> Element {
         }
         if let Some(c) = continued {
             section { class: "row",
-                h2 { "Continue playing" }
+                h2 { {crate::t("Continue playing")} }
                 div { class: "row-track",
                     for g in c.games.iter().take(20) {
                         GameCard { key: "{g.summary.id}", game: g.summary.clone() }
@@ -137,7 +137,7 @@ pub fn Home() -> Element {
         if let Some(i) = installed {
             section { class: "row row-installed",
                 div { class: "row-head",
-                    h2 { "Installed" }
+                    h2 { {crate::t("Installed")} }
                     Link { to: Route::library(&[("tab", "installed")]), class: "muted small", "All installed" }
                 }
                 div { class: "row-track",
@@ -150,7 +150,7 @@ pub fn Home() -> Element {
         if let Some(t) = together {
             section { class: "row",
                 div { class: "row-head",
-                    h2 { "👥 Play together" }
+                    h2 { "👥 " {crate::t("Play together")} }
                     span { class: "muted small row-sub", "Couch co-op, split screen and party games" }
                     Link { to: Route::library(&[("tab", "all"), ("together", "any")]), class: "muted small", "All of them" }
                 }
@@ -192,7 +192,7 @@ fn Featured(featured: Vec<FeaturedGame>, poster: String) -> Element {
         section { class: "hero hero-{poster}",
             div {
                 class: if wide { "hero-bg wide" } else { "hero-bg" },
-                style: art.map(|a| format!("background-image: url(\"{a}\")")),
+                style: art.map(|a| crate::components::banner_art_style(&a)),
             }
             // Every featured game is laid out in the same spot and only the current one shows, so
             // the banner is as tall as the tallest and the page doesn't jump when it changes.
@@ -265,7 +265,7 @@ fn ResumeHero(game: ResumeGame) -> Element {
     .collect::<Vec<_>>()
     .join(" · ");
     rsx! {
-        section { class: if plain { "console-hero plain" } else { "console-hero" }, aria_label: "Continue playing",
+        section { class: if plain { "console-hero plain" } else { "console-hero" }, aria_label: crate::t("Continue playing"),
             if let Some(a) = art {
                 div {
                     class: if cover_only { "console-hero-art cover" } else { "console-hero-art" },
@@ -273,14 +273,14 @@ fn ResumeHero(game: ResumeGame) -> Element {
                 }
             }
             div { class: "console-hero-body",
-                p { class: "eyebrow", "Continue playing" }
+                p { class: "eyebrow", {crate::t("Continue playing")} }
                 h1 { "{g.title}" }
                 p { class: "console-hero-meta", "{meta}" }
                 div { class: "console-hero-actions",
                     // Playing from here comes with installs in the desktop app (Phase 3).
                     Link { to: Route::game(&g.id), class: "button primary play-big", "Open" }
                     Link { to: Route::game(&g.id), class: "button glass", "Details" }
-                    Link { to: Route::library(&[("tab", "installed")]), class: "button glass", "Library" }
+                    Link { to: Route::library(&[("tab", "installed")]), class: "button glass", {crate::t("Library")} }
                 }
             }
         }
