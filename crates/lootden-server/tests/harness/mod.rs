@@ -158,6 +158,15 @@ impl TestApp {
 
     /// An account with an API token; answers the Authorization header value.
     pub async fn person(&self, username: &str, role: Role) -> String {
+        self.person_with(username, role, false).await
+    }
+
+    /// A kid profile (only kid-safe games, no grown-up features).
+    pub async fn kid(&self, username: &str) -> String {
+        self.person_with(username, Role::User, true).await
+    }
+
+    pub async fn person_with(&self, username: &str, role: Role, kid_mode: bool) -> String {
         let mut chars = username.chars();
         let display = chars
             .next()
@@ -169,6 +178,7 @@ impl TestApp {
                     username: username.into(),
                     display_name: display,
                     role: Some(role),
+                    kid_mode,
                     ..Default::default()
                 },
                 Some("password123".into()),
@@ -192,4 +202,52 @@ impl TestApp {
     pub async fn game(&self, f: impl Fn(&GameSummary) -> bool) -> GameSummary {
         self.games().await.into_iter().find(|g| f(g)).expect("no such game")
     }
+}
+
+/// A small zip, deflated, the way Nexus mods come (the TS tests' `makeZip`).
+pub fn make_zip(files: &[(&str, &str)]) -> Vec<u8> {
+    use std::io::Write;
+    let (mut locals, mut centrals) = (Vec::new(), Vec::new());
+    let mut offset = 0u32;
+    for (name, text) in files {
+        let data = text.as_bytes();
+        let mut enc = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+        enc.write_all(data).unwrap();
+        let packed = enc.finish().unwrap();
+        let crc = crc32fast::hash(data);
+        let n = name.as_bytes();
+        let mut local = vec![0u8; 30];
+        local[0..4].copy_from_slice(&0x0403_4b50u32.to_le_bytes());
+        local[4..6].copy_from_slice(&20u16.to_le_bytes());
+        local[6..8].copy_from_slice(&0x800u16.to_le_bytes());
+        local[8..10].copy_from_slice(&8u16.to_le_bytes());
+        local[14..18].copy_from_slice(&crc.to_le_bytes());
+        local[18..22].copy_from_slice(&(packed.len() as u32).to_le_bytes());
+        local[22..26].copy_from_slice(&(data.len() as u32).to_le_bytes());
+        local[26..28].copy_from_slice(&(n.len() as u16).to_le_bytes());
+        let mut central = vec![0u8; 46];
+        central[0..4].copy_from_slice(&0x0201_4b50u32.to_le_bytes());
+        central[4..6].copy_from_slice(&20u16.to_le_bytes());
+        central[6..8].copy_from_slice(&20u16.to_le_bytes());
+        central[8..10].copy_from_slice(&0x800u16.to_le_bytes());
+        central[10..12].copy_from_slice(&8u16.to_le_bytes());
+        central[16..20].copy_from_slice(&crc.to_le_bytes());
+        central[20..24].copy_from_slice(&(packed.len() as u32).to_le_bytes());
+        central[24..28].copy_from_slice(&(data.len() as u32).to_le_bytes());
+        central[28..30].copy_from_slice(&(n.len() as u16).to_le_bytes());
+        central[42..46].copy_from_slice(&offset.to_le_bytes());
+        offset += (30 + n.len() + packed.len()) as u32;
+        locals.extend(local);
+        locals.extend(n);
+        locals.extend(packed);
+        centrals.extend(central);
+        centrals.extend(n);
+    }
+    let mut end = vec![0u8; 22];
+    end[0..4].copy_from_slice(&0x0605_4b50u32.to_le_bytes());
+    end[8..10].copy_from_slice(&(files.len() as u16).to_le_bytes());
+    end[10..12].copy_from_slice(&(files.len() as u16).to_le_bytes());
+    end[12..16].copy_from_slice(&(centrals.len() as u32).to_le_bytes());
+    end[16..20].copy_from_slice(&offset.to_le_bytes());
+    [locals, centrals, end].concat()
 }

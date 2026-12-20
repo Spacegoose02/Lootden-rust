@@ -36,6 +36,7 @@ reqwest = { workspace = true, features = ["rustls-tls", "stream"] }
 md-5 = "0.10"
 flate2 = "1"
 crc32fast = "1"
+url = "2"
 futures-util = "0.3"
 
 [dev-dependencies]

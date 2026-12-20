@@ -19,7 +19,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 - [ ] Manuals: PDFs that come with a game show as "Read the manual" on its page and open full screen (B closes them).
 - [ ] Organizing: your own tags and custom fields (like "Mods installed"), favourites, hiding games, and Select… on the Library page to tag, favourite, hide, set a...
 - [ ] Admins can delete a game from its page.
-- [ ] Steam Workshop items for PC games, added to the game's mods folder by the desktop app (games whose Workshop allows anonymous downloads).
+- [~] (Server done: settings, item lookup and browsing; adding them is the desktop client's.) Steam Workshop items for PC games, added to the game's mods folder by the desktop app (games whose Workshop allows anonymous downloads).
 
 ### Web UI
 
@@ -56,7 +56,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 - [~] Emulation: console games in their own section. (Server: systems, emulators, BIOS uploads, in-browser play pages, PS2 via TabStationToo, PS3 licences, linked arcade races; the UI comes in Phase 2.)
 - [~] (Server done: DATs, checks, results; the badge waits for the UI.) ROM checks: upload No-Intro and Redump DATs under Emulation, Emulators and BIOS, and each console game gets a "Verified dump" badge when its files match a kn...
-- [ ] Save states follow you: in the browser player, Save State and Load State use a slot on your profile, so a state saved on the laptop loads on the TV.
+- [~] (Server done: `runner=state:browser` backups kept apart.) Save states follow you: in the browser player, Save State and Load State use a slot on your profile, so a state saved on the laptop loads on the TV.
 - [~] (Server done: list, admin-added recomps, GitHub release cache; installing them is the desktop client's.) Recomps: native PC versions of console games (Zelda 64: Recompiled, Star Fox 64: Recompiled).
 
 ### Family, kids and PCs
@@ -72,8 +72,8 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 ### Saves, achievements and play history
 
-- [ ] Save backups to the server when a game closes, restored on another PC.
-- [ ] Save backups for other stores' games: the app finds Steam, GOG, Epic, Rockstar and other games' saves through Ludusavi's list of save locations, backs them u...
+- [~] (Server done: backups per player, pruning, save paths with PCGamingWiki suggestions; the backing up is the desktop client's.) Save backups to the server when a game closes, restored on another PC.
+- [~] (Server done: Ludusavi manifest lookups and store-game backups.) Save backups for other stores' games: the app finds Steam, GOG, Epic, Rockstar and other games' saves through Ludusavi's list of save locations, backs them u...
 - [ ] Game achievements from Steam, Xbox (OpenXBL) and RetroAchievements (for emulated games) on each game's page, with rarity, a profile summary and a family "Ach...
 - [ ] Play history: every session per game (when, which PC, how long), and charts of play time per day, weekday, hour, genre and PC on Library, Stats.
 
@@ -464,19 +464,19 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### saves.ts
 
-- [ ] `GET /api/saves`
-- [ ] `GET /api/games/:id/saves`
-- [ ] `POST /api/games/:id/saves`
-- [ ] `GET /api/games/:id/saves/:saveId`
-- [ ] `DELETE /api/games/:id/saves/:saveId`
-- [ ] `POST /api/games/:id/saves/failed`
-- [ ] `PUT /api/games/:id/save-path`
-- [ ] `GET /api/games/:id/save-path/suggest`
-- [ ] `GET /api/store-games/:addon/:id/save-paths`
-- [ ] `GET /api/store-games/:addon/:id/saves`
-- [ ] `POST /api/store-games/:addon/:id/saves`
-- [ ] `GET /api/store-games/:addon/:id/saves/:saveId`
-- [ ] `DELETE /api/store-games/:addon/:id/saves/:saveId`
+- [x] `GET /api/saves`
+- [x] `GET /api/games/:id/saves`
+- [x] `POST /api/games/:id/saves`
+- [x] `GET /api/games/:id/saves/:saveId`
+- [x] `DELETE /api/games/:id/saves/:saveId`
+- [~] `POST /api/games/:id/saves/failed` _(answers like TS; the admin alert waits for the alerts module)_
+- [x] `PUT /api/games/:id/save-path`
+- [x] `GET /api/games/:id/save-path/suggest`
+- [x] `GET /api/store-games/:addon/:id/save-paths`
+- [x] `GET /api/store-games/:addon/:id/saves`
+- [x] `POST /api/store-games/:addon/:id/saves`
+- [x] `GET /api/store-games/:addon/:id/saves/:saveId`
+- [x] `DELETE /api/store-games/:addon/:id/saves/:saveId`
 
 ### screenshots.ts
 
@@ -503,32 +503,33 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### stardewmods.ts
 
-- [ ] `GET /api/stardew-mods`
-- [ ] `POST /api/stardew-mods`
-- [ ] `GET /api/stardew-mods/:id/file`
-- [ ] `PATCH /api/stardew-mods/:id`
-- [ ] `DELETE /api/stardew-mods/:id`
-- [ ] `PUT /api/stardew-mods/report`
-- [ ] `DELETE /api/stardew-mods/pcs/:device`
+- [x] `GET /api/stardew-mods`
+- [x] `POST /api/stardew-mods`
+- [x] `GET /api/stardew-mods/:id/file`
+- [x] `PATCH /api/stardew-mods/:id`
+- [x] `DELETE /api/stardew-mods/:id`
+- [x] `PUT /api/stardew-mods/report`
+- [x] `DELETE /api/stardew-mods/pcs/:device`
 
 ### truckmodlist.ts
 
-- [ ] `GET /api/truck-mod-list`
-- [ ] `POST /api/truck-mod-list/import`
-- [ ] `POST /api/truck-mod-list/workshop`
-- [ ] `POST /api/truck-mod-list/check-workshop`
-- [ ] `DELETE /api/truck-mod-list/:id`
-- [ ] `GET /api/truck-load-orders`
-- [ ] `PUT /api/truck-load-orders`
-- [ ] `DELETE /api/truck-load-orders/:id`
+- [x] `GET /api/truck-mod-list`
+- [x] `POST /api/truck-mod-list/import`
+- [x] `POST /api/truck-mod-list/workshop`
+- [x] `POST /api/truck-mod-list/check-workshop`
+- [x] `PATCH /api/truck-mod-list/:id`
+- [x] `DELETE /api/truck-mod-list/:id`
+- [x] `GET /api/truck-load-orders`
+- [x] `PUT /api/truck-load-orders`
+- [x] `DELETE /api/truck-load-orders/:id`
 
 ### truckmods.ts
 
-- [ ] `GET /api/truck-mods`
-- [ ] `POST /api/truck-mods`
-- [ ] `GET /api/truck-mods/:id/file`
-- [ ] `PATCH /api/truck-mods/:id`
-- [ ] `DELETE /api/truck-mods/:id`
+- [x] `GET /api/truck-mods`
+- [x] `POST /api/truck-mods`
+- [x] `GET /api/truck-mods/:id/file`
+- [x] `PATCH /api/truck-mods/:id`
+- [x] `DELETE /api/truck-mods/:id`
 
 ### users.ts
 
@@ -567,8 +568,8 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### workshop.ts
 
-- [ ] `GET /api/games/:id/workshop`
-- [ ] `PUT /api/games/:id/workshop`
-- [ ] `GET /api/games/:id/workshop/items`
-- [ ] `GET /api/store-games/steam/:appId/workshop`
-- [ ] `GET /api/store-games/steam/:appId/workshop/items`
+- [x] `GET /api/games/:id/workshop`
+- [x] `PUT /api/games/:id/workshop`
+- [x] `GET /api/games/:id/workshop/items`
+- [x] `GET /api/store-games/steam/:appId/workshop`
+- [x] `GET /api/store-games/steam/:appId/workshop/items`

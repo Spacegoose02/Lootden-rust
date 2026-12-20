@@ -15,6 +15,8 @@ pub mod platforms;
 pub mod raccoon;
 pub mod recomps;
 pub mod romcheck;
+pub mod stardewmods;
+pub mod truckmods;
 
 use serde::{Deserialize, Serialize};
 
