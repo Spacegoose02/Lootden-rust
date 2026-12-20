@@ -1,0 +1,77 @@
+/* Fixes for the native renderer (Blitz 0.2), loaded only by the desktop app, after the
+   web app's stylesheets. Each rule says what Blitz does differently. */
+
+/* dioxus-native mounts the app in <main id="main"> (the web build uses <div id="main">), so
+   styles.css's `main` rule (page padding, max-width 1600px) wrapped the whole app: the top
+   bar came out inset instead of full width. Undo it for the mount point only. */
+#main,
+body > main {
+  padding: 0;
+  max-width: none;
+  margin: 0;
+}
+
+/* The game page's art. fx.css centres a 100vw-wide layer with `left: 50%` and
+   `transform: translateX(-50%)`, darkens it with `filter` and fades it out with
+   `mask-image`; Blitz applies none of those three, so the art sat in the right half at full
+   brightness. Here it is placed with `calc()`, darkened by an inset shadow and faded by a
+   gradient laid over it. It also starts under the top bar: Blitz placed `top: -1.25rem`
+   lower than a browser does. `#main` lifts these rules above fx.css: the app's <style> elements reach the
+   document in a different order than in a browser. */
+#main .detail-bg,
+#main .detail-bg.wide {
+  top: -3.6rem;
+  left: calc(50% - 50vw);
+  width: 100vw;
+  height: 680px;
+  transform: none;
+  filter: none;
+  /* Darkens the art: an inset shadow paints over the background image. */
+  box-shadow: inset 0 0 0 2000px rgba(13, 8, 32, 0.5);
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+#main .detail-bg::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(to bottom, rgba(13, 8, 32, 0.35), rgba(13, 8, 32, 0.6) 45%, rgb(13, 8, 32));
+}
+#main .detail::before {
+  left: calc(50% - 50vw);
+  transform: none;
+}
+
+/* The window-width probe (WindowWidth in main.rs): full width, invisible, out of the way. */
+#main .width-probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 1px;
+  pointer-events: none;
+}
+
+/* The password field. Blitz 0.2 draws `type="password"` text in the clear, so the sign-in
+   page (lootden-ui login.rs, native renderer only) wraps the field in .masked-field with a
+   .mask span of bullets: the real text is drawn transparent and the bullets sit on top. */
+.masked-field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+#main .masked-field input {
+  color: transparent;
+}
+.masked-field .mask {
+  position: absolute;
+  /* The input's padding (0.55em 0.8em) and border (1px). */
+  left: calc(0.8em + 1px);
+  top: calc(0.55em + 1px);
+  color: var(--text);
+  letter-spacing: 0.1em;
+  pointer-events: none;
+}

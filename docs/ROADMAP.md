@@ -1,0 +1,63 @@
+# Roadmap
+
+From the plan doc, "LootDen full Rust rewrite plan" (https://claude.ai/artifact/4H6nzynGrFyJcfRXqqSn3Y).
+Estimates there are guesses from code size: core usable in 4 to 5 months, full parity in 6 to 9.
+
+Tick items as they land, and keep [PARITY.md](PARITY.md) in step. Feature-level tracking lives there;
+this file tracks phases.
+
+## Phase 0. Setup (1 to 2 weeks)
+
+- [x] New repository (Spacegoose02/Lootden-rust) and Cargo workspace with the six crates
+- [x] Server reads the existing SQLite database (all 49 TS migrations mirrored) and serves `/api/health`, `/api/games`, `/api/games/{id}`
+- [x] Same environment variables as the TS server (`LOOTDEN_*`, legacy `GM_*`)
+- [x] `lootden` CLI on `lootden-client` (health, games, game)
+- [x] CI: fmt, clippy, tests on Windows and Linux, wasm check, Docker build
+- [x] Dockerfile: multi-stage, distroless runtime
+- [x] UI spike: library grid and game page in Dioxus, web (wasm) and native desktop, with the web app's styles.css
+- [x] Verdict on the Dioxus native renderer (docs/HANDOFF.md)
+- [x] Native desktop test on a GPU PC: keep the native renderer (clicks ~40 ms, start ~1.8 s); keyboard input fixed
+- [x] Controller d-pad test on the GPU PC (works; Up/Down column count fixed for any window size)
+- [ ] Release builds: Windows and Linux binaries and a published Docker image on tags
+- [x] Decide: freeze new features in the TS app: bug fixes only until the Rust version reaches parity (2026-12-19)
+
+## Phase 1. Server core (4 to 6 weeks)
+
+- [~] Port the TS server's tests as the spec, suite by suite (scanner, catalog, packages, accounts and auth, security, MFA without passkeys, pairing)
+- [x] Auth: sessions, API tokens, OIDC and forward-auth, kid profiles, MFA (TOTP, passkeys)
+- [~] Catalogue: library scan, game ids, layouts, packed games, updates and DLC matching (done; archive peeking with 7-Zip and replace/retire/delete not yet)
+- [x] Full `GameSummary` / `GameDetail` JSON shapes, identical to the TS server (needs the side-by-side check)
+- [x] Metadata sources (IGDB, RAWG...), covers and artwork serving, uploads (HowLongToBeat, the release calendar and store details are later features)
+- [x] File downloads for clients (ranges, resume)
+- [~] Downloads (torrent and usenet clients), settings, backups and restore (all done except the Download Manager for file-host links and the virus scan before import)
+- [x] Side-by-side check: same requests against TS and Rust servers on a copy of /data, compare responses (scripts/compare-servers.mjs; matches on a built test library and on a copy of the real /data with placeholder game files: 7,864 requests, no unexplained differences)
+
+## Phase 2. UI core (6 to 8 weeks)
+
+- [~] Sign-in, Home, Library (grid, cover wall, list, filters), game page, Settings (sign-in page done in Phase 1: setup, password, two-step code, pairing code, sign out; passkey and SSO buttons come with those milestones; checked in the native desktop app on Underwood-51 on 2026-12-20)
+- [ ] Router with real URLs (dioxus-router) on web; history on desktop
+- [ ] Themes: all 50 from packages/web, with the theme picker
+- [ ] Controller navigation (spatial focus, scrolling into view) shared by web and desktop
+- [ ] Desktop start under ~1 s (now ~1.8 s on an RTX 4070); desktop CSS to the Blitz subset
+- [ ] Serve the built web UI from the server and the Docker image
+
+## Phase 3. Client and CLI (4 to 6 weeks)
+
+- [ ] Downloads with resume, unpack zip/7z/rar, installers and disc images
+- [ ] Install, update, verify and repair, launch, play time, saves
+- [ ] CLI parity with the TS `lootden` CLI
+
+## Phase 4. Desktop app (3 to 5 weeks)
+
+- [ ] Native window, tray, gamepad (gilrs), handheld mode, auto-update, offline library
+- [ ] Windows and Linux packages
+
+## Phase 5. Parity (2 to 4 months)
+
+- [ ] Emulation, family features, requests, mods, achievements, integrations, Bandit, and the rest of the TS FEATURES.md (see PARITY.md)
+
+## Switch-over
+
+- [~] Run the Rust server next to the TS one on a copy of /data and the games folder (scripts/compare-servers.mjs); done on a copy of the real /data with placeholder files for the games folder
+- [ ] Compare API responses until they match
+- [ ] Publish the Rust image under a new tag; make it the default once Phase 5 covers what is used

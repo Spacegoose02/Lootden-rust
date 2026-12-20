@@ -1,0 +1,19 @@
+[package]
+name = "lootden-client"
+description = "A client for the LootDen server API, for native apps and the browser (wasm)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+lootden-shared.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+reqwest = { workspace = true, features = ["rustls-tls"] }
+tokio = { workspace = true, features = ["fs", "io-util"] }

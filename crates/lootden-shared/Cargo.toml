@@ -8,6 +8,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+fancy-regex = "0.14"
+icu_collator = "2.4.1"
 serde.workspace = true
 
 [dev-dependencies]

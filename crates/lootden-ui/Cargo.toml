@@ -1,0 +1,31 @@
+[package]
+name = "lootden-ui"
+description = "The LootDen interface in Dioxus: shared by the web app and the native desktop app."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+# The web app: `dx serve -p lootden-ui --platform web` (see README).
+[[bin]]
+name = "lootden-web"
+path = "src/main.rs"
+required-features = ["web"]
+
+[features]
+default = []
+web = ["dioxus/web", "dioxus/launch", "dep:web-sys", "dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures"]
+
+[dependencies]
+lootden-client.workspace = true
+lootden-shared.workspace = true
+dioxus = { workspace = true, features = ["lib"] }
+web-sys = { version = "0.3", features = ["Window", "Location"], optional = true }
+js-sys = { version = "0.3", optional = true }
+wasm-bindgen = { version = "0.2", optional = true }
+wasm-bindgen-futures = { version = "0.4", optional = true }
+serde_json.workspace = true

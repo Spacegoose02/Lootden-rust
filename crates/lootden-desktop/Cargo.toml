@@ -1,0 +1,18 @@
+[package]
+name = "lootden-desktop"
+description = "The LootDen desktop app on Dioxus's native renderer (Blitz): no webview."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+lootden-ui.workspace = true
+dioxus = { workspace = true, features = ["lib"] }
+dioxus-native = { version = "0.7.10", features = ["autofocus"] }
+futures-channel = "0.3"
+futures-util = "0.3"
+gilrs = "0.11"
+tokio = { workspace = true }
+serde_json.workspace = true

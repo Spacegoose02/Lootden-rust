@@ -1,0 +1,602 @@
+# Handoff
+
+Read this first, then [ROADMAP.md](ROADMAP.md) and [PARITY.md](PARITY.md). Update all three when you finish.
+
+## Status (2026-12-19, end of Phase 0)
+
+Phase 0 is done on branch `phase-0` (not merged; no PR). CI passes (fmt; clippy + tests on Ubuntu
+and Windows; Docker build). The workspace builds on Windows,
+`cargo test --workspace` passes, clippy is clean with `-D warnings`, and the web UI also builds for
+wasm32. The TypeScript app is still the product; nothing here is ready for users.
+
+**Update (2026-12-19, GPU test):** the native desktop app was tested on the household gaming PC
+(Underwood-51, RTX 4070 SUPER). Interactions are fast (20–100 ms), keyboard input now works (fix
+below), the game page was made readable with desktop-only CSS, and startup is ~1.8 s. Verdict:
+**keep the Dioxus native renderer for the desktop app**, with the conditions in
+[GPU test](#gpu-test-underwood-51-2026-12-19) below. The owner then tested the Xbox controller:
+it "works pretty good"; Down in a non-full-screen window moved diagonally, which is now fixed.
+
+## Phase 1 in progress (branch `phase-1`, on ai-base)
+
+Milestone 1 (library scanner) was done on Underwood-51; **milestones 2 (sign-in), 3 (file
+downloads), 4 (settings), 5 (sign-in screen), 6 (passkeys), 7 (OIDC), 8 (metadata sources) and
+9 (backups)** were done on ai-base on 2026-12-19; that is the whole list the owner gave. Then
+**milestones 10 (download connectors) and 11 (side-by-side check)**, from the owner's next list, and **milestone 12** (the side-by-side check on a copy of the real data). `cargo fmt`,
+`cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` and the wasm check
+(`cargo clippy -p lootden-ui --features web --target wasm32-unknown-unknown -D warnings`) all
+pass on ai-base. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
+
+Done in milestone 12 (side-by-side check on a copy of the owner's real data, 2026-12-20, ai-base):
+
+- The owner provided a copy of the live data folder (database, art, saves, backups; no games
+  folder). It lives **outside the repo** at `C:\Code\lootden-data-copy\` on ai-base and holds
+  private data (password hashes, `secret.key`, tokens): never commit it, copy it elsewhere or
+  quote from it. `game-manager\` there is the pristine copy; `scratch\` is a working copy with
+  two throwaway sign-ins added (an admin and a kid, `zz-compare-*`; passwords only in the
+  agent's run, not stored anywhere in the repo), so no real password was needed.
+- No games folder came with it, so `stub-games\` there mirrors every live game's path from the
+  database with empty placeholder files (folders get one empty file). That exercises the real
+  rows: titles, overrides, metadata, kid-safety, art, store versions, sorts and filters, on a
+  library of roughly 2,500 entries across PC and several emulated systems.
+- Run: `node scripts/compare-servers.mjs --data C:\Code\lootden-data-copy\scratch --games
+  C:\Code\lootden-data-copy\stub-games --user zz-compare-admin --password <pw> --kid
+  zz-compare-kid --kid-password <pw>` (new `--kid` / `--kid-password` options sign a kid in on
+  real data so the kid routes run too). Result: **7,864 requests, 0 problems**; 33 requests
+  differ only in listed ways.
+- Found and fixed:
+  - **Speed**: every signed-in request rebuilt the whole library view (~3 s per request in a
+    debug build on this library, so a page of games took minutes). The view cache was keyed on
+    SQLite `total_changes()`, and each request touches its session. It is now keyed on a
+    per-connection counter of writes to `games`, `metadata` and `game_updates`, kept by TEMP
+    triggers (`db::library_changes`); TEMP objects live in the connection only, so the database
+    file and schema are unchanged. Game requests now take ~20–40 ms in a debug build.
+  - **Sort order**: titles with non-ASCII punctuation (’ and ・) sorted after the letters. The
+    hand-written collation table was replaced with ICU4X (`icu_collator`, root collation, the
+    same CLDR rules and data Node's `localeCompare` uses), plus `locale_compare_base` for
+    `sensitivity: "base"`.
+  - The scanner sorted games by lowercase bytes; TS sorts by `localeCompare` with sensitivity
+    "base". The title sort in `GET /api/games` now compares lowercased titles like TS.
+- Intended differences added to `KNOWN`: `storeVersion.*` (the TS server runs its online store
+  version check 10 minutes after start, with no setting to turn it off; the Rust server has no
+  version check yet) and the OS error text in `GET /api/downloads/folder` (Node's "ENOENT: ..."
+  vs Rust's wording; the message around it is the same).
+- Not covered by this run: anything that reads game files (placeholders are empty: real archive
+  contents, sizes, package verdicts by size, file downloads' bytes, installers), routes that need
+  the network, and writes (only GETs are compared).
+
+Done in milestone 11 (side-by-side check):
+
+- `scripts/compare-servers.mjs` (`node scripts/compare-servers.mjs`, Node 22+; tested with
+  Node 24 on ai-base): exports the TS server at `origin/main` from `../lootden` (git archive, so
+  the checkout is never touched), links that checkout's `node_modules` (nothing is installed),
+  builds it with tsc, builds the Rust server, builds a realistic test library (folders, a GOG
+  installer, a FitGirl repack, multi-part RARs, zips, an update and a DLC, an ISO, ROMs for five
+  systems, local cover art, things a scan skips), seeds a data folder through the TS server
+  (admin, adult, kid, tokens, install and play activity, title/kid-safe/controller/together
+  overrides, download tools and a downloads folder, backup settings and a backup, IGDB-style
+  metadata rows), copies it twice and runs both servers on the copies. It then GETs 80 requests
+  as the admin and as the kid (lists with sorts and filters, every game's detail, cover and first
+  file, settings, connectors, downloads, backups incl. the backup file) and diffs the JSON (or
+  the bytes). Report: `target/compare/report.md`; exit code 1 on a difference not listed in its
+  `KNOWN` table. Options: `--data <copy of /data> --user <admin> --password <pw>` and
+  `--games <dir>` to run on real data (only copies are written).
+- Found and fixed: `baseTitle` was missing from game JSON; file order inside a game (and so file
+  indexes) now follows `localeCompare` (new `lootden_shared::collate::locale_compare`, also used
+  for title sorting); file and backup times are rounded to the nearest millisecond like Node's
+  `stat()` (they were truncated, 1 ms off); `deluge.username` was shown in `GET /api/connectors`.
+- Intended differences: `/api/health` `version` (Rust's own) and `schemaVersion` (added);
+  request times (`lastUsedAt`), each server's own scan time (`lastScanAt`, `lastScanMs`) and
+  free disk space.
+- Not covered: routes that need the network (metadata search, connector tests against real
+  services), live data from the owner's server (a copy of the real /data would exercise far more
+  of the library code; the script takes it with `--data`).
+
+Done in milestone 10 (download connectors):
+
+- `src/downloads/` ports packages/server/src/connectors and routes/downloads.ts:
+  `settings.rs` (the "connectors" settings row, TS defaults, merge, validation messages, secrets
+  masked as `********` and kept when sent back), `torrent.rs` (magnet / .torrent info hash,
+  following indexer links hop by hop without auto-redirects, release rules and judging),
+  `clients.rs` (qBittorrent, Transmission, Deluge, SABnzbd, Prowlarr; whole-number JSON like JS),
+  `tidy.rs` (junk removal, unpacking with 7-Zip, repack to zip/folder, Inno Setup installers via
+  innoextract, incomplete-download and fake-archive checks), `manager.rs` (path mappings, grab,
+  list, pause/resume/remove, reconcile = import finished downloads, the downloads folder list,
+  import and skip, staging folders `.import-<id>` kept for retry after a failed move, adopting an
+  older random-id staging folder), `mod.rs` (routes). Reconcile runs every 60 s (main.rs) and
+  in the background after `GET /api/downloads`.
+- New config: `LOOTDEN_TORRENT_VERIFY_MS` (TS `GM_TORRENT_VERIFY_MS`, default 1000).
+- Shared: `links.rs` (download link kind and title), `missing_archive_volumes` in archives.rs.
+- Tests: `tests/downloads.rs` ports downloads.test.ts (17 tests) against the same fake
+  qBittorrent / SABnzbd / Prowlarr, through a fake `Fetch`. The Inno Setup test uses a fake
+  innoextract (`.cmd` on Windows, shell script elsewhere). 7-Zip tests skip when 7-Zip is missing.
+- Not ported (on purpose, listed in PARITY): the Download Manager for file-host links
+  (`POST /api/downloads/link` refuses them with a message), the virus scan before import
+  (scan.ts), wanted list / alerts / itch / Nexus / HLTB sections (kept as raw JSON in settings).
+
+Done in milestone 9 (backups):
+
+- `backups.rs` ports settings/backups.ts and the backup routes of routes/organize.ts: the
+  "backups" settings row (daily on by default, keep 1-60, default 7), `VACUUM INTO`
+  `<data>/backups/lootden-<yyyymmdd-hhmmss>-<manual|daily|upload>.db`, pruning to `keep`,
+  download, delete, upload (application/octet-stream, streamed to disk, up to 2 GB, checked to
+  be a LootDen database no newer than this server's schema), and restore at the next start:
+  staging copies the backup to `<data>/restore-pending.db` after a safety backup, and
+  `main.rs` swaps it in before the database opens, keeping the old one as
+  `<db>.before-restore` (a bad file is left in place and logged). The daily backup runs
+  5 minutes after start and then hourly checks, as in TS. Names are checked, so
+  `..%2Fsecret.key` is refused.
+- Test: `tests/backups.rs` ports organize.test.ts "database backups".
+- New crate: `futures-util` (already used by the desktop crate).
+
+Done in milestone 8 (metadata sources):
+
+- `src/metadata/` ports metadata/service.ts and its sources: `sources.rs` (IGDB with the
+  Twitch token and the legacy-field fallback, RAWG, the keyless Steam store, PCGamingWiki
+  controller support, SteamGridDB), `retro.rs` (ScreenScraper by ROM MD5 or name, credentials
+  stripped from stored links and added back only for the server's own downloads; TheGamesDB),
+  `launchbox.rs` (downloads Metadata.zip, reads the zip's central directory incl. zip64,
+  inflates and indexes Metadata.xml as it streams into `<data>/launchbox/launchbox.db`, the TS
+  schema; local LIKE search with alternate names), `http.rs` (the `Fetch` trait over reqwest,
+  per-host rate limiters, retries on 429/5xx), `types.rs` (results; each system's IGDB/RAWG ids).
+- `mod.rs`: the admin's source order per PC/emulated, best match per source (0.6 threshold,
+  exact ROM hits win), filling gaps from the next sources, Steam/PCGamingWiki enrichment and
+  SteamGridDB portrait covers, storing into `metadata` (TS columns and JSON), locked manual
+  matches, refresh, clear, the background queue (`queue_missing` after each scan when
+  `LOOTDEN_METADATA_AUTO` is on, as TS; `queue_refresh` by scope; unmatched games retried after
+  7 days), searches with a 12 s budget per source, artwork options, and image downloads into the
+  shared cache (`<data>/covers|backgrounds|screenshots`, TS file names). Cover/background no
+  longer redirect: they download on first request, then serve from disk.
+- Routes: metadata status/refresh/search/apply/clear, artwork options/upload (16 MB body
+  limit)/URL/clear, screenshots; the Settings test buttons now really query each source.
+  Saving keys in Settings rebuilds the sources (`MetadataService::configure`).
+- Tests: `tests/metadata.rs` (9) ports metadata.test.ts's service tests and
+  retro-metadata.test.ts (ScreenScraper checksum + credentials, TheGamesDB platforms, LaunchBox
+  download/index/alternate names, source order and gap filling, refresh/queue), all through a
+  fake `Fetch` answering like the TS tests' fake fetch. **Tests must set
+  `metadata_auto: false`** (or use `AppState::with_fetch` with a fake), or a rescan in a test
+  would query the real Steam store. A live check on ai-base matched Portal 2 at the real Steam
+  store (controller support "full", cover downloaded).
+- Not ported (separate features): HowLongToBeat / time to beat, the release calendar, store
+  game details, PCGamingWiki save paths (saves feature). `metadata.rating` from LaunchBox and
+  others serializes as `92.0` where TS sends `92` (same number in JSON).
+- New crates: `md-5`, `flate2`.
+
+Done in milestone 7 (OIDC single sign-on):
+
+- `oidc.rs` ports auth/oidc.ts and the OIDC routes without openid-client: discovery (cached
+  per issuer and client, dropped when Settings change; the issuer must match), PKCE S256 and a
+  random state (10 minutes), the code exchange with `client_secret_post` (or `client_id` only
+  without a secret, as openid-client's `None()`), the ID token checked against the provider's
+  JWKS (RS256, ES256, EdDSA; issuer, audience, expiry with a minute's skew), and userinfo merged
+  when its `sub` matches. Accounts as TS: by subject, then an admin's TinyAuth link by
+  `preferred_username`, then a verified email, else created when auto-create is on (first
+  account or the admin group -> admin); **never by username**. Linking from a signed-in
+  account, and the desktop hand-off (`?app=<nonce>` -> a page that opens
+  `lootden://auth?code=...` -> `/api/auth/oidc/app`). Redirects are 302 like Fastify.
+- Live settings: `/api/auth/providers` and `/api/me/sso` say OIDC is on when the effective
+  issuer, client ID and public address are set (UI over environment); the Settings Test button
+  for OIDC now discovers the provider ("Found <issuer>").
+- Tests: `tests/oidc.rs` ports all of oidc.test.ts (6 tests) against a fake provider that runs
+  on a socket and signs ES256 tokens; `oidc.rs` checks a Node-signed RS256 token
+  (`tests/fixtures/oidc-rs256.json`).
+- Web sign-in page: "Sign in with <name>" (already there) now works, and a failed sign-on's
+  `/login?error=` message shows on the page. **Desktop**: no SSO button yet. The server side of
+  the hand-off is done; the app still needs to open the system browser with a nonce and receive
+  `lootden://auth?code=` (a URL scheme the installer registers, Phase 3), then exchange the code
+  for a token instead of a cookie (the TS desktop app's way; check its code when doing it).
+- New dependency in the server: `reqwest` (rustls), already used by the client crate.
+
+Done in milestone 6 (passkeys):
+
+- `webauthn.rs` ports auth/webauthn.ts: a CBOR decoder (bounded), authenticator data, COSE keys
+  to SPKI DER (P-256, RSA, Ed25519 via the RustCrypto `p256`, `rsa`, `ed25519-dalek` crates;
+  only signature checks, no private-key use), client data checks (type, challenge, origin host
+  = the request's host name), "none" attestation, assertion signatures and the clone counter.
+  `tests/fixtures/passkey-keys.json` holds keys and signatures made by Node: Rust writes the
+  **same SPKI bytes** as Node's export and verifies Node's signatures, so passkeys stored by the
+  TS server keep working and the other way round.
+- `mfa.rs`: challenges (in memory, 5 minutes, per kind and person), registration and assertion
+  options (same JSON as TS), `add_passkey` (first one comes with recovery codes), `use_passkey`.
+  Routes: `POST /api/auth/passkey/options`, `POST /api/auth/passkey` (alone or after a
+  password's ticket), `POST /api/me/security/passkeys/options`, `POST /api/me/security/passkeys`.
+  `Client::hostname` is Fastify's `req.hostname` (X-Forwarded-Host only from a trusted proxy).
+- Test: `tests/auth.rs` `adds_a_passkey_and_signs_in_with_it` ports mfa.test.ts's SoftKey (a
+  P-256 software key): add, sign in alone, replay refused, phishing origin refused, another host
+  refused, passkey as the second step, removing it turns two-step off.
+- Sign-in page: "Sign in with a passkey" / "Use my passkey" (web only, when the page is a secure
+  context with WebAuthn; `lootden-ui/src/passkeys.rs` ports passkeys.ts with js-sys). Checked in
+  a browser with a stubbed `navigator.credentials.get`: the options arrive (32-byte challenge,
+  rpId, userVerification) and the answer is posted; the real ceremony needs a real
+  authenticator. The desktop app has no WebAuthn (Blitz), so it shows no passkey button; people
+  with only a passkey sign the desktop in with a pairing code or a recovery code.
+  Screenshot: [phase-1/web-sign-in.png](phase-1/web-sign-in.png).
+- Adding passkeys from the UI waits for the Profile page (Phase 2); the server side is there.
+
+Done in milestone 5 (sign-in screen):
+
+- `lootden-ui/src/login.rs` ports pages/Login.tsx with its markup and class names, so
+  styles.css draws it as the TS web UI does (screenshot: [phase-1/web-first-run-setup.png](phase-1/web-first-run-setup.png)):
+  first-run "Create the admin account", password sign-in, the two-step code (authenticator or
+  recovery code, Back), "Sign in with a code" (pairing), errors in the server's words, and the
+  raccoon `BrandLogo` (logoSvg with the CSS-variable colours). `LootDen` now asks `/api/me`
+  first: Loading…, the sign-in page on 401, a "Can't reach LootDen / Try again" panel on other
+  errors, else the app with the person's name and **Sign out** in the top bar.
+- Web: session cookie, as the TS web UI. Checked in a browser on ai-base against the Rust server
+  serving the dx build (`LOOTDEN_WEB_DIR`): setup, sign out, sign in, wrong and right
+  authenticator codes all work.
+- Desktop: `lootden_ui::set_token_saver` switches the page to tokens (`client: true`, device
+  "LootDen desktop"; an account with two-step sign-in gets the code field and the password is
+  sent again with the code; pairing asks for a token). The token is kept per server in
+  `%APPDATA%\LootDen\desktop.json` (`$XDG_CONFIG_HOME/lootden/desktop.json` on Linux, mode 600);
+  `LOOTDEN_TOKEN` still overrides it. Sign out forgets it (the token stays listed under the
+  person's API tokens until revoked).
+- `lootden-client`: `providers`, `setup`, `sign_in` (browser, may answer an MFA ticket),
+  `sign_in_code`, `redeem_pairing_code`, `logout`, typed `me()`; the token is shared by clones
+  (`set_token`), so signing in updates every copy; `Error::message()` gives the server's words.
+- **CSP fix**: the TS page policy blocked the Dioxus app (no `wasm-unsafe-eval`; dx's index.html
+  has an inline script). The server now adds `'wasm-unsafe-eval'` and the sha256 of each inline
+  script in the built index.html (still no unsafe-inline/unsafe-eval). Also, **don't use
+  `document::Title` or `document::eval` in the web UI**: dioxus-web runs them through
+  `new Function`, the CSP blocks it, and the exception stops the whole app (it was stuck on
+  "Loading…"). The title comes from index.html (Dioxus.toml).
+- dx's index.html imports the Inter font from Google Fonts, which the CSP blocks (harmless:
+  styles.css has its own font stack).
+
+**Checked on Underwood-51 (GPU, native app), 2026-12-20: all pass** after the fixes below.
+Release build, `lootden-server --demo` on a fresh data folder (port 8099), window 1400×900,
+input sent as real Windows key and mouse events. Screenshots in [phase-1/](phase-1/)
+(`desktop-*.png`).
+
+- First-run "Create the admin account" ([desktop-first-run-setup.png](phase-1/desktop-first-run-setup.png)):
+  username autofocused; typing, Backspace, Tab to the password, Enter submits
+  ([desktop-setup-typed.png](phase-1/desktop-setup-typed.png)) and lands in the library.
+- Sign out returns to the sign-in page and removes the server's entry from
+  `%APPDATA%\LootDen\desktop.json`. A wrong password shows "Wrong username or password"; the
+  right one signs in, by Enter or by clicking Sign in.
+- Two-step: with an authenticator turned on, the password leads to the Code step
+  ([desktop-two-step-code.png](phase-1/desktop-two-step-code.png)); a wrong code shows "That
+  code isn't right", the right one signs in.
+- "Sign in with a code" ([desktop-pairing-code.png](phase-1/desktop-pairing-code.png)): a
+  pairing code from `POST /api/auth/pair` signs in and the token is saved.
+- Closing and reopening the app stays signed in (token in desktop.json).
+- Server stopped: "Can't reach LootDen" with the error and address
+  ([desktop-cant-reach.png](phase-1/desktop-cant-reach.png)); after starting the server, Try
+  again goes to the library.
+- The raccoon logo draws, the `.login` panel is centred on the page background.
+- Library grid and keys re-checked after sign-in ([desktop-library-signed-in.png](phase-1/desktop-library-signed-in.png),
+  [desktop-library-keyboard.png](phase-1/desktop-library-keyboard.png), [desktop-game-page.png](phase-1/desktop-game-page.png)):
+  arrows, Enter, Esc work. **The controller was not re-tested** (no one at the PC); its code
+  path (gilrs → `Nav::press`) is unchanged since the owner's test.
+- Minimising and restoring the window no longer crashes the app (patch below).
+
+Fixed for this (desktop only; the web page is unchanged):
+
+- **Password shown in the clear**: Blitz 0.2 ignores `type="password"`. On the native renderer
+  (`lootden_ui::set_native_renderer()`, called by the desktop) the field's text is drawn
+  transparent with a span of bullets over it (`.masked-field` in native.css). Swapping the value
+  for bullets would move the caret to the start on every key.
+- **Enter / Sign in did nothing**: Blitz sends no `submit` event, so on the native renderer the
+  button's click and Enter in any field call the same submit code (guarded against double
+  submits by `busy`). The web keeps the browser's form submission.
+- **Black logo**: inline SVG in Blitz is drawn as its own document and doesn't see the page's CSS
+  variables, so the native renderer gets the default (Wavelength) theme's colours written in.
+  When themes come (Phase 2) the desktop logo needs the theme's colours passed in.
+- **Window title** "Dioxus App" → "LootDen" (`WindowAttributes` in the desktop `main`).
+- **Crash on minimise** ("failed to get surface texture: Outdated"): `wgpu_context` 0.1.2
+  `expect`ed a surface texture; a minimised (0×0) window makes the surface Outdated on Windows.
+  `patches/wgpu_context` is that crate with the frame skipped instead (`[patch.crates-io]` in
+  the workspace Cargo.toml; see patches/README.md for when to drop it).
+
+Small things left: the masked password's caret sits a little right of the bullets (it follows
+the transparent real text, which is wider); the "Can't reach" panel shows reqwest's technical
+error text; the thin stray lines Blitz draws (see Known problems) also show under the heading
+and labels of the sign-in panel.
+
+Done in milestone 4 (settings):
+
+- `settings.rs` ports settings/integrations.ts and routes/settings.ts: `GET`/`PUT
+  /api/settings/integrations` (admin only) read and write the TS server's `settings` row
+  "integrations" (same JSON), mask secrets as `********` (sending the mask back keeps the stored
+  value), trim the public address and OIDC issuer and check they start with http(s)://, and list
+  `fromEnvironment`, `callbackUrl` and `ready`. The source order helpers (`normalize_entries`,
+  `enabled_ids`) port metadata/sources.ts.
+- The live values (UI over environment, as the TS `apply()`) sit in `AppState::settings`
+  (`settings::Live`); secure cookies and the OIDC button name read them, so a public address
+  saved in Settings takes effect without a restart. Config now reads every TS key variable
+  (`LOOTDEN_IGDB_*`, `_RAWG_API_KEY`, `_STEAMGRIDDB_API_KEY`, `_SCREENSCRAPER_*`,
+  `_THEGAMESDB_API_KEY`, `_LAUNCHBOX`, `_OIDC_*`) into `Config::keys` / `Config::oidc`.
+- `POST /api/settings/integrations/{name}/test` runs the TS "enter the key first" checks; a
+  configured source answers 502 "This server can't test <name> yet" until the metadata sources
+  and OIDC are ported (then call their real tests here).
+- Tests: `tests/settings.rs` (5): masking, source order and `ready`, environment fallback,
+  reading a row the TS server saved, admin-only.
+
+Done in milestone 3 (file downloads):
+
+- `files.rs`: `GET /api/games/{id}/files/{index}` and `.../{index}/{name}` as the TS route:
+  `Accept-Ranges`, `Content-Disposition: attachment; filename*=UTF-8''<name>`, one
+  `bytes=start-end` range (open, closed, suffix) answered 206 with `Content-Range`, 416 with
+  `bytes */size` when it can't be met, the whole file for several ranges or other units, 404
+  "File is gone from disk; rescan the library" for a file deleted since the scan, and kid
+  profiles get 404 for games not known to be kid-safe. Files are streamed (256 KB reads), not
+  read into memory. `parse_range` ports `parseRange` and its test, plus every branch.
+- Client: `Client::download_file` resumes from what is already on disk (`Range: bytes=<have>-`,
+  appends on 206, rewrites on 200, treats 416 with the same size as done and a bigger local
+  file as a restart) with a progress callback; `lootden download <id> <index> [--out]`.
+  `tests/download.rs` runs it against the server on a real socket.
+
+Done in milestone 2 (sign-in):
+
+- **Every `/api/` route needs sign-in now**, except the TS public list (`/api/health`,
+  `/api/auth/*`, `/api/avatars/*`, the game-night calendar feed, the Steam sign-in callback).
+  `http.rs` ports app.ts's onRequest hook as axum middleware: `Authorization: Bearer` or
+  `?token=` (personal `gmt_` tokens and the `LOOTDEN_API_TOKEN` service token), else the
+  `gm_session` cookie, else forward-auth headers from `LOOTDEN_TRUSTED_PROXIES`. Paths are
+  %-decoded before the check. Every answer gets the TS security headers; HTML pages of the web UI
+  get its Content-Security-Policy. Extractors: `Principal`, `Admin` (403 "Admins only"),
+  `Person` (400 for the service token), `Client` (address, headers), `Body` (JSON that may be
+  missing, read like `String(x ?? "")`).
+- **Locked down**: `PATCH /api/games/{id}`, `PUT /api/games/{id}/package` and
+  `POST /api/library/rescan` are admin-only. **Kid profiles** only see kid-safe games in
+  `/api/games`, `/api/genres`, `/api/platforms`, and get 404 for any other game's detail and
+  art (`AppState::visible_game`, the TS `visibleGame`; use it for the file route too).
+- `auth.rs`: scrypt hashes in the TS format (`scrypt$16384$8$1$salt$hash`, checked against a
+  hash made by Node), sessions (sha256 of the token in `sessions`, 30 days), API tokens,
+  the service token, forward-auth (TinyAuth linking by username or email, Google-style
+  `alex_gmail.com` names, `name-2` for taken names, admin group), Fastify's `req.ip` through
+  trusted proxies, the login limiter (10 failures per address+name in 15 minutes, counted
+  before the slow check) and pairing codes. Hashing runs on a blocking thread outside the
+  database lock (`AppState::cpu`, `AppState::create_user`).
+- `mfa.rs`: TOTP (RFC 6238 vectors), recovery codes, two-step tickets, and the vault
+  (AES-256-GCM, key from `LOOTDEN_SECRET_KEY` or `<data>/secret.key`, the same file and format
+  as the TS server; checked against a value Node encrypted).
+- `users.rs` (users/repo.ts), `avatars.rs` (the raccoon SVGs, byte-for-byte the TS ones:
+  `tests/fixtures/avatars.tsv` was rendered by the TS code), `lootden-shared::raccoon`
+  (builder parts, seeds, unlock levels), shared types `User`, `Role`, `AuthProviders`,
+  `ApiTokenInfo`, `SsoLinkStatus`, `UserGameState`.
+- Routes: auth.ts (providers, setup, login with client tokens and the `--code` path, login/mfa,
+  me/security TOTP and recovery, passkey delete, admin MFA reset, pair, pair/redeem, logout) and
+  users.ts (avatars, me, password change signing other browsers out, TinyAuth link, tokens,
+  activity, my games, admin user list/create/update/delete with "Keep at least one admin").
+  `LOOTDEN_ADMIN_USERNAME`/`_PASSWORD` make the first admin at start, as in TS.
+- Client and CLI: `Client::with_token` (bearer header; image URLs get `?token=`),
+  `Client::login`, `lootden login <user> --password ... [--code]` prints a token, `--token` /
+  `LOOTDEN_TOKEN` on every command, `lootden me`. The desktop app reads `LOOTDEN_TOKEN` (no
+  sign-in screen yet); the web UI relies on the browser's session cookie.
+- Tests: `tests/auth.rs` (18) ports server.test.ts "accounts and auth", security.test.ts (auth
+  parts), mfa.test.ts (TOTP half) and the pairing tests; `tests/api.rs` now signs in with the
+  service token as the TS tests do.
+
+Not ported in milestone 2 (pick up later):
+
+- **Passkeys** (WebAuthn: `/api/auth/passkey*`, adding one under Profile) and **OIDC**
+  (`/api/auth/oidc/*`). Accounts with a passkey still get the two-step ticket and can finish
+  with a recovery code or authenticator code; `providers` says OIDC is off.
+- The desktop browser policy (`/api/me/browser`, `/api/users/{id}/browser`), profile merge,
+  the Yamtrack export, and the family side of `/api/me/activity` (play sessions, limits,
+  "installed" alerts).
+- Family levels: built raccoon avatars with parts past level 1 are refused for now
+  (`user_routes::family_level` returns 1) until achievements are ported.
+- The web and desktop UIs have no sign-in screen yet (Phase 2): the desktop needs
+  `LOOTDEN_TOKEN`; the web UI works once a session cookie exists.
+
+Done in milestone 1:
+
+- `lootden-shared`: `GameSummary` / `GameDetail` now have the TS shape (layout, sizeBytes,
+  fileCount, packed, needsSetup, kind, version, fromVersion, baseGameId, kindReason,
+  latestVersion, storeVersion, together; detail: files, metadata, overrides, savePath, addons,
+  baseGame, packageOverrides). Ports of the TS shared helpers: `archives.rs` (archive kinds,
+  split sets, `setup_kind_of`, `safe_folder_name`), `packages.rs` (`package_info`,
+  `version_from_name/files`, `compare_version`, `content_hint`), `platforms.rs` (folder aliases,
+  `rom_title`, arcade profiles), play-together tags. Regexes use `fancy-regex` (lookbehind).
+- `lootden-server`: `scanner.rs` (port of catalog/scanner.ts: ids = sha1(source)[..12], same
+  titles, Emulation/Android/Updates/DLC folders, JS-style ISO dates), `titles.rs` (cleanTitle,
+  titleSimilarity, kid-safe ratings), `library.rs` (port of catalog/library.ts: package verdicts
+  by name/folder/size/content, base-game matching, latest versions, store versions, overrides,
+  views cached per scan + `total_changes()`), `images.rs` (cover/background: uploads and the TS
+  cache files from `<data>/covers|backgrounds`, else a 307 redirect to the source URL),
+  `disk.rs`. Routes: `GET /api/games` (all TS filters and sorts), `GET/PATCH /api/games/{id}`,
+  `PUT /api/games/{id}/package`, `GET /api/games/{id}/cover|background`, `GET /api/genres`,
+  `GET /api/platforms`, `GET /api/library/stats`, `POST /api/library/rescan`. Rescans: at start,
+  every `LOOTDEN_SCAN_INTERVAL_MINUTES` (30), and within ~15 s of a change in the folder's top two
+  levels (`LOOTDEN_WATCH`, polling instead of a file watcher, so network shares work).
+- `--demo` now makes stand-in game folders in an **empty** games folder and gives them metadata
+  after the first scan (the games now come from the scanner, not database rows).
+- Tests: `tests/api.rs` ports server.test.ts (scanner, catalog list/search/sort/filter/overrides)
+  and packages.test.ts (versions, update/DLC matching, admin package fixes); unit tests in each
+  module.
+- The UI reads description and age ratings from `detail.metadata` now; the desktop app was rebuilt
+  and checked against the new server (library, game page, keys all work).
+
+Left out of milestone 1 (pick up later):
+
+- Not ported from library.ts: archive peeking with 7-Zip (installers inside archives;
+  `archive_peeks` table), `replaceGame`, `refreshPlan`, `retire`, `deleteGame`, `setSavePath`.
+- Images are not downloaded and cached by the server (TS `metadata.imageFile`); uncached art
+  redirects to its source.
+- Sorting follows ICU `localeCompare` through `collate::locale_compare` (ICU4X root collation,
+  any script; since milestone 12).
+
+## Owner decisions
+
+- **UI**: Dioxus for web and desktop (plan doc). Desktop stays on the native renderer (Blitz)
+  after the GPU test; revisit only if the conditions below fail.
+- **TS app feature freeze (2026-12-19)**: the TypeScript app gets **bug fixes only** while the
+  rewrite catches up; no new features go there, so [PARITY.md](PARITY.md) is a fixed target.
+  New features resume once the Rust version reaches parity (PARITY.md complete).
+
+## What Phase 0 built
+
+- **Workspace** with six crates (see CLAUDE.md for the layout).
+- **Server** (`lootden-server`): opens the existing data folder's `lootden.db` (or `game-manager.db`),
+  runs the TS server's 49 migrations (copied verbatim to `migrations/0001.sql`..`0049.sql`, counted by
+  `PRAGMA user_version`), and serves:
+  - `GET /api/health`: `{status, version, apiVersion: 1, schemaVersion}` (TS has the first three)
+  - `GET /api/games`: library games from `games` + `metadata`, by title
+  - `GET /api/games/{id}`: one game with description, background, screenshots, age ratings
+  - optional static web UI from `LOOTDEN_WEB_DIR`; `--demo` seeds 9 sample games into an empty library
+- **Game JSON is a subset of the TS `GameSummary`**: id, title, source, platform, addedAt, coverUrl,
+  genres, releaseYear, rating, controllerSupport, kidSafe. The TS server works out the rest
+  (layout, sizeBytes, fileCount, packed, needsSetup, kind, versions, together...) by scanning the
+  games folder; those come with the scanner in Phase 1. kidSafe is only the admin override for now
+  (TS also derives it from age ratings). Uploaded art (`upload:...`) points at `/api/games/{id}/cover`,
+  which is not served yet.
+- **Client** (`lootden-client`, reqwest, native and wasm) and **CLI** (`lootden health | games | game <id>`).
+- **UI spike** (`lootden-ui`): library grid and game page in Dioxus 0.7.10, using the TS web app's
+  `styles.css` and `fx.css` verbatim (default Wavelength theme) plus `spike.css`. Navigation is a
+  `Nav` signal (route + selected card), driven by mouse, arrow keys/Enter/Esc, or a controller.
+- **Desktop** (`lootden-desktop`): the same UI on `dioxus-native` 0.7.10 (Blitz), gilrs for controllers.
+- **Dockerfile** (rust:1-bookworm build, distroless/cc nonroot runtime, healthcheck via the CLI),
+  **CI** (fmt; clippy + tests on Ubuntu and Windows; wasm clippy; Docker build), README, MIT LICENSE.
+- Tests: 14 (config, games mapping, API: migrations, health, list, detail, 404s; shared JSON casing; client URLs).
+
+## Dioxus native renderer: findings
+
+Tested on ai-base (Windows 11 over RDP/Parsec: **no GPU**, so wgpu fell back to software rendering),
+release build, 9 demo games with Steam cover art. Screenshots in [phase-0/](phase-0/).
+
+| | Web (Dioxus → wasm, Chromium) | Native (Blitz) |
+| --- | --- | --- |
+| Library grid, covers, card text | Right | Right: grid `auto-fill`, `aspect-ratio`, rounded covers, gradients, radial page background, pill nav, borders, box-shadow glow all match closely |
+| Game page | Right | Mostly right, but the blurred background (`.detail-bg`: `position: fixed`, `inset: 0`, `background-size: cover`, `filter: blur()`, `opacity`, `z-index: -1`) draws unblurred, tiled, at full strength, in the right half of the window **on top of** the content |
+| Other CSS | – | Top bar is inset with rounded ends instead of full width (sticky + `backdrop-filter`/`color-mix()` suspected); thin stray horizontal lines under "9 games" and under each card's meta line |
+| Mouse | Clicks and hover work | Clicks work (open a game, back link). `onmouseenter` did not move the selection |
+| Keyboard | Arrows/Enter/Esc work (columns worked out from `onresize`) | **No key events reached the handler** on the root `div` (`tabindex: 0`, `autofocus`, `dioxus-native` "autofocus" feature on). Likely Blitz only sends keys to a focused element and does not focus a tabindex `div` by click or autofocus. Not yet investigated further |
+| Controller | Not wired on web (TS uses the Gamepad API) | gilrs bridge written and compiles; **not tested: no controller on ai-base**. It bypasses DOM focus (calls `Nav::press` directly), so it should not hit the keyboard problem |
+| Speed | Instant | First paint 10–25 s and ~40 s of CPU at start; each click several seconds of CPU before the new page shows. Idle CPU 0. This is with software rendering and the full 127 KB stylesheet; it must be re-measured on a PC with a GPU before drawing conclusions |
+| Memory / size | – | ~300 MB working set; release exe 25 MB |
+| Build | Needs `dx` (dioxus-cli 0.7.x) | Needs Python 3 at build time (stylo); 12.5 min cold release build |
+
+### GPU test (Underwood-51, 2026-12-19)
+
+Windows 11, NVIDIA GeForce RTX 4070 SUPER (wgpu ran on it: `nvidia-smi` lists
+`lootden-desktop.exe` as a C+G process), 3440×1440 screen, release build, `lootden-server --demo`
+on the same PC, window 1400×900. Measured with [scripts/measure-desktop.ps1](../scripts/measure-desktop.ps1)
+(starts the app, then times screen changes after synthetic clicks and key presses; resolution
+about ±30 ms), three runs. Screenshots: [phase-0/native-gpu-library.png](phase-0/native-gpu-library.png),
+[native-gpu-game.png](phase-0/native-gpu-game.png), [native-gpu-keyboard-selection.png](phase-0/native-gpu-keyboard-selection.png).
+
+| Check | Target | Result | |
+| --- | --- | --- | --- |
+| First screen | ~1 s | Window shows at ~1.5 s, library drawn at ~1.8 s, covers loaded at ~2.1 s | **Miss** |
+| Click (open a game, back) | ~100 ms | 20–55 ms to the next frame; game page complete in 130–180 ms | Pass |
+| Keys (arrows, Enter, Esc) | work, ~100 ms | Work after the fix below; 20–120 ms | Pass |
+| Game page | blurred background, full-width top bar, no stray lines | Top bar full width and art behind the text after desktop-only CSS fixes; no blur or soft fade; thin stray lines remain | Partial |
+| Controller d-pad | moves selection | Owner tested the Xbox Wireless Controller (Bluetooth): works. Down/Up went diagonally when the window wasn't full screen (wrong column count); fixed, see below | Pass |
+| Memory | – | ~260 MB working set, ~490 MB private | |
+| CPU | – | ~2.2 s CPU to start and do the test run; 0 ms over 10 s idle | |
+
+Compared with ai-base (software rendering): clicks went from several seconds to ~40 ms and start
+from 10–25 s to ~1.8 s, so the GPU was the main cost there.
+
+What was fixed, on `phase-0`:
+
+- **Keyboard** (`crates/lootden-ui/src/lib.rs`): root cause found in Blitz 0.2.4. Blitz sends key
+  events only to the focused element, or to `<html>` when nothing is focused (where no Dioxus
+  handler sits). It decides whether an element can take focus once, when the element is created
+  (`ElementData::new` → `flush_is_focussable`), and dioxus-native creates elements *before*
+  setting their attributes, so `tabindex` never makes a `div` focusable and `autofocus` on it
+  does nothing. Default-focusable tags (`button`, `input`...) do work. Also, every click on
+  anything but a form control clears focus. Fix: a hidden `<button class="focus-sink" autofocus>`
+  inside the root `div`; its key events bubble up to the root's `onkeydown`. The root's `onclick`
+  bumps a counter that is the button's `key`, so after each click a new button is mounted and
+  autofocused. On the web it is harmless.
+- **Up/Down column count** (`lootden-ui` `grid_columns_for_window`, `Nav::set_window_width`;
+  `lootden-desktop` `WindowWidth`): Up/Down move by the grid's column count, which the web app
+  gets from `onresize`. dioxus-native doesn't send `onresize` (unimplemented, "requires support
+  in blitz"), so the desktop stayed at the default 6 columns and Down landed diagonally at most
+  window sizes. The desktop now draws an invisible full-width 1px `<canvas>` with a custom paint
+  source; Blitz passes it the canvas size every frame it paints (resizes included), and the
+  column count is worked out from the window width with styles.css's numbers (main padding,
+  1600px max width, 160px cards, 0.6rem gap). Unit-tested; checked at 800 px (4 columns),
+  1400 px (7) and after resizing from one to the other, with keys. If styles.css changes the
+  grid or `main`, update `grid_columns_for_window`.
+- **Top bar inset** (`crates/lootden-desktop/assets/native.css`): dioxus-native mounts the app
+  in `<main id="main">` (web: `<div id="main">`), so styles.css's `main { padding; max-width }`
+  wrapped the whole app. `#main { padding: 0; max-width: none }` fixes it.
+- **Game page art** (same file): fx.css places the art with `left: 50%` +
+  `transform: translateX(-50%)`, darkens it with `filter` and fades it with `mask-image`; Blitz
+  applies none of those. native.css places it with `left: calc(50% - 50vw)`, darkens it with an
+  inset `box-shadow`, and puts the content above it. Desktop-only, loaded as a `<style>` element
+  in the desktop crate's `App`.
+
+Blitz 0.2 CSS found unsupported or different so far (write desktop CSS to avoid these):
+`filter` (blur, brightness), `mask-image`, `transform` on positioned layers (translate),
+`position: fixed` + `z-index: -1` backgrounds, `::after` on the art layer did not paint, `top`
+offsets on that layer land lower than in a browser, `onmouseenter` does not fire, and `onresize`
+is never sent (nor `onmounted` data); `type="password"` is drawn in the clear, forms send no
+`submit` event, and inline SVG doesn't see the page's CSS variables. `document::Style` sheets go to `<head>` later than a `<style>` in the body, so
+cascade order differs from the browser (use specificity, e.g. `#main ...`, to win).
+
+### Recommendation (before the GPU test)
+
+Keep **Dioxus for the web UI**: it works well with the existing CSS unchanged, so the 50 themes
+carry over. Do **not** commit the desktop app to the native renderer yet. Before Phase 2:
+
+1. Run `target/release/lootden-desktop.exe` on a PC with a GPU (the household gaming PC) with a
+   controller plugged in; check startup time, click latency, and that the d-pad moves the selection.
+   Gate: first paint under ~1 s, interactions under ~100 ms, controller works.
+2. Get keyboard input working (try a focused element under the pointer, `onmounted` + `set_focus`,
+   or handle keys at the window level in a small Blitz/winit hook); check whether dioxus 0.8 (alpha
+   now) fixes it.
+3. If the gate passes, write Phase 2 CSS to the subset Blitz draws (no `filter`, `backdrop-filter`,
+   fixed or negative z-index backgrounds; an `img` layer for backgrounds) and keep a short list of
+   unsupported CSS in this file. If it fails, the fallback from the plan is Leptos (web) + Slint or
+   iced (desktop), at the cost of writing the UI twice.
+
+## Known problems
+
+- Desktop start is ~1.8 s against a ~1 s target. Not profiled yet: the window itself takes ~1.5 s
+  to appear (wgpu device setup and parsing the full 127 KB stylesheet are the suspects).
+- Desktop game page: no blur and no soft fade at the bottom of the art; the art layer and
+  `.detail::before` end in hard edges. Thin stray horizontal lines under "9 games", under each
+  card's meta line and near the bottom of the page are still there (cause not found).
+- Desktop: hovering a card does not move the selection (`onmouseenter` never fires in Blitz).
+- Desktop grid navigation copies the grid's CSS numbers into Rust (`grid_columns_for_window`);
+  Phase 2's spatial navigation should use real card positions once Blitz exposes layout
+  (`onmounted`/`onresize` are unimplemented in dioxus-native 0.7).
+
+- Sign-in has no passkeys or OIDC yet (see milestone 2); people who use only those need a
+  password or recovery code. Still run on a copy of /data only.
+- One SQLite connection behind a mutex; fine for reads, needs a pool or writer thread in Phase 1.
+- The game JSON is a subset (see above); Android/Playnite would break against it today.
+- `dx serve` first load in a hidden/background browser tab can look stuck on "Loading…" until the
+  tab is visible; that is the browser throttling the tab, not the app.
+- Release builds for Windows/Linux and a published Docker image are not set up yet (ROADMAP, Phase 0 leftover).
+
+## Next steps (in order)
+
+0. (Done 2026-12-20: the native sign-in checks under milestone 5.) On ai-base: port the
+   file-host Download Manager and the store version check (`/api/games/:id/version`, then drop
+   its `KNOWN` entry); then the rest of PARITY.md. Rerun the real-data comparison (milestone 12)
+   after each ported area and add its routes to the script's lists. A copy of (part of) the real
+   games folder would also cover file contents, sizes and downloads.
+1. Profile desktop start (aim ~1 s): time wgpu device creation vs. stylesheet parse vs. first
+   layout (`tracing` feature on dioxus-native), and try loading only the CSS the desktop uses.
+2. Phase 2 desktop CSS: write to the subset Blitz draws (list above), keep desktop-only fixes in
+   `crates/lootden-desktop/assets/native.css`, and track down the stray lines. Consider a
+   pre-blurred background image from the server for the game page.
+3. Phase 1 starts with the catalogue: port `packages/server/src/catalog` and its tests (library
+   scan, game ids, layouts, packed games, updates/DLC) so `GET /api/games` returns the full
+   `GameSummary` identical to TS; then auth (`routes/auth.ts`, sessions, API tokens).
+4. Parity harness: done (scripts/compare-servers.mjs); add routes to its lists as they are ported.
+
+## Environment notes (Underwood-51, household gaming PC)
+
+- Repo at `C:\code\lootden-rust`. Rust stable 1.100 (rustup, winget), Visual Studio 2022 Build
+  Tools (C++ workload), Python 3.10 (already installed; found as `python`, so `PYTHON3` need not
+  be set). Release build of server + desktop: ~4.5 min cold, ~1 min after a desktop-only change.
+- No `wasm32` target or dioxus-cli here; use ai-base for the web build.
+- Close every `lootden-desktop.exe` before rebuilding (Windows locks the running exe), and
+  before `scripts/measure-desktop.ps1` (it finds the window of the process it starts).
+
+## Environment notes (ai-base)
+
+- Repo at `C:\Code\lootden-rust`; the TS app is checked out at `C:\Code\lootden` (on another branch
+  with local changes: read it via `git show origin/main:<path>`, never modify it).
+- Rust stable 1.99 (rustup), `wasm32-unknown-unknown` target, dioxus-cli 0.7.10 in `~/.cargo/bin`.
+- Python 3.13 installed per user (winget, 2026-12-19) for the stylo build; set `PYTHON3` if a shell
+  can't find it.
+- Node 24 is installed: TS modules that only need the shared package can be run directly for
+  reference output with `node --experimental-strip-types` (how `tests/fixtures/avatars.tsv`
+  and the scrypt/vault test values were made), without installing the TS app's packages.
