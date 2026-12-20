@@ -400,10 +400,10 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### news.ts
 
-- [ ] `GET /api/news`
-- [ ] `GET /api/news/feeds`
-- [ ] `POST /api/news/feeds`
-- [ ] `DELETE /api/news/feeds/:id`
+- [x] `GET /api/news`
+- [x] `GET /api/news/feeds`
+- [x] `POST /api/news/feeds`
+- [x] `DELETE /api/news/feeds/:id`
 
 ### organize.ts
 
@@ -441,10 +441,10 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### push.ts
 
-- [ ] `GET /api/push`
-- [ ] `POST /api/push/subscribe`
-- [ ] `POST /api/push/unsubscribe`
-- [ ] `POST /api/push/test`
+- [x] `GET /api/push`
+- [x] `POST /api/push/subscribe`
+- [x] `POST /api/push/unsubscribe`
+- [x] `POST /api/push/test`
 
 ### requests.ts
 

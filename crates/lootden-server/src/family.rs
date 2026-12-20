@@ -1346,6 +1346,20 @@ impl AppState {
         Ok(t)
     }
 
-    /// An ask for more time was answered (push notifications listen).
-    fn time_decided(&self, _t: &TimeRequest) {}
+    /// An ask for more time was answered: the kid hears back on their phone.
+    fn time_decided(&self, t: &TimeRequest) {
+        self.push_later(
+            t.user_id,
+            crate::push::PushMessage {
+                title: if t.state == "approved" {
+                    format!("You got {} more minutes", t.minutes)
+                } else {
+                    "No extra time today".into()
+                },
+                body: t.note.clone(),
+                link: Some("/".into()),
+                tag: Some(format!("time-{}", t.id)),
+            },
+        );
+    }
 }

@@ -137,8 +137,23 @@ questions in his channel get no answer. The journal's "finished a game" post
 (`chat_finished`) waits for the journal routes. Discord's copies of these posts wait for the
 Discord integration.
 
-Next: milestone 4 (push: alerts/webpush.ts, filling `time_decided` / `request_decided`; news:
-news/service.ts and routes/news.ts), then `scripts/compare-servers.mjs` on these routes.
+### Milestone 4 (2026-12-20): Web Push and news
+
+- `push.rs` (alerts/webpush.ts + routes/push.ts): VAPID keys in `<data>/vapid.json` (same file
+  and format as TS, so browsers subscribed through either server keep working), RFC 8291
+  aes128gcm encryption and the ES256 VAPID header (`p256` with `ecdh`, `aes-gcm`, `hmac`),
+  subscriptions in `push_subscriptions`, devices dropped on 404/410. Admins get wanted alerts
+  (an `alerts.listen` hook); `request_decided` and `time_decided` now push to the person who
+  asked.
+- `news.rs` (news/service.ts + routes/news.ts): feeds in the `news_feeds` setting, RSS 2.0 and
+  Atom (reusing the wishlist feed helpers), RFC 822 dates through `jiff::fmt::rfc2822`, a
+  30-minute cache per AppState, feed errors listed beside the items.
+- Tests: `tests/push.rs` (push.test.ts, plus a declined request reaching the kid's phone),
+  `tests/news.rs`, and the parser test in `news.rs`.
+
+All section B routes are now `[x]` in PARITY.md. Next: `scripts/compare-servers.mjs` on these
+routes against the TS server (copies of the data only), then the gaps listed above (Bandit in
+chat, journal "finished" posts, house watch, Home Assistant, Discord) as their owners land.
 
 ## Workstream: server emulation, saves and add-ons (branch `server-emulation`)
 
