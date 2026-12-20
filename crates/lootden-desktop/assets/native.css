@@ -54,3 +54,24 @@ body > main {
   height: 1px;
   pointer-events: none;
 }
+
+/* The password field. Blitz 0.2 draws `type="password"` text in the clear, so the sign-in
+   page (lootden-ui login.rs, native renderer only) wraps the field in .masked-field with a
+   .mask span of bullets: the real text is drawn transparent and the bullets sit on top. */
+.masked-field {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+#main .masked-field input {
+  color: transparent;
+}
+.masked-field .mask {
+  position: absolute;
+  /* The input's padding (0.55em 0.8em) and border (1px). */
+  left: calc(0.8em + 1px);
+  top: calc(0.55em + 1px);
+  color: var(--text);
+  letter-spacing: 0.1em;
+  pointer-events: none;
+}

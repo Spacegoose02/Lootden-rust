@@ -24,13 +24,17 @@ fn main() {
         lootden_ui::set_token(token);
     }
     lootden_ui::set_token_saver(save_token);
+    lootden_ui::set_native_renderer();
     // reqwest needs a Tokio runtime around the futures Dioxus polls.
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .expect("tokio runtime");
     let _guard = rt.enter();
-    dioxus_native::launch(App);
+    // The window title comes from here: the UI no longer sets one with `document::Title`
+    // (the web CSP blocks it), and dioxus-native would otherwise call the window "Dioxus App".
+    let window = dioxus_native::WindowAttributes::default().with_title("LootDen");
+    dioxus_native::launch_cfg(App, vec![], vec![Box::new(window)]);
 }
 
 static SERVER: std::sync::OnceLock<String> = std::sync::OnceLock::new();

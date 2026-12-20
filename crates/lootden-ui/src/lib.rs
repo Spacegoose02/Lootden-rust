@@ -46,6 +46,20 @@ pub fn set_token_saver(save: fn(Option<&str>)) {
     let _ = TOKEN_SAVER.set(save);
 }
 
+static NATIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Tells the UI it is drawn by the native renderer (Blitz, the desktop app), which works
+/// around what Blitz lacks: the logo gets fixed colours (inline SVG there doesn't see the
+/// page's CSS variables) and the password field is masked by the UI (Blitz 0.2 draws
+/// `type="password"` text in the clear). Call once, before launching.
+pub fn set_native_renderer() {
+    NATIVE.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub(crate) fn native_renderer() -> bool {
+    NATIVE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// Whether this app signs in with API tokens rather than a session cookie.
 pub(crate) fn token_mode() -> bool {
     TOKEN_SAVER.get().is_some()

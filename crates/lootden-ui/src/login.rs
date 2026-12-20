@@ -62,7 +62,7 @@ pub fn Login(on_signed_in: EventHandler<()>) -> Element {
         }
     });
     let mut username = use_signal(String::new);
-    let mut password = use_signal(String::new);
+    let password = use_signal(String::new);
     // A failed single sign-on comes back as /login?error=... (as in the TS web UI).
     let mut error = use_signal(initial_error);
     let mut busy = use_signal(|| false);
@@ -86,10 +86,12 @@ pub fn Login(on_signed_in: EventHandler<()>) -> Element {
     let pairing = loaded.as_ref().and_then(|p| p.pairing).unwrap_or(false);
     let oidc = loaded.as_ref().filter(|p| p.oidc.enabled).map(|p| p.oidc.name.clone());
 
-    let submit = {
+    let go = {
         let client = client.clone();
-        move |e: FormEvent| {
-            e.prevent_default();
+        move || {
+            if *busy.peek() {
+                return;
+            }
             let client = client.clone();
             spawn(async move {
                 busy.set(true);
@@ -172,6 +174,30 @@ pub fn Login(on_signed_in: EventHandler<()>) -> Element {
             });
         }
     };
+    let submit = {
+        let go = go.clone();
+        move |e: FormEvent| {
+            e.prevent_default();
+            go();
+        }
+    };
+    // Blitz 0.2 sends no submit event to the app (neither the button nor Enter in a field
+    // reaches `onsubmit`), so the native renderer submits from the button's click and from
+    // Enter instead. The web keeps the browser's own form submission.
+    let native = crate::native_renderer();
+    let click_submit = {
+        let go = go.clone();
+        move |_: MouseEvent| {
+            if native {
+                go();
+            }
+        }
+    };
+    let enter_submits = move |e: KeyboardEvent| {
+        if native && e.key() == Key::Enter {
+            go();
+        }
+    };
 
     let passkey = {
         let client = client.clone();
@@ -209,9 +235,10 @@ pub fn Login(on_signed_in: EventHandler<()>) -> Element {
     let passkey_step = matches!(step, Some(Second::Ticket { passkey: true, .. }));
     let totp = !matches!(step, Some(Second::Ticket { totp: false, .. }));
     let pairing_mode = *with_code.read();
+    let masked = crate::native_renderer();
     rsx! {
         div { class: "login",
-            form { class: "panel login-panel", onsubmit: submit,
+            form { class: "panel login-panel", onsubmit: submit, onkeydown: enter_submits,
                 BrandLogo { size: 88 }
                 h1 { if setup { "Create the admin account" } else { "LootDen" } }
                 if setup {
@@ -274,17 +301,21 @@ pub fn Login(on_signed_in: EventHandler<()>) -> Element {
                     }
                     label {
                         "Password"
-                        input {
-                            r#type: "password",
-                            autocomplete: if setup { "new-password" } else { "current-password" },
-                            value: "{password}",
-                            oninput: move |e| password.set(e.value()),
-                            required: true,
-                            minlength: if setup { "8" } else { "0" },
+                        // Blitz 0.2 draws a password field's text in the clear, so the native
+                        // renderer draws it transparent with bullets laid over it
+                        // (native.css `.masked-field`). Setting the value to bullets instead
+                        // would move the caret to the start on every key.
+                        if masked {
+                            div { class: "masked-field",
+                                PasswordInput { setup, password }
+                                span { class: "mask", "{MASK.to_string().repeat(password.read().chars().count())}" }
+                            }
+                        } else {
+                            PasswordInput { setup, password }
                         }
                     }
                 }
-                button { class: "primary", disabled: *busy.read(),
+                button { class: "primary", disabled: *busy.read(), onclick: click_submit,
                     if setup { "Create admin" } else if step.is_some() { "Continue" } else { "Sign in" }
                 }
                 if !setup && passkeys_work() && (step.is_none() || passkey_step) && !pairing_mode {
@@ -341,11 +372,44 @@ pub fn BrandLogo(size: u32) -> Element {
     }
 }
 
+/// What the password field shows for each character when the UI masks it itself.
+const MASK: char = '•';
+
+#[component]
+fn PasswordInput(setup: bool, password: Signal<String>) -> Element {
+    rsx! {
+        input {
+            r#type: "password",
+            autocomplete: if setup { "new-password" } else { "current-password" },
+            value: "{password}",
+            oninput: move |e| password.set(e.value()),
+            required: true,
+            minlength: if setup { "8" } else { "0" },
+        }
+    }
+}
+
 /// BrandLogo.tsx `logoSvg`, coloured from the CSS variables styles.css sets on `.brand-logo`.
 pub fn logo_svg(id: &str) -> String {
-    let (fur_a, fur_b, line) = ("var(--logo-fur-a)", "var(--logo-fur-b)", "var(--logo-line)");
-    let (couch_a, couch_b, pad) = ("var(--logo-couch-a)", "var(--logo-couch-b)", "var(--logo-pad)");
-    let (button_a, button_b) = ("var(--logo-button-a)", "var(--logo-button-b)");
+    let fixed = crate::native_renderer();
+    // The native renderer draws inline SVG as its own document, outside the page's CSS, so
+    // var() there comes out black: it gets the default (Wavelength) theme's values instead,
+    // with styles.css's color-mix() for the couch worked out by hand.
+    let (fur_a, fur_b, line) = if fixed {
+        ("#2ef2ff", "#ff4fd8", "#0d0820")
+    } else {
+        ("var(--logo-fur-a)", "var(--logo-fur-b)", "var(--logo-line)")
+    };
+    let (couch_a, couch_b, pad) = if fixed {
+        ("#7c2d83", "#421848", "#f3eeff")
+    } else {
+        ("var(--logo-couch-a)", "var(--logo-couch-b)", "var(--logo-pad)")
+    };
+    let (button_a, button_b) = if fixed {
+        ("#ff4fd8", "#2ef2ff")
+    } else {
+        ("var(--logo-button-a)", "var(--logo-button-b)")
+    };
     let g = format!("{id}-fur");
     let couch = format!("{id}-couch");
     format!(

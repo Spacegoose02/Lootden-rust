@@ -1,6 +1,11 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+exclude = ["patches/*"]
+
+# Local fixes to upstream crates; see patches/README.md for why and when to drop each.
+[patch.crates-io]
+wgpu_context = { path = "patches/wgpu_context" }
 
 [workspace.package]
 version = "0.1.0"
