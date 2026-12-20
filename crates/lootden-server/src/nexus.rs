@@ -59,10 +59,13 @@ pub fn title_candidates(title: &str) -> Vec<String> {
         .collect()
 }
 
+/// A NexusMods game: its name and short name.
+type NameDomain = (String, String);
+
 /// Caches of NexusMods' game list and each game's trending mods.
 #[derive(Default)]
 pub struct Nexus {
-    games: Mutex<Option<(Instant, Vec<(String, String)>)>>,
+    games: Mutex<Option<(Instant, Vec<NameDomain>)>>,
     trending: Mutex<HashMap<String, (Instant, Vec<NexusMod>)>>,
 }
 
