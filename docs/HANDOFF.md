@@ -368,6 +368,37 @@ commit. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
 `/api/wishlist/prices*` and `/api/wishlist/:id/target`, Home Assistant/MQTT and power,
 Discord), then the journal's "finished" hook.
 
+## Real-data comparison (2026-12-20, branch `compare-real-data`)
+
+`scripts/compare-servers.mjs` was run again on ai-base against the scratch copy of the owner's
+data folder (`C:\Code\lootden-data-copy\scratch`, roughly 2,500 library entries, placeholder
+game files in `stub-games`), with the throwaway admin and kid sign-ins (fresh random passwords
+set in the scratch copy only, kept outside the repo). TS server: `origin/main` 1d208ac; Rust
+server: main 757bab2 (before PR #17).
+
+- **Result: 8,809 requests (7,591 as the admin, the rest as the kid), 0 unexplained
+  differences.** 11 requests differ only in listed ways: the Rust version and schema version
+  in `/api/health`, request and scan times, free disk space, the OS wording of a missing
+  downloads folder, store-version results (the TS server's online check runs during the
+  comparison), and now each server's own background wishlist sync times (`syncedAt`,
+  `checkedAt` on `/api/wishlist`, new in `KNOWN`).
+- **Routes added to the script** (`LIBRARY_ROUTES`, for both the admin and the kid): emulation
+  (`/api/emulation`, BIOS list for both, PS2-in-browser status), recomps, saves, store games
+  and plays, backlog, library stats, alerts, add-ons, custom store games, truck mod list and
+  load orders; per game (the first PC games and one game of each emulated system): journal,
+  ROM check, licences, workshop settings and saves. Routes that look things up online
+  (Discover, calendar, workshop items, save-path suggestions, recomp releases) are left out.
+- Script: progress lines every 500 requests; `CARGO_TARGET_DIR` is honoured (a worktree can
+  build elsewhere). The first run listed `/api/me/journal`, which isn't a TS route (both
+  answered 404 with each framework's own 404 body); it was dropped.
+- **Speed** (not a JSON difference, debug build): on this library some Rust routes take ~3 s
+  (`/api/stats/library`) or ~1 s (`/api/store-games`, `/api/family/recap`) where TS answers in
+  0.1–0.6 s, and the run took about an hour. Worth profiling in a release build before the
+  switch-over; `with_db` holds the one connection while they run, so other requests wait.
+- Not covered: anything reading real game files (placeholders are empty), routes needing the
+  network, and writes (only GETs are compared). PR #17 (wishlist prices, Discord, Home
+  Assistant) wasn't on main yet: run again once it is.
+
 ## Workstream: Phase 2 UI
 
 Branch `phase-2` (ai-base, `C:\Code\lootden-rust`). Other workstreams run in their own worktrees
