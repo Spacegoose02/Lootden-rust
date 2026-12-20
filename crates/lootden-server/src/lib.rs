@@ -45,6 +45,7 @@ pub mod peek;
 pub mod presence;
 pub mod profiles;
 pub mod push;
+pub mod pwa;
 pub mod requests;
 pub mod roblox;
 pub mod saves;
@@ -359,6 +360,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(profiles::routes())
         .merge(live::routes())
         .merge(sources::routes())
+        .merge(pwa::routes())
         .route("/api/games", get(list_games))
         .route("/api/home", get(home::home))
         .route(

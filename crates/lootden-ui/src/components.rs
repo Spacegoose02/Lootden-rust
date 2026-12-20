@@ -290,6 +290,18 @@ pub fn VersionTag(
 #[component]
 pub fn GameCard(game: GameSummary, #[props(default)] installed_version: Option<String>) -> Element {
     let focus = crate::nav::use_pad_focus(&game.id);
+    let preview = crate::preview::use_hover_preview(&game.id);
+    // The controller's selection resting on the card starts it too.
+    use_effect(use_reactive((&focus,), move |(f,)| {
+        if f { preview.start() } else { preview.stop() }
+    }));
+    let trailer = preview.trailer.read().clone();
+    let class = match (focus, trailer.is_some()) {
+        (true, true) => "card pad-focus previewing",
+        (true, false) => "card pad-focus",
+        (false, true) => "card previewing",
+        (false, false) => "card",
+    };
     let meta = format!(
         "{}{}",
         game.release_year.map(|y| y.to_string()).unwrap_or_default(),
@@ -298,15 +310,32 @@ pub fn GameCard(game: GameSummary, #[props(default)] installed_version: Option<S
     rsx! {
         Link {
             to: Route::game(&game.id),
-            class: if focus { "card pad-focus" } else { "card" },
+            class,
             aria_label: "{game.title}",
             "data-game": "{game.id}",
-            Cover { id: game.id.clone(), title: game.title.clone(), cover_url: game.cover_url.clone() }
-            VersionTag { game: game.clone(), installed: installed_version }
-            div { class: "card-body",
-                div { class: "card-title", "{game.title}" }
-                div { class: "card-meta", "{meta}" }
-                Badges { game: game.clone(), compact: true }
+            // Link takes no pointer handlers, so a box-less wrapper hears them for the card.
+            // The controller's selection arrives here as a "pad" pointer (preview.rs `idle::listen`).
+            div {
+                class: "card-hover",
+                style: "display: contents",
+                onpointerenter: move |e: PointerEvent| {
+                    if matches!(e.data().pointer_type().as_str(), "mouse" | "pad") {
+                        preview.start();
+                    }
+                },
+                onpointerleave: move |_| preview.stop(),
+                Cover { id: game.id.clone(), title: game.title.clone(), cover_url: game.cover_url.clone() }
+                if let Some(t) = trailer {
+                    div { class: "card-preview", "aria-hidden": "true",
+                        crate::preview::TrailerPreview { trailer: t, title: game.title.clone() }
+                    }
+                }
+                VersionTag { game: game.clone(), installed: installed_version }
+                div { class: "card-body",
+                    div { class: "card-title", "{game.title}" }
+                    div { class: "card-meta", "{meta}" }
+                    Badges { game: game.clone(), compact: true }
+                }
             }
         }
     }
@@ -317,7 +346,7 @@ pub fn GameCard(game: GameSummary, #[props(default)] installed_version: Option<S
 pub fn GameRow(title: String, games: Vec<GameSummary>, #[props(default)] note: Option<String>) -> Element {
     rsx! {
         section { class: "row",
-            h2 { "{title}" }
+            h2 { {crate::t(&title)} }
             if let Some(n) = note {
                 p { class: "muted small row-note", "{n}" }
             }
