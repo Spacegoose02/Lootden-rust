@@ -794,3 +794,186 @@ pub fn WorkshopPanel(base: String, #[props(default)] on_steam: bool, #[props(def
         }
     }
 }
+
+/// ProtonDB and Steam Deck ratings for a game with a Steam app id (Integrations.tsx
+/// `CompatBadges`); nothing while neither is known.
+#[component]
+pub fn CompatBadges(steam_app_id: String) -> Element {
+    let client = use_context::<Client>();
+    let id = steam_app_id.clone();
+    let c = use_resource(use_reactive!(|id| {
+        let client = client.clone();
+        async move {
+            if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            client.get_json(&format!("/api/compat/steam/{id}")).await.ok()
+        }
+    }));
+    let Some(c) = c.read().clone().flatten() else {
+        return rsx! {};
+    };
+    let proton = c["protondb"].clone();
+    let deck = c["deck"].as_str().filter(|d| *d != "unknown").map(String::from);
+    if proton.is_null() && deck.is_none() {
+        return rsx! {};
+    }
+    let label = |t: &str| match t {
+        "platinum" => "Platinum",
+        "gold" => "Gold",
+        "silver" => "Silver",
+        "bronze" => "Bronze",
+        "borked" => "Borked",
+        _ => "Pending",
+    };
+    let tier = s(&proton, "tier");
+    let reports = proton["reports"].as_i64().unwrap_or(0);
+    let trending = s(&proton, "trending");
+    let title = format!(
+        "ProtonDB: how it runs on Linux and the Steam Deck, from {reports} report{}{}",
+        if reports == 1 { "" } else { "s" },
+        if !trending.is_empty() && trending != tier {
+            format!("; lately {}", label(&trending))
+        } else {
+            String::new()
+        }
+    );
+    rsx! {
+        p { class: "compat-badges",
+            if !proton.is_null() {
+                a { class: "badge proton-{tier}", href: "https://www.protondb.com/app/{steam_app_id}", target: "_blank", rel: "noreferrer", title: "{title}",
+                    "ProtonDB {label(&tier)}"
+                }
+            }
+            if let Some(d) = deck {
+                a { class: "badge deck-{d}", href: "https://store.steampowered.com/app/{steam_app_id}", target: "_blank", rel: "noreferrer", title: "Valve's Steam Deck rating",
+                    match d.as_str() {
+                        "verified" => "✔ Deck Verified",
+                        "playable" => "ⓘ Deck Playable",
+                        _ => "⊘ Deck Unsupported",
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A game's manuals (GameManuals.tsx): PDFs in its files or one an admin uploaded, read full
+/// screen in the browser's own viewer. Esc closes it.
+#[component]
+pub fn ManualsPanel(game_id: String, title: String) -> Element {
+    let client = use_context::<Client>();
+    let gid = game_id.clone();
+    let manuals = use_resource(use_reactive!(|gid| {
+        let client = client.clone();
+        async move {
+            client
+                .get_json(&format!("/api/games/{}/manuals", encode_component(&gid)))
+                .await
+                .ok()
+                .and_then(|v| v.as_array().cloned())
+                .unwrap_or_default()
+        }
+    }));
+    let mut open = use_signal(|| None::<Value>);
+    let client = use_context::<Client>();
+    let list = manuals.read().clone().unwrap_or_default();
+    if list.is_empty() {
+        return rsx! {};
+    }
+    let one = list.len() == 1;
+    rsx! {
+        section { class: "panel manuals",
+            h2 { "Manual" }
+            div { class: "manual-list",
+                for m in list {
+                    {
+                        let mm = m.clone();
+                        rsx! {
+                            button { key: "{s(&m, \"url\")}", class: "secondary", onclick: move |_| open.set(Some(mm.clone())),
+                                if one { "📖 Read the manual" } else { "📖 {s(&m, \"name\")}" }
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(m) = open.read().clone() {
+                div {
+                    class: "manual-viewer",
+                    role: "dialog",
+                    aria_label: "{title}: {s(&m, \"name\")}",
+                    onkeydown: move |e| {
+                        if e.key() == Key::Escape {
+                            open.set(None);
+                        }
+                    },
+                    div { class: "manual-bar",
+                        strong { "{title} · {s(&m, \"name\")}" }
+                        a { class: "button ghost", href: client.url(&s(&m, "url")), target: "_blank", rel: "noreferrer", "Open in a new tab" }
+                        button { class: "secondary", autofocus: true, onclick: move |_| open.set(None), "Close" }
+                    }
+                    iframe { src: client.url(&s(&m, "url")), title: "{s(&m, \"name\")}" }
+                }
+            }
+        }
+    }
+}
+
+/// Admin: upload or remove a manual, e.g. a scan for an emulated game.
+#[component]
+pub fn ManualAdmin(game_id: String) -> Element {
+    let client = use_context::<Client>();
+    let mut busy = use_signal(|| false);
+    let mut note = use_signal(String::new);
+    let path = format!("/api/games/{}/manual", encode_component(&game_id));
+    let upload = {
+        let (client, path) = (client.clone(), path.clone());
+        move |e: FormEvent| {
+            let (client, path) = (client.clone(), path.clone());
+            let files = e.files();
+            spawn(async move {
+                let Some(f) = files.into_iter().next() else { return };
+                busy.set(true);
+                note.set(String::new());
+                let r = match f.read_bytes().await {
+                    Ok(b) => client
+                        .send_bytes::<Value>("PUT", &path, b.to_vec(), "application/pdf")
+                        .await
+                        .map_err(|e| e.message()),
+                    Err(e) => Err(e.to_string()),
+                };
+                note.set(match r {
+                    Ok(_) => "Manual saved.".into(),
+                    Err(e) => e,
+                });
+                busy.set(false);
+            });
+        }
+    };
+    let remove = move |_| {
+        let (client, path) = (client.clone(), path.clone());
+        spawn(async move {
+            note.set(match client.send_json("DELETE", &path, None).await {
+                Ok(_) => "Uploaded manual removed.".into(),
+                Err(e) => e.message(),
+            });
+        });
+    };
+    let b = *busy.read();
+    rsx! {
+        section { class: "panel",
+            h2 { "Manual" }
+            p { class: "muted small", "PDFs in the game's own files show up by themselves. Upload one here for games that don't come with it." }
+            div { class: "row-actions",
+                label { class: "button secondary",
+                    if b { "Uploading…" } else { "Upload a PDF" }
+                    input { r#type: "file", accept: "application/pdf,.pdf", hidden: true, disabled: b, onchange: upload }
+                }
+                button { class: "ghost", disabled: b, onclick: remove, "Remove the uploaded one" }
+            }
+            if !note.read().is_empty() {
+                p { class: "muted small", "{note}" }
+            }
+        }
+    }
+}
