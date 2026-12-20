@@ -14,6 +14,7 @@ pub mod links;
 pub mod organize;
 pub mod packages;
 pub mod platforms;
+pub mod presence;
 pub mod raccoon;
 pub mod recomps;
 pub mod romcheck;

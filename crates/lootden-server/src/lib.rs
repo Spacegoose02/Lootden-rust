@@ -10,12 +10,14 @@ pub mod backups;
 pub mod config;
 pub mod db;
 pub mod demo;
+pub mod denduty;
 pub mod disk;
 pub mod downloads;
 pub mod emulation;
 pub mod family;
 pub mod family_gate;
 pub mod files;
+pub mod gamenight;
 pub mod home;
 pub mod http;
 pub mod images;
@@ -23,9 +25,11 @@ pub mod library;
 pub mod metadata;
 pub mod mfa;
 pub mod oidc;
+pub mod presence;
 pub mod requests;
 pub mod saves;
 pub mod scanner;
+pub mod screenshots;
 pub mod settings;
 pub mod settings_row;
 pub mod shelves;
@@ -93,6 +97,10 @@ pub struct AppState {
     pub alerts: Arc<alerts::Notifier>,
     /// Wishlist syncs and wanted-list passes in flight, and cover lookups that found nothing.
     pub wishlist: Arc<wishlist::WishlistState>,
+    /// Now Playing and the commands waiting for each PC's next heartbeat.
+    pub presence: Arc<presence::Presence>,
+    /// The Den Duty link's sync state (its last answer lives in a TEMP table, see `denduty`).
+    pub denduty: Arc<denduty::DenDuty>,
     /// Emulation: recomp downloads, ROM check progress, arcade races.
     pub emulation: Arc<emulation::Emulation>,
     /// Ludusavi's list of where PC games keep their saves.
@@ -131,6 +139,8 @@ impl AppState {
             pairing: Default::default(),
             alerts: Default::default(),
             wishlist: Default::default(),
+            presence: Default::default(),
+            denduty: Default::default(),
             scan_lock: Arc::new(tokio::sync::Mutex::new(())),
         })
     }
@@ -216,6 +226,10 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(shelves::routes())
         .merge(requests::routes())
         .merge(wishlist::routes())
+        .merge(presence::routes())
+        .merge(screenshots::routes())
+        .merge(denduty::routes())
+        .merge(gamenight::routes())
         .merge(emulation::routes())
         .merge(saves::routes())
         .merge(workshop::routes())

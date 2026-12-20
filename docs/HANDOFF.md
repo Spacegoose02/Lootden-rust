@@ -64,17 +64,51 @@ with the server-emulation workstream), then `gamenight`, `screenshots`, `achieve
   `tests/requests.rs` (requests.test.ts and wishlist.test.ts without its calendar half), sharing
   `tests/family_support/mod.rs` (TS `makeApp`/`person`, a fake fetch).
 
-Hooks left empty until their milestone (search for them when doing it): `AppState::close_games_of`
-(presence closes running games when a profile is paused), `time_decided` / `request_decided`
-(push notifications), `after_earners_changed` and `family::external_lock` (Den Duty), the
-`energy_wh` of a session (power meter, integrations).
+Hooks left empty until their milestone (search for them when doing it): `time_decided` /
+`request_decided` (push notifications), the `energy_wh` of a session (power meter, integrations).
 
 Not ported in milestone 1: the release calendar (`/api/calendar`, used by wishlist.test.ts's
 second half), the in-browser player's own test (another workstream's route).
 
-Next: milestone 2 (game night, family wall/screenshots, game achievements, presence/now
-playing), then milestone 3 (chat, push, news, Den Duty), then `scripts/compare-servers.mjs` on
-these routes.
+### Milestone 2 (2026-12-20): Now Playing, PCs, screenshot wall, game night, Den Duty
+
+- `lootden-shared::presence`: the presence types (`RunningGame`, `NowPlaying`, `PcInfo`,
+  `StreamHost`, ...), `clean_mac`, `magic_packet`, `clean_pc_message`, `played_for`,
+  `ics_text` (TS's `"\;"` is a plain ";" in JavaScript, so semicolons stay unescaped there too),
+  `image_kind`. `family::js_string` / `truthy` mirror JS `String(x ?? "")` and truthiness.
+- `presence.rs` (users/presence.ts + routes/presence.ts): heartbeats (`POST /api/me/presence`)
+  kept in memory per AppState (`state.presence`), commands queued per PC until its next
+  heartbeat (messages and closes 10 minutes, installs and library jobs a day), the PC name bound
+  to its app's key once sent back (403 otherwise), earned games closed once per launch, Now
+  Playing with kids' views hidden, Send to PC (not PC games to Android handhelds), LAN copy
+  tickets (HMAC with the PC's key, only from PCs an admin or the asker uses), Sunshine hosts and
+  stream-pick, the PCs page, Wake-on-LAN (UDP; `presence.set_wake` swaps it in tests).
+  `AppState::close_games_of` now closes a paused profile's games. `Presence::send` also takes
+  `RefreshCopy` / `ShareDlc` for the library refresh and DLC share jobs when they're ported;
+  `copies_by_pc` / `dlc_by_pc` are there for them.
+- `screenshots.rs` (users/screenshots.ts): uploads as raw image bodies (16 MB body limit, 15 MB
+  picture), files in `<data>/screenshots`, kid-safe filtering, reactions, deletes.
+- `gamenight.rs` (users/gamenight.ts + routes/gamenight.ts, and `GET /api/family/wall` from
+  routes/screenshots.ts): the picker, nights, RSVPs, the .ics feed with its secret key,
+  Surprise-us sharing through the chat webhook (`AppState::chat` in alerts.rs, TS
+  `notifier.chat`), `due_reminders` (for the house watch alerts, not ported yet).
+- `denduty.rs` (users/denduty.ts + routes/denduty.ts): settings with the token in the vault, the
+  60-second poll (timer in `main.rs`), game time handed out once (claimed first), time-out
+  closes once per lock, shop unlocks, the play time report, `lock_for` feeding the allowance.
+  Den Duty's last answer is kept in a TEMP table (`temp.denduty_state`): it's per connection,
+  never written to lootden.db (no schema change), and lets `family::allowance`, which only gets
+  a connection, read the locks.
+- Tests: `tests/presence.rs`, `tests/screenshots.rs`, `tests/gamenight.rs`, `tests/denduty.rs`
+  (the TS tests, plus pausing closes games and earned-game closes).
+
+Not ported yet: live page updates (`GET /api/events`, live.ts: `live.publish("playing")` and
+`"screenshots"` are no-ops here; nobody owns live.ts yet), Home Assistant's house state and
+controls and the Discord webhook (integrations), the house watch alerts (game night within the
+hour, play time used up), game achievements and play history (achievements.ts: needs the add-on
+registry's connected accounts, which the server-emulation workstream ports).
+
+Next: milestone 3 (achievements once the add-on registry is on main, chat, push, news), then
+`scripts/compare-servers.mjs` on these routes.
 
 ## Workstream: server emulation, saves and add-ons (branch `server-emulation`)
 

@@ -113,16 +113,22 @@ impl Res {
 /// An app on the TS tests' library with the service token "svc". Outgoing HTTP goes to `fake`
 /// (or fails, like the TS tests' `offlineFetch`).
 pub async fn make_app(fake: Option<Arc<Fake>>) -> T {
+    make_app_with(fake, |_| {}).await
+}
+
+/// Like [`make_app`], with the config changed first (the TS tests' `makeApp(root, config)`).
+pub async fn make_app_with(fake: Option<Arc<Fake>>, tweak: impl FnOnce(&mut Config)) -> T {
     let games = tempfile::tempdir().unwrap();
     make_library(games.path());
     let data = tempfile::tempdir().unwrap();
-    let config = Config {
+    let mut config = Config {
         games_dir: games.path().to_path_buf(),
         data_dir: data.path().to_path_buf(),
         metadata_auto: false,
         api_token: "svc".into(),
         ..Config::from_lookup(|_| None)
     };
+    tweak(&mut config);
     let fetch: Arc<dyn Fetch> = match fake {
         Some(f) => f,
         None => Fake::new(|u, _| panic!("Unexpected network call in test: {u}")),
@@ -173,6 +179,48 @@ impl T {
             text: String::from_utf8_lossy(&bytes).into_owned(),
             cookie,
         }
+    }
+
+    /// A raw body (an image upload) with its content type.
+    pub async fn post_bytes(&self, uri: &str, h: &[(&str, &str)], content_type: &str, body: Vec<u8>) -> Res {
+        let mut req = Request::builder()
+            .method(Method::POST)
+            .uri(uri)
+            .header("content-type", content_type);
+        for (k, v) in h {
+            req = req.header(*k, *v);
+        }
+        let mut req = req.body(Body::from(body)).unwrap();
+        let addr: SocketAddr = "127.0.0.1:5000".parse().unwrap();
+        req.extensions_mut().insert(ConnectInfo(addr));
+        let res = self.router.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let bytes = res.into_body().collect().await.unwrap().to_bytes();
+        Res {
+            status,
+            text: String::from_utf8_lossy(&bytes).into_owned(),
+            cookie: None,
+        }
+    }
+
+    /// A GET that keeps the raw bytes and the content type (images).
+    pub async fn get_bytes(&self, uri: &str, h: &[(&str, &str)]) -> (StatusCode, Option<String>, Vec<u8>) {
+        let mut req = Request::builder().method(Method::GET).uri(uri);
+        for (k, v) in h {
+            req = req.header(*k, *v);
+        }
+        let mut req = req.body(Body::empty()).unwrap();
+        let addr: SocketAddr = "127.0.0.1:5000".parse().unwrap();
+        req.extensions_mut().insert(ConnectInfo(addr));
+        let res = self.router.clone().oneshot(req).await.unwrap();
+        let status = res.status();
+        let ct = res
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .map(String::from);
+        let bytes = res.into_body().collect().await.unwrap().to_bytes().to_vec();
+        (status, ct, bytes)
     }
 
     pub async fn get(&self, uri: &str, h: &[(&str, &str)]) -> Res {

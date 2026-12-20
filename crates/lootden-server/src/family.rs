@@ -258,9 +258,9 @@ pub fn set_limits(c: &Connection, user_id: i64, input: &Value) -> rusqlite::Resu
 /// Locks from outside LootDen (the Den Duty link), in words: (all games, Roblox only).
 pub type ExternalLock = fn(&Connection, i64) -> (Option<String>, Option<String>);
 
-/// Den Duty's locks, once that link is set up (see `crate::denduty`).
-fn external_lock(_c: &Connection, _user_id: i64) -> (Option<String>, Option<String>) {
-    (None, None)
+/// Den Duty's locks, when that link is set up (see `crate::denduty`).
+fn external_lock(c: &Connection, user_id: i64) -> rusqlite::Result<(Option<String>, Option<String>)> {
+    crate::denduty::lock_for(c, user_id)
 }
 
 pub fn allowance(c: &Connection, user_id: i64) -> rusqlite::Result<Allowance> {
@@ -289,7 +289,7 @@ pub fn allowance_at(c: &Connection, user_id: i64, at: i64) -> rusqlite::Result<A
         return Ok(a);
     }
     // Den Duty: a time-out that locks games, or chores still to do.
-    let (all, roblox) = external_lock(c, user_id);
+    let (all, roblox) = external_lock(c, user_id)?;
     if let Some(all) = all {
         a.can_play = false;
         a.reason = Some(all);
@@ -524,7 +524,7 @@ fn decide_time(c: &Connection, id: i64, approve: bool, minutes: Option<&Value>) 
 }
 
 /// Admin: bonus time for today without being asked.
-fn give_time(c: &Connection, user_id: i64, minutes: Option<&Value>) -> Result<TimeRequest, AppError> {
+pub(crate) fn give_time(c: &Connection, user_id: i64, minutes: Option<&Value>) -> Result<TimeRequest, AppError> {
     let Some(m) = rounded(minutes).filter(|m| (1..=600).contains(m)) else {
         return Err(AppError::BadRequest("Give 1 to 600 minutes".into()));
     };
@@ -989,7 +989,7 @@ pub fn routes() -> Router<crate::AppState> {
 }
 
 /// `ctx.users.byId(Number(id))`, else 404 "No such user".
-fn person(c: &Connection, id: &str) -> Result<UserRecord, AppError> {
+pub(crate) fn person(c: &Connection, id: &str) -> Result<UserRecord, AppError> {
     let n: f64 = if id.trim().is_empty() {
         0.0
     } else {
@@ -1100,7 +1100,7 @@ async fn put_paused(
         })
         .await?;
     if on {
-        state.close_games_of(user_id, "A grown-up paused games for now.");
+        state.close_games_of(user_id, "A grown-up paused games for now.").await;
     }
     Ok(Json(out))
 }
@@ -1321,10 +1321,21 @@ async fn get_recap(
 
 impl AppState {
     /// Closes whatever a profile is playing, with a reason on its screen (presence tells the PCs).
-    pub fn close_games_of(&self, _user_id: i64, _text: &str) {}
+    pub async fn close_games_of(&self, user_id: i64, text: &str) {
+        let presence = self.presence.clone();
+        let text = text.to_string();
+        let _ = self
+            .with_db(move |c, _| {
+                presence.close_games_of(c, user_id, &text);
+                Ok(())
+            })
+            .await;
+    }
 
     /// Earned games changed: Den Duty hears about it.
-    fn after_earners_changed(&self) {}
+    fn after_earners_changed(&self) {
+        self.denduty_sync_soon();
+    }
 
     /// An ask for more time was answered (push notifications listen).
     fn time_decided(&self, _t: &TimeRequest) {}
