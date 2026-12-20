@@ -1,8 +1,249 @@
 [
   {
+    "name": "web-home",
+    "path": "/",
+    "title": "Baldur's Gate 3",
+    "errors": []
+  },
+  {
+    "name": "web-library-grid",
+    "path": "/library",
+    "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-library-compact",
+    "path": "/library",
+    "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-library-covers",
+    "path": "/library",
+    "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-library-list-by-genre",
+    "path": "/library",
+    "title": "Platform 2",
+    "errors": []
+  },
+  {
+    "name": "web-library-filtered",
+    "path": "/library?search=a&sort=rating&controller=any",
+    "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-game",
+    "path": "/games/FIRST",
+    "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-game-files",
+    "path": "/games/FIRST?tab=files",
+    "title": "Baldur's Gate 3",
+    "errors": []
+  },
+  {
+    "name": "web-game-admin",
+    "path": "/games/FIRST?tab=admin",
+    "title": "Baldur's Gate 3",
+    "errors": []
+  },
+  {
+    "name": "web-settings-themes",
+    "path": "/settings/themes",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-settings-library",
+    "path": "/settings/library",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-settings-downloads",
+    "path": "/settings/downloads",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-settings-services",
+    "path": "/settings/services",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-settings-backups",
+    "path": "/settings/backups",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-theme-daylight",
+    "path": "/library",
+    "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-theme-laser-grid",
+    "path": "/",
+    "title": "Slay the Spire",
+    "errors": []
+  },
+  {
+    "name": "web-theme-c64",
+    "path": "/library",
+    "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-not-yet",
+    "path": "/nowhere",
+    "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-apps",
+    "path": "/apps",
+    "title": "Get the app",
+    "errors": []
+  },
+  {
+    "name": "web-settings-content",
+    "path": "/settings/content",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-settings-sources",
+    "path": "/settings/sources",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-news",
+    "path": "/news",
+    "title": "Gaming news",
+    "errors": []
+  },
+  {
+    "name": "web-profile",
+    "path": "/profile",
+    "title": "Profile",
+    "errors": []
+  },
+  {
+    "name": "web-updates",
+    "path": "/updates",
+    "title": "Updates",
+    "errors": []
+  },
+  {
+    "name": "web-downloads",
+    "path": "/downloads",
+    "title": "Downloads",
+    "errors": []
+  },
+  {
+    "name": "web-emulation",
+    "path": "/emulation",
+    "title": "Emulation",
+    "errors": []
+  },
+  {
+    "name": "web-emulator-setup",
+    "path": "/emulation/setup",
+    "title": "Emulators and BIOS",
+    "errors": []
+  },
+  {
+    "name": "web-play-in-browser",
+    "path": "/play/ROM",
+    "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-store-game",
+    "path": "/store/gog/demo?title=Portal%202",
+    "title": "Portal 2",
+    "errors": []
+  },
+  {
+    "name": "web-requests",
+    "path": "/requests",
+    "title": "Requests",
+    "errors": []
+  },
+  {
+    "name": "web-wishlist",
+    "path": "/wishlist",
+    "title": "Wishlist",
+    "errors": []
+  },
+  {
+    "name": "web-game-night",
+    "path": "/game-night",
+    "title": "🎲 Game night",
+    "errors": []
+  },
+  {
+    "name": "web-family-wall",
+    "path": "/screenshots",
+    "title": "📸 Family wall",
+    "errors": []
+  },
+  {
+    "name": "web-library-shelves",
+    "path": "/library?tab=shelves",
+    "title": "No shelves yet 🦝",
+    "errors": []
+  },
+  {
+    "name": "web-library-family",
+    "path": "/library?tab=family",
+    "title": "This week in the Den",
+    "errors": []
+  },
+  {
+    "name": "web-library-backlog",
+    "path": "/library?tab=backlog",
+    "title": "Can't decide?",
+    "errors": []
+  },
+  {
+    "name": "web-library-stats",
+    "path": "/library?tab=stats",
+    "title": "Added in the last year",
+    "errors": []
+  },
+  {
+    "name": "web-discover",
+    "path": "/discover",
+    "title": "Discover",
+    "errors": []
+  },
+  {
     "name": "web-discover-free",
     "path": "/discover?tab=free",
     "title": "Discover",
     "errors": []
+  },
+  {
+    "name": "web-calendar",
+    "path": "/calendar",
+    "title": "Release calendar",
+    "errors": []
+  },
+  {
+    "name": "web-keyboard-nav",
+    "path": "/library",
+    "title": "",
+    "errors": [],
+    "focused": "Hidden games"
   }
 ]
