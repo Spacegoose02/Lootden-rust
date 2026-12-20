@@ -4,12 +4,13 @@ use std::time::Instant;
 
 use anyhow::{Context, anyhow, bail};
 use clap::{Parser, Subcommand};
-use lootden_client::engine::config::{ClientConfig, config_path, load_config, save_config_value};
+use lootden_client::engine::config::{ClientConfig, add_library_dir, config_path, load_config, save_config_value};
 use lootden_client::engine::drives::list_drives;
 use lootden_client::engine::extractor::find_seven_zip;
 use lootden_client::engine::installed::{InstalledGame, list_installed, uninstall_game};
 use lootden_client::engine::installer::{InstallEvent, InstallOptions, install_game, pick_game};
 use lootden_client::engine::launcher::{LaunchOptions, Os, find_executable, launch_and_track, save_executable};
+use lootden_client::engine::mover::{MoveOptions, MoveProgress, move_game};
 use lootden_client::engine::playtime::{PlayEvent, fetch_allowance, watch_play_time};
 use lootden_client::engine::rate::format_size;
 use lootden_client::engine::saves::{backup_saves, expand_save_path, list_saves, restore_saves};
@@ -124,6 +125,14 @@ enum Command {
     },
     /// Undo the most recent update applied to a game.
     UndoUpdate { update: Vec<String> },
+    /// Move an installed game to another folder or drive (renamed on the same drive, copied
+    /// and then removed across drives).
+    Move {
+        game: Vec<String>,
+        /// The folder to move it into, e.g. D:\Games; the game keeps its folder's name.
+        #[arg(long)]
+        to: PathBuf,
+    },
     /// Delete an installed game from this computer.
     Uninstall { game: Vec<String> },
     /// Drives you can install to, with free space.
@@ -151,6 +160,16 @@ async fn main() {
         eprintln!("Error: {e:#}");
         std::process::exit(1);
     }
+}
+
+fn same_dir(a: &std::path::Path, b: &std::path::Path) -> bool {
+    let k = |p: &std::path::Path| {
+        std::path::absolute(p)
+            .unwrap_or(p.to_path_buf())
+            .to_string_lossy()
+            .to_lowercase()
+    };
+    k(a) == k(b)
 }
 
 fn size(n: u64) -> String {
@@ -226,7 +245,7 @@ async fn game_id_for(
     config: &ClientConfig,
     query: &str,
 ) -> anyhow::Result<(String, Option<InstalledGame>)> {
-    let installed = list_installed(&[&config.install_dir]);
+    let installed = list_installed(&config.search_dirs());
     if let Some(g) = find_installed(&installed, query, true) {
         return Ok((g.game_id.clone(), Some(g.clone())));
     }
@@ -387,7 +406,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             install_game(&client, &id, &opts).await?;
         }
         Command::Installed => {
-            let games = list_installed(&[&config.install_dir]);
+            let games = list_installed(&config.search_dirs());
             if cli.json {
                 println!("{}", serde_json::to_string_pretty(&games)?);
             } else {
@@ -398,7 +417,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             }
         }
         Command::Verify { game, repair } => {
-            let installed = list_installed(&[&config.install_dir]);
+            let installed = list_installed(&config.search_dirs());
             let g = find_installed(&installed, &join(&game), true)
                 .ok_or_else(|| anyhow!("\"{}\" is not installed under {}", join(&game), config.install_dir))?;
             let r = verify_game(Some(&client), &g.game_id, &g.dir, &mut |_, _| {}).await?;
@@ -441,7 +460,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             }
         }
         Command::Play { game, exe, dir } => {
-            let mut roots = vec![PathBuf::from(&config.install_dir)];
+            let mut roots = config.search_dirs();
             roots.extend(dir);
             let installed = list_installed(&roots);
             let g = find_installed(&installed, &join(&game), true)
@@ -502,6 +521,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                     install_path: None,
                     seconds: Some(seconds),
                     ended_at: None,
+                    moved: false,
                 })
                 .await;
             println!("Played for {} min", (seconds as f64 / 60.0).round());
@@ -568,7 +588,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
         }
         Command::Updates { game } => {
             let addons = client.games_where(&[("kind", "addon")]).await?;
-            let installed = list_installed(&[&config.install_dir]);
+            let installed = list_installed(&config.search_dirs());
             let q = join(&game).to_lowercase();
             let titles: std::collections::HashMap<String, String> =
                 client.games().await?.into_iter().map(|g| (g.id, g.title)).collect();
@@ -625,7 +645,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                     u.title
                 );
             };
-            let local = list_installed(&[&config.install_dir])
+            let local = list_installed(&config.search_dirs())
                 .into_iter()
                 .find(|g| &g.game_id == base)
                 .ok_or_else(|| anyhow!("Install the game first: lootden install {base}"))?;
@@ -670,7 +690,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
         }
         Command::UndoUpdate { update } => {
             let q = join(&update).to_lowercase();
-            let installed = list_installed(&[&config.install_dir]);
+            let installed = list_installed(&config.search_dirs());
             let (g, u) = installed
                 .iter()
                 .flat_map(|g| g.updates.iter().map(move |u| (g, u)))
@@ -684,7 +704,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             println!("Undid {} on {}{v}", r.title, g.title);
         }
         Command::Uninstall { game } => {
-            let installed = list_installed(&[&config.install_dir]);
+            let installed = list_installed(&config.search_dirs());
             let g = find_installed(&installed, &join(&game), false).ok_or_else(|| {
                 anyhow!(
                     "\"{}\" is not installed under {} (use the exact title or id)",
@@ -701,9 +721,58 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                     install_path: None,
                     seconds: None,
                     ended_at: None,
+                    moved: false,
                 })
                 .await;
             println!("Removed {}", g.dir.display());
+        }
+        Command::Move { game, to } => {
+            let installed = list_installed(&config.search_dirs());
+            let g = find_installed(&installed, &join(&game), false).ok_or_else(|| {
+                anyhow!(
+                    "\"{}\" is not installed on this computer (use the exact title or id)",
+                    join(&game)
+                )
+            })?;
+            println!("Moving {} from {} to {}", g.title, g.dir.display(), to.display());
+            let last = Mutex::new(None::<Instant>);
+            let opts = MoveOptions {
+                on_progress: Some(Arc::new(move |p: MoveProgress| {
+                    let mut l = last.lock().unwrap_or_else(|e| e.into_inner());
+                    if l.is_some_and(|t| t.elapsed().as_millis() < 500) && p.done < p.total {
+                        return;
+                    }
+                    *l = Some(Instant::now());
+                    let pct = (p.done * 100).checked_div(p.total).unwrap_or(100);
+                    eprint!(
+                        "\rCopying {pct}%  {} of {}, {} of {} files   ",
+                        size(p.done),
+                        size(p.total),
+                        p.files,
+                        p.total_files
+                    );
+                })),
+                signal: None,
+            };
+            let moved = move_game(&g.dir, &to, opts).await?;
+            // Found again next time: remembered unless it's already a folder the app searches.
+            let parent = moved.dir.parent().map(PathBuf::from).unwrap_or_else(|| to.clone());
+            if !config.search_dirs().iter().any(|d| same_dir(d, &parent)) {
+                add_library_dir(&parent)?;
+            }
+            client
+                .report_activity(&Activity {
+                    game_id: moved.game_id.clone(),
+                    device: hostname(),
+                    event: "installed".into(),
+                    install_path: Some(moved.dir.to_string_lossy().into_owned()),
+                    seconds: None,
+                    ended_at: None,
+                    moved: true,
+                })
+                .await;
+            eprintln!();
+            println!("Moved {} to {}", moved.title, moved.dir.display());
         }
         Command::Drives => {
             let drives = list_drives();

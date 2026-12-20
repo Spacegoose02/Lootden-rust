@@ -47,6 +47,8 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 - [ ] Philips Hue Sync while you play (Windows): LootDen opens the Hue Sync PC app when a game starts and closes it when the last game closes, so the lights sync o...
 - [ ] Screenshots on this PC: a game's Steam and Xbox Game Bar screenshots show on its page in the app, one click from the family wall.
 
+- [~] _(Rust only, not in TS)_ Move an installed game to another folder or drive. _(Rust: `engine::mover`, `lootden move <game> --to <folder>`; no desktop page yet.)_
+
 ### Android, command line and Playnite
 
 - [ ] Android app for handhelds like the Retroid Pocket: installs console games and plays them in RetroArch or standalone emulators, RetroArch saves shared with yo...

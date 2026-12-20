@@ -304,6 +304,34 @@ impl ActivityEvent {
     }
 }
 
+/// A game a PC moved to another folder: only its path changes, so it keeps its install date and
+/// stays installed (an "installed" report with `moved`, a Rust-client addition).
+pub fn record_move(
+    conn: &Connection,
+    user_id: i64,
+    game_id: &str,
+    device: &str,
+    install_path: Option<&str>,
+) -> rusqlite::Result<()> {
+    let n = conn.execute(
+        "UPDATE user_games SET install_path = ? WHERE user_id = ? AND game_id = ? AND device = ? AND installed_at IS NOT NULL AND uninstalled_at IS NULL",
+        params![install_path, user_id, game_id, device],
+    )?;
+    if n == 0 {
+        // The server never heard about the install (made offline, or by another account): record it now.
+        record_activity(
+            conn,
+            user_id,
+            game_id,
+            device,
+            ActivityEvent::Installed,
+            install_path,
+            0.0,
+        )?;
+    }
+    Ok(())
+}
+
 pub fn record_activity(
     conn: &Connection,
     user_id: i64,
