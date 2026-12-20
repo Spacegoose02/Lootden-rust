@@ -344,7 +344,6 @@ pub fn DiscoverGame(provider: String, id: String) -> Element {
         Some("steam") => "Steam",
         _ => "source",
     };
-    let trailer = g["trailer"].clone();
     rsx! {
         article { class: "detail discover-game",
             if let Some(b) = bg {
@@ -394,39 +393,52 @@ pub fn DiscoverGame(provider: String, id: String) -> Element {
                     }
                 }
             }
-            if let Some(yt) = trailer["youtubeId"].as_str() {
-                section { class: "row",
-                    h2 { "Trailer" }
-                    div { class: "video-frame trailer",
-                        iframe {
-                            src: "https://www.youtube-nocookie.com/embed/{yt}?rel=0",
-                            title: "{name} trailer",
-                            allow: "encrypted-media; picture-in-picture; fullscreen",
-                            allowfullscreen: true,
-                        }
-                    }
-                }
-            } else if let Some(u) = trailer["url"].as_str() {
-                section { class: "row",
-                    h2 { "Trailer" }
-                    div { class: "video-frame trailer",
-                        video { src: "{u}", poster: trailer["poster"].as_str().unwrap_or_default(), controls: true, preload: "none" }
-                    }
+            GameMedia { info: g.clone() }
+        }
+    }
+}
+
+/// A game's trailer (a YouTube no-cookie frame or a video file) and screenshots, from its
+/// IGDB, RAWG or Steam details (components/GameMedia.tsx).
+#[component]
+pub fn GameMedia(info: Value) -> Element {
+    let client = use_context::<Client>();
+    let name = s(&info, "name");
+    let shots = strs(&info, "screenshots");
+    let trailer = info["trailer"].clone();
+    rsx! {
+    if let Some(yt) = trailer["youtubeId"].as_str() {
+        section { class: "row",
+            h2 { "Trailer" }
+            div { class: "video-frame trailer",
+                iframe {
+                    src: "https://www.youtube-nocookie.com/embed/{yt}?rel=0",
+                    title: "{name} trailer",
+                    allow: "encrypted-media; picture-in-picture; fullscreen",
+                    allowfullscreen: true,
                 }
             }
-            if !shots.is_empty() {
-                section { class: "row",
-                    h2 { "Screenshots" }
-                    div { class: "screenshots",
-                        for sh in shots {
-                            a { key: "{sh}", class: "screenshot", href: client.url(&sh), target: "_blank", rel: "noreferrer",
-                                img { src: client.url(&sh), alt: "", loading: "lazy" }
-                            }
-                        }
+        }
+    } else if let Some(u) = trailer["url"].as_str() {
+        section { class: "row",
+            h2 { "Trailer" }
+            div { class: "video-frame trailer",
+                video { src: "{u}", poster: trailer["poster"].as_str().unwrap_or_default(), controls: true, preload: "none" }
+            }
+        }
+    }
+    if !shots.is_empty() {
+        section { class: "row",
+            h2 { "Screenshots" }
+            div { class: "screenshots",
+                for sh in shots {
+                    a { key: "{sh}", class: "screenshot", href: client.url(&sh), target: "_blank", rel: "noreferrer",
+                        img { src: client.url(&sh), alt: "", loading: "lazy" }
                     }
                 }
             }
         }
+    }
     }
 }
 

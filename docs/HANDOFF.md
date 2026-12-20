@@ -619,6 +619,30 @@ For the server routes the emulation and family workstreams merged into main:
 - Still not ported (no page yet): a store game's page (`/store/:addon/:id`), in-browser
   emulation (`/play/:id`), emulator and BIOS setup, Apps, Handheld, Browser.
 
+### Milestone 7 (2026-12-20): store game, emulator setup, in-browser play, app-only pages
+
+- **Store game** (`pages/store.rs`, `/store/:addon/:id?title=`): details from IGDB, RAWG or
+  Steam (`GameMedia`, now shared with Discover), Open in the store's launcher (counts a play,
+  `POST .../played`), store page, In LootDen, and Edit: the person's own title, a metadata
+  match picked from a search, Refresh details, Match automatically. The web can't see what's
+  installed on this PC, so there's no Play/Install/Uninstall split. Not ported: journal,
+  marks and tags, achievements, saves, local screenshots, workshop and mod panels, artwork.
+- **Emulators and BIOS** (`pages/setup.rs`, `/emulation/setup`, its own route now): each
+  emulator's systems, homepage and BIOS needs; recomps (built-in and added); admins add and
+  remove recomps, switch PS2-in-the-browser, and upload and delete the server's BIOS files.
+  Setting emulators up on a PC is the desktop app's. Not ported: the connected-controller
+  line, the arcade setup panel and ROM DATs.
+- **In-browser play** (`pages/play.rs`, `/play/:id`): the server's player in a frame; today's
+  allowance first (blocked → the reason), heads-ups at 10, 5 and 1 minutes, time's up asks
+  the player to save, a hard stop closes it a minute later (`check`, unit-tested); the session
+  is reported with a beacon on pagehide or when leaving the page. PS2 needs https and a
+  cross-origin isolated page (one reload, as TS). The game page shows Play in the browser
+  when one file can load (`browser_rom_file`), and for PS2 only when the server's status says
+  it's on and available. Checked in headless Edge: the SNES demo cart loads its core.
+- **Handheld** redirects to the library and **Browser** says it's part of the app, as the TS
+  web app does (both are Android/desktop bridge pages).
+- **Apps** stays "not yet": `/api/clients` isn't ported on the server.
+
 To check on Underwood-51 (native desktop, needs the GPU):
 
 1. `cargo run -p lootden-desktop --release -- http://localhost:8099` against `--demo`: Home

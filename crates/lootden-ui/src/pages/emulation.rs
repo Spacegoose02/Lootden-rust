@@ -1,6 +1,5 @@
 //! Emulation (pages/Emulation.tsx): the shelf of console systems, and one system's games with
-//! box art shaped like its cases. The emulator and BIOS setup page (`/emulation/setup`) comes
-//! with the desktop app's emulator installs.
+//! box art shaped like its cases. Emulators and BIOS (`/emulation/setup`) are in `setup.rs`.
 
 use dioxus::prelude::*;
 use lootden_client::Client;
@@ -8,7 +7,7 @@ use lootden_shared::{GameSummary, platform_info};
 use serde_json::Value;
 
 use crate::Route;
-use crate::components::{EmptyState, GameCard, format_bytes};
+use crate::components::{GameCard, format_bytes};
 use crate::layout::{is_admin, use_me};
 use crate::{Nav, Query};
 
@@ -154,13 +153,6 @@ pub fn Emulation() -> Element {
 /// One console's shelf, with box art shaped like that console's cases.
 #[component]
 pub fn EmulationSystem(platform: String, query: Query) -> Element {
-    if platform == "setup" {
-        return rsx! {
-            EmptyState { icon: "🚧", title: "Emulators and BIOS aren't in the new app yet",
-                "Setting up emulators comes with the desktop app's installs in a later phase."
-            }
-        };
-    }
     let overview = use_overview();
     let client = use_context::<Client>();
     let admin = is_admin(&use_me());
