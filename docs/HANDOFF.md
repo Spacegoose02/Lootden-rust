@@ -768,6 +768,30 @@ For the server routes the emulation and family workstreams merged into main:
 - **Game page**: manuals (reader, admins upload or remove a PDF under Admin), ProtonDB and
   Steam Deck badges for PC games with a Steam app id, Delete game under Admin.
 
+### Milestone 10 (2026-12-20): PARITY sweep, part 1
+
+- **House watch** (`housewatch.rs`, every minute from `main.rs`): "kid reached today's play
+  time" (once a day per kid, while playing) and game night reminders within the hour (alert,
+  Web Push to the players, Discord). With "installed" and "saveFailed" already sent, the More
+  alerts item is done.
+- **Browser rules** (`profiles.rs`, shared `browser.rs`): `GET /api/me/browser`,
+  `GET/PUT /api/users/:id/browser`. **Merging profiles**: `GET/POST /api/users/:id/merge`
+  (every user-owned row moves; the kept profile's copy wins; sign-in links move; preview rolls
+  back). **Yamtrack export**: `GET /api/me/export/yamtrack.csv`. Tests: `tests/profiles.rs`
+  (the merge test skips the TinyAuth header part, covered in tests/auth.rs).
+- **Live updates** (`live.rs`): `GET /api/events` (SSE, bursts debounced per topic, alerts and
+  downloads admins only, 1 h streams, 25 s keep-alive). Fired by scans, metadata, alerts,
+  presence and family changes, game nights, screenshots and the Download Manager (download
+  client imports don't fire yet). Web (`lootden-ui/src/live.rs`): one EventSource in the page
+  frame; the alerts bell, Library, Downloads and the family wall refetch on their topics. The
+  desktop app has no EventSource yet. Tests: `tests/live.rs`.
+- **Release sources** (`sources/`): GOG new releases, itch.io new games, RSS/Atom and JSON
+  feeds; a host-checked (private addresses refused unless "On my network"), redirect-checked,
+  rate-limited client; `/api/sources` (list, save with a masked key, test), `latest`, `for`,
+  `download` (only links the release listed: file hosts to the Download Manager, magnets to
+  the torrent client); wishlist alerts once per release; a run every 30 minutes. UI: Settings,
+  Release sources and Discover's "From your sources". Tests: `tests/sources.rs`.
+
 To check on Underwood-51 (native desktop, needs the GPU):
 
 1. `cargo run -p lootden-desktop --release -- http://localhost:8099` against `--demo`: Home

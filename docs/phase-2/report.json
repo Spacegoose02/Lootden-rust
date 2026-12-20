@@ -2,7 +2,7 @@
   {
     "name": "web-home",
     "path": "/",
-    "title": "Terraria",
+    "title": "Baldur's Gate 3",
     "errors": []
   },
   {
@@ -38,7 +38,7 @@
   {
     "name": "web-game",
     "path": "/games/FIRST",
-    "title": "Baldur's Gate 3",
+    "title": "",
     "errors": []
   },
   {
@@ -92,7 +92,7 @@
   {
     "name": "web-theme-laser-grid",
     "path": "/",
-    "title": "Stardew Valley",
+    "title": "Slay the Spire",
     "errors": []
   },
   {
@@ -116,6 +116,12 @@
   {
     "name": "web-settings-content",
     "path": "/settings/content",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-settings-sources",
+    "path": "/settings/sources",
     "title": "Settings",
     "errors": []
   },

@@ -19,6 +19,7 @@ pub mod requests;
 pub mod settings;
 pub mod setup;
 pub mod shelves;
+pub mod sources;
 pub mod stardew;
 pub mod store;
 pub mod truck;
