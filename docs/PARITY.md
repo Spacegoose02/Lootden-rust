@@ -23,7 +23,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 
 ### Web UI
 
-- [~] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), Profile, Updates, Downloads, real URLs and keyboard/controller navigation, in the Rust web build. Not yet: release calendar, news, videos, Discover and the other pages (they show "isn't in the new app yet"), favourites/hidden/tags, bulk edit, store games, the More menu's width fitting._
+- [~] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), Profile, Updates, Downloads, Emulation, Requests, Wishlist, Game night, Family wall, Library Shelves and Family tabs, real URLs and keyboard/controller navigation, in the Rust web build. Not yet: release calendar, news, videos, Discover and the other pages (they show "isn't in the new app yet"), favourites/hidden/tags, bulk edit, store games, the More menu's width fitting._
 - [~] (Server done: `/api/games/:id/preview`; playing them is the UI's.) Video previews and attract mode: resting on a game in the library plays its trailer muted (from Steam, IGDB or RAWG), and its page shows the trailer.
 - [ ] Other languages: menus and the main pages in Spanish, French, German or Portuguese, picked per device under Settings, Appearance (the default follows the dev...
 - [ ] Install it as an app: on a phone or PC, Add to Home Screen or Install app in the browser menu.
@@ -74,8 +74,8 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 - [~] (Server done: backups per player, pruning, save paths with PCGamingWiki suggestions; the backing up is the desktop client's.) Save backups to the server when a game closes, restored on another PC.
 - [~] (Server done: Ludusavi manifest lookups and store-game backups.) Save backups for other stores' games: the app finds Steam, GOG, Epic, Rockstar and other games' saves through Ludusavi's list of save locations, backs them u...
-- [ ] Game achievements from Steam, Xbox (OpenXBL) and RetroAchievements (for emulated games) on each game's page, with rarity, a profile summary and a family "Ach...
-- [ ] Play history: every session per game (when, which PC, how long), and charts of play time per day, weekday, hour, genre and PC on Library, Stats.
+- [~] Game achievements from Steam, Xbox (OpenXBL) and RetroAchievements (for emulated games) on each game's page, with rarity, a profile summary and a family "Ach... (server side done)
+- [~] (Server side done.) Play history: every session per game (when, which PC, how long), and charts of play time per day, weekday, hour, genre and PC on Library, Stats.
 
 ### Other stores and streaming
 
@@ -96,7 +96,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 ### Chat, smart home and alerts
 
 - [~] Den Duty link (the family chore tracker): Den Duty time-outs can lock games (or only Roblox), games can wait until today's chores are done, game time bought ... (Server side done in server-family milestone 2; the apps' side is still to port.)
-- [ ] Family chat (Dendrop): Share to chat and "Who wants to play?" on game pages, requests with Approve and Decline buttons, kids' more-time asks answered with +1...
+- [~] Family chat (Dendrop): Share to chat and "Who wants to play?" on game pages, requests with Approve and Decline buttons, kids' more-time asks answered with +1... (server side done; Bandit answering in chat waits for the helper)
 - [ ] Home Assistant: sensors over MQTT (with discovery) for who's playing what, games, PCs online and downloads, plus controls: a "games allowed" switch and a +30...
 - [ ] Discord: a channel webhook gets new games, game nights (with a reminder an hour before), rare achievements and finished games.
 - [ ] More alerts: a game installed on a PC, a kid reaching today's play time while playing, game night starting within the hour, and a save backup that failed.
@@ -110,12 +110,12 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### achievements.ts
 
-- [ ] `GET /api/games/:id/achievements`
-- [ ] `GET /api/store-games/:addon/:id/achievements`
-- [ ] `GET /api/me/achievements`
-- [ ] `GET /api/family/achievements`
-- [ ] `GET /api/games/:id/sessions`
-- [ ] `GET /api/me/play-history`
+- [x] `GET /api/games/:id/achievements`
+- [x] `GET /api/store-games/:addon/:id/achievements`
+- [x] `GET /api/me/achievements`
+- [x] `GET /api/family/achievements`
+- [x] `GET /api/games/:id/sessions`
+- [x] `GET /api/me/play-history`
 
 ### addons.ts
 
@@ -174,14 +174,15 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### chat.ts
 
-- [ ] `GET /api/chat`
-- [ ] `GET /api/chat/channels`
-- [ ] `POST /api/chat/test`
-- [ ] `GET /api/chat/status`
-- [ ] `GET /api/chat/family`
-- [ ] `POST /api/chat/family`
-- [ ] `POST /api/chat/share`
-- [ ] `POST /api/chat/lfg`
+- [x] `GET /api/chat`
+- [x] `PUT /api/chat` (the TS route exists; it was missing from this list)
+- [x] `GET /api/chat/channels`
+- [x] `POST /api/chat/test`
+- [x] `GET /api/chat/status`
+- [x] `GET /api/chat/family`
+- [x] `POST /api/chat/family`
+- [x] `POST /api/chat/share`
+- [x] `POST /api/chat/lfg`
 
 ### clients.ts
 

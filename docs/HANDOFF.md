@@ -206,14 +206,44 @@ second half), the in-browser player's own test (another workstream's route).
 - Tests: `tests/presence.rs`, `tests/screenshots.rs`, `tests/gamenight.rs`, `tests/denduty.rs`
   (the TS tests, plus pausing closes games and earned-game closes).
 
-Not ported yet: live page updates (`GET /api/events`, live.ts: `live.publish("playing")` and
-`"screenshots"` are no-ops here; nobody owns live.ts yet), Home Assistant's house state and
+Not ported in milestone 2: live page updates (`GET /api/events`, live.ts: `live.publish("playing")`
+and `"screenshots"` are no-ops here; nobody owns live.ts yet), Home Assistant's house state and
 controls and the Discord webhook (integrations), the house watch alerts (game night within the
-hour, play time used up), game achievements and play history (achievements.ts: needs the add-on
-registry's connected accounts, which the server-emulation workstream ports).
+hour, play time used up).
 
-Next: milestone 3 (achievements once the add-on registry is on main, chat, push, news), then
-`scripts/compare-servers.mjs` on these routes.
+### Milestone 3 (2026-12-20): achievements, play history, the Dendrop chat link
+
+- `achievements.rs` (users/achievements.ts + routes/achievements.ts): Steam (schema, the
+  player's unlocks, global rarity; hidden ones show "Hidden achievement" and the grey icon until
+  unlocked), RetroAchievements (an emulated game found by loose title in the player's completion
+  list), Xbox through OpenXBL, the 6-hour `achievement_cache`, the profile summary and the family
+  board. Accounts come from the add-on registry (`addons::registry::account_config`).
+  `GET /api/games/:id/sessions` and `GET /api/me/play-history` (per day/weekday/hour in the
+  browser's `tz`, which, like TS, only accepts letters, `_`, `+` and `-`, so `Etc/GMT+5` falls
+  back to the household zone). Fresh unlocks (not on the first look) with rarity of 10% or less
+  go to the family chat.
+- `chat.rs` (integrations/chat.ts + routes/chat.ts): settings (`settings` key `chat`, secrets
+  shown as `********`), posting through the bot or the webhook, Share to chat, Looking for a
+  group (with "Installed on" PCs), the in-game family channel (read; grown-ups can post),
+  request / time-ask posts with buttons (an `alerts.listen` hook registered in
+  `AppState::with_fetch`), other wanted alerts, new games five minutes after a scan finds them
+  (the first scan only remembers), rare achievements. Clicks and messages come over Dendrop's
+  gateway, a WebSocket (`tokio-tungstenite`, rustls with webpki roots; ping every 25 s, retry
+  5 s doubling to 5 min). `state.chat.set_socket` swaps the socket in tests. Started from
+  `main.rs` (`chat_restart`) and again on every save.
+- `requests.rs` / `family.rs`: `AppState::decline_request` and `AppState::decide_time_request`
+  (used by the routes and the chat buttons; both still call the empty `request_decided` /
+  `time_decided` hooks that push notifications will fill).
+- Tests: `tests/achievements.rs` and `tests/chat.rs` (the TS tests).
+
+Not ported in milestone 3: Bandit answering in his chat channel. The helper (Bandit) isn't in
+the Rust server yet; `state.chat.set_helper(...)` is the hook it plugs into, and until then
+questions in his channel get no answer. The journal's "finished a game" post
+(`chat_finished`) waits for the journal routes. Discord's copies of these posts wait for the
+Discord integration.
+
+Next: milestone 4 (push: alerts/webpush.ts, filling `time_decided` / `request_decided`; news:
+news/service.ts and routes/news.ts), then `scripts/compare-servers.mjs` on these routes.
 
 ## Workstream: server emulation, saves and add-ons (branch `server-emulation`)
 
@@ -468,6 +498,30 @@ from `~/.cargo/bin`; it was put back by copying `cargo.exe`, which is the same p
   Switch dumps and repacks; the TS guess also reads ROM extensions) and Skip, import progress.
   Not ported: the Download Manager tab (file-host links), held for review (virus scan).
 - Shared: `known_platforms()`. UI: `RowSkeletons`, `RefreshMe` (asks `/api/me` again).
+
+### Milestone 4 (2026-12-20): emulation and family pages
+
+For the server routes the emulation and family workstreams merged into main:
+
+- **Emulation** (`pages/emulation.rs`, `/emulation`, `/emulation/:platform`): system tiles
+  (count, size, emulator from `GET /api/emulation`), one system's shelf with its cover shape,
+  search and sort in the URL, admins' metadata refresh for the system. `/emulation/setup`
+  (emulators and BIOS) says not yet.
+- **Requests** (`pages/requests.rs`, `/requests`): ask for a game, follow it, admins approve or
+  decline with a reason, withdraw/remove; admins also answer bonus-time requests (Yes, Half, No).
+- **Wishlist** (`pages/wishlist.rs`, `/wishlist`): sources, sync, add by name, filters (All,
+  Wanted, Not in library, In library, Out now, Coming out), release lines, admins' wanted line
+  (Watch, found release, Search now, Grab), Request it for others. Not ported: prices, All results.
+- **Game night** (`pages/gamenight.rs`, `/game-night`): coming up and recent nights, planner
+  (Den Duty goals, who's playing, suggested games, Surprise us drum roll, share to chat, date,
+  time, note), the calendar feed and a new feed address.
+- **Family wall** (`pages/wall.rs`, `/screenshots`): screenshots newest first, reactions, picture
+  view with download and delete, uploads, older pages.
+- **Shelves** (`pages/shelves.rs`): the Library's Shelves tab (make, edit, delete, take games
+  off; smart shelves keep their rules, making rules here comes later), Add to shelf on a game's
+  page, and shelves marked for Home on Home.
+- **Family recap** (`pages/family.rs`): the Library's Family tab, the weekly leaderboard week by
+  week. Not ported: the share picture, holo cards, the achievement board.
 
 To check on Underwood-51 (native desktop, needs the GPU):
 

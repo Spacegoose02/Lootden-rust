@@ -67,6 +67,8 @@ async fn main() -> anyhow::Result<()> {
     });
 
     spawn_family_timers(state.clone());
+    let chat = state.clone();
+    tokio::spawn(async move { chat.chat_restart().await });
     // Store accounts sync 10 minutes after start, then twice a day.
     let addons = state.clone();
     tokio::spawn(async move {

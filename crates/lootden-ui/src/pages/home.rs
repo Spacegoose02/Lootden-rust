@@ -161,6 +161,7 @@ pub fn Home() -> Element {
                 }
             }
         }
+        crate::pages::shelves::HomeShelves {}
         for s in [recent, top, controller].into_iter().flatten().chain(rest) {
             GameRow { key: "{s.id}", title: s.title.clone(), games: games(&s), note: note(&s.id) }
         }
