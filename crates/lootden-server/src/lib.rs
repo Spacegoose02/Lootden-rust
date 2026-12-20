@@ -1,6 +1,7 @@
 //! The LootDen server: the TypeScript server's HTTP API over the same SQLite database
 //! and games folder.
 
+pub mod addons;
 pub mod alerts;
 pub mod auth;
 mod auth_routes;
@@ -12,7 +13,9 @@ pub mod demo;
 pub mod denduty;
 pub mod disk;
 pub mod downloads;
+pub mod emulation;
 pub mod family;
+pub mod family_gate;
 pub mod files;
 pub mod gamenight;
 pub mod home;
@@ -24,15 +27,21 @@ pub mod mfa;
 pub mod oidc;
 pub mod presence;
 pub mod requests;
+pub mod saves;
 pub mod scanner;
 pub mod screenshots;
 pub mod settings;
+pub mod settings_row;
 pub mod shelves;
+pub mod stardewmods;
 pub mod titles;
+pub mod truckmods;
+pub mod upload;
 mod user_routes;
 pub mod users;
 pub mod webauthn;
 pub mod wishlist;
+pub mod workshop;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -92,6 +101,10 @@ pub struct AppState {
     pub presence: Arc<presence::Presence>,
     /// The Den Duty link's sync state (its last answer lives in a TEMP table, see `denduty`).
     pub denduty: Arc<denduty::DenDuty>,
+    /// Emulation: recomp downloads, ROM check progress, arcade races.
+    pub emulation: Arc<emulation::Emulation>,
+    /// Ludusavi's list of where PC games keep their saves.
+    pub ludusavi: Arc<saves::ludusavi::LudusaviManifest>,
     /// One scan at a time; callers that arrive during a scan wait for the next one.
     scan_lock: Arc<tokio::sync::Mutex<()>>,
 }
@@ -105,8 +118,11 @@ impl AppState {
     /// Like [`Self::new`], with outgoing HTTP answered by `fetch` (tests use a fake).
     pub fn with_fetch(conn: Connection, config: &Config, fetch: metadata::http::SharedFetch) -> anyhow::Result<Self> {
         let live = settings::Live::load(&conn, config)?;
-        let meta = metadata::MetadataService::new(fetch, &live.get(), &config.data_dir);
+        let meta = metadata::MetadataService::new(fetch.clone(), &live.get(), &config.data_dir);
+        emulation::bios::refile(&conn);
         Ok(Self {
+            ludusavi: Arc::new(saves::ludusavi::LudusaviManifest::new(&config.data_dir, fetch.clone())),
+            emulation: Arc::new(emulation::Emulation::new(config, fetch)),
             metadata: Arc::new(meta),
             downloads: Default::default(),
             settings: Arc::new(live),
@@ -214,6 +230,11 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(screenshots::routes())
         .merge(denduty::routes())
         .merge(gamenight::routes())
+        .merge(emulation::routes())
+        .merge(saves::routes())
+        .merge(workshop::routes())
+        .merge(stardewmods::routes())
+        .merge(truckmods::routes())
         .route("/api/games", get(list_games))
         .route("/api/home", get(home::home))
         .route("/api/games/{id}", get(get_game).patch(patch_game))
@@ -229,6 +250,10 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .route("/api/library/rescan", post(rescan))
         .route("/api/{*rest}", any(|| async { AppError::NotFound("Not found".into()) }))
         .with_state(state.clone());
+    let api = match emulation::ps2_site(&state) {
+        Some(site) => api.merge(site),
+        None => api,
+    };
     let api = match web_dir {
         // Precompressed .br/.gz copies next to a file are sent to browsers that take them (the
         // TS build writes them; dx can too). Unknown non-API paths get the app shell, so the
@@ -241,7 +266,11 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         ),
         None => api,
     };
-    api.layer(middleware::from_fn_with_state(state, http::authenticate))
+    api.layer(middleware::from_fn_with_state(
+        state.clone(),
+        emulation::play_page_isolation,
+    ))
+    .layer(middleware::from_fn_with_state(state, http::authenticate))
 }
 
 async fn health(State(state): State<AppState>) -> Result<Json<Health>, AppError> {
@@ -308,7 +337,7 @@ impl AppState {
     }
 }
 
-fn game_not_found() -> AppError {
+pub(crate) fn game_not_found() -> AppError {
     AppError::NotFound("Game not found".into())
 }
 

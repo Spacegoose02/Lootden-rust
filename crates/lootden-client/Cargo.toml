@@ -16,4 +16,13 @@ thiserror.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 reqwest = { workspace = true, features = ["rustls-tls"] }
-tokio = { workspace = true, features = ["fs", "io-util"] }
+tokio = { workspace = true, features = ["fs", "io-util", "process", "sync", "time", "macros", "rt"] }
+fs4 = { version = "0.13", features = ["sync"] }
+gethostname = "1"
+sha1 = "0.10"
+time = { version = "0.3", features = ["local-offset"] }
+
+[dev-dependencies]
+lootden-server = { path = "../lootden-server" }
+axum.workspace = true
+tempfile = "3"

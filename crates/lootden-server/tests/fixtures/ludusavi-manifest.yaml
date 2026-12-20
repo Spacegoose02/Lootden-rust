@@ -1,0 +1,34 @@
+---
+Stardew Valley:
+  files:
+    "<home>/.config/StardewValley/Saves":
+      tags:
+        - save
+      when:
+        - os: mac
+    "<winAppData>/StardewValley/Saves":
+      tags:
+        - save
+      when:
+        - os: windows
+  gog:
+    id: 1453375253
+  steam:
+    id: 413150
+"Grand Theft Auto V: \"Special\"":
+  files:
+    "<winDocuments>/Rockstar Games/GTA V/Profiles/<storeUserId>":
+      tags:
+        - save
+      when:
+        - os: windows
+    <base>/steam_only.cfg:
+      when:
+        - os: windows
+          store: steam
+    <root>/elsewhere: {}
+Hollow Knight:
+  files:
+    "<winLocalAppDataLow>/Team Cherry/Hollow Knight/*.dat":
+      tags:
+        - save

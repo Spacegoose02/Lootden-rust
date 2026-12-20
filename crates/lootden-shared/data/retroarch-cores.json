@@ -1,0 +1,15 @@
+{
+  "nes": "mesen",
+  "snes": "snes9x",
+  "n64": "mupen64plus_next",
+  "gb": "gambatte",
+  "gbc": "gambatte",
+  "gba": "mgba",
+  "nds": "melondsds",
+  "psp": "ppsspp",
+  "gamecube": "dolphin",
+  "wii": "dolphin",
+  "genesis": "genesis_plus_gx",
+  "saturn": "mednafen_saturn",
+  "dreamcast": "flycast"
+}
