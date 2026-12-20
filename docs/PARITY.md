@@ -36,10 +36,10 @@ in on its own sign-in page (first-run setup, password, two-step code, pairing co
 token between starts and signs out, checked on Underwood-51. None of the features below exist
 yet; the renderer verdict and its limits are in HANDOFF.md._
 
-- [ ] Desktop app for Windows and Linux: download with resume, unpack zip/7z/rar, delete the archives, play, track play time, uninstall.
-- [ ] Download queue, speed limit and overnight downloads (desktop app, Profile, This computer): downloads run one at a time (or two or three), can be moved to the...
+- [~] Desktop app for Windows and Linux: download with resume, unpack zip/7z/rar, delete the archives, play, track play time, uninstall. _(Rust: client engine downloads with resume, unpacks, deletes archives and uninstalls (`lootden-client::engine`, `lootden install/uninstall`); play and the desktop pages still to come.)_
+- [~] Download queue, speed limit and overnight downloads (desktop app, Profile, This computer): downloads run one at a time (or two or three), can be moved to the... _(Rust: `engine::queue` and `engine::throttle` with the TS tests; not wired to a page yet.)_
 - [ ] Copy games between PCs at home: when another PC in the house has a game installed (at the library's version) and was last signed in by an admin or by you, th...
-- [ ] Verify files and Repair: a game's page checks every file against the list made when it was installed, and downloads only the missing or damaged ones again.
+- [~] Verify files and Repair: a game's page checks every file against the list made when it was installed, and downloads only the missing or damaged ones again. _(Rust: `engine::verify`, `lootden verify [--repair]`, TS tests ported; no page yet.)_
 - [ ] Windows games on Linux: the app downloads Proton-GE from GitHub (checked against its SHA-512) and starts each Windows game through Proton or Wine with its ow...
 - [ ] Add to Steam: puts the PC's LootDen games in Steam as non-Steam games with their covers, so they show in Big Picture and the Steam Deck's Game Mode.
 - [ ] Launch options (desktop app, per PC): extra ways to start a game, such as SMAPI for Stardew Valley or a mod launcher that has to wait for GTA V to load first...
@@ -50,7 +50,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 ### Android, command line and Playnite
 
 - [ ] Android app for handhelds like the Retroid Pocket: installs console games and plays them in RetroArch or standalone emulators, RetroArch saves shared with yo...
-- [ ] `lootden` command-line client and a Playnite plugin.
+- [~] `lootden` command-line client and a Playnite plugin. _(Rust CLI: login, whoami, list, info, install, installed, verify, uninstall, drives, config; play, saves and updates to come; no Playnite plugin.)_
 
 ### Emulation
 

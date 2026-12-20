@@ -10,6 +10,10 @@ use lootden_shared::{
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+/// The desktop client's engine: download, unpack, install, verify, play. Native only.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod engine;
+
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("could not reach the server: {0}")]
@@ -338,6 +342,32 @@ impl Client {
         self.get(&format!("/api/games/{}", encode(id))).await
     }
 
+    /// The download URL of one of a game's files (no token: send it as a header).
+    pub fn file_url(&self, game_id: &str, index: usize) -> String {
+        self.join(&format!("/api/games/{}/files/{index}", encode(game_id)))
+    }
+
+    /// A GET for a full URL, signed in with the token.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn get_url(&self, url: &str) -> reqwest::RequestBuilder {
+        let req = self.http.get(url);
+        match self.token() {
+            Some(t) => req.bearer_auth(t),
+            None => req,
+        }
+    }
+
+    /// Install, uninstall and play-time reports (`POST /api/me/activity`); the service token
+    /// has no profile, so the server ignores those. Never fails: false means the server could
+    /// not be reached, so the caller can keep the report for later.
+    pub async fn report_activity(&self, activity: &Activity) -> bool {
+        let mut req = self.http.post(self.join("/api/me/activity")).json(activity);
+        if let Some(t) = self.token() {
+            req = req.bearer_auth(t);
+        }
+        req.send().await.is_ok()
+    }
+
     /// `GET /api/games` with filters and a sort (`search`, `genre`, `platform`, `sort`,
     /// `order`...), as name/value pairs; empty values are left out.
     pub async fn games_where(&self, params: &[(&str, &str)]) -> Result<Vec<GameSummary>> {
@@ -474,6 +504,22 @@ impl Client {
             message,
         })
     }
+}
+
+/// What a PC tells the server about a game: installed, uninstalled or played.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Activity {
+    pub game_id: String,
+    pub device: String,
+    /// "installed", "uninstalled" or "played".
+    pub event: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub install_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub seconds: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ended_at: Option<String>,
 }
 
 /// A path with a query string of the non-empty pairs.
