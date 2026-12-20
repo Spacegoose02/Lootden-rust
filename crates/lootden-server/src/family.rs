@@ -191,10 +191,12 @@ pub fn record_session(
         .filter(|t| *t <= now && *t > now - 31 * 86_400_000)
         .unwrap_or(now);
     let start = end - secs * 1000;
+    // The energy the PC's smart plug measured over the session, when it has one.
+    let energy = crate::integrations::power::between(c, device, &iso(start), &iso(end), now)?;
     let device: String = device.chars().take(100).collect();
     c.execute(
-        "INSERT INTO play_sessions (user_id, game_id, device, seconds, started_at, ended_at, energy_wh) VALUES (?, ?, ?, ?, ?, ?, NULL)",
-        params![user_id, game_id, device, secs, iso(start), iso(end)],
+        "INSERT INTO play_sessions (user_id, game_id, device, seconds, started_at, ended_at, energy_wh) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        params![user_id, game_id, device, secs, iso(start), iso(end), energy],
     )?;
     Ok(())
 }
@@ -1099,6 +1101,7 @@ async fn put_paused(
             ))
         })
         .await?;
+    crate::integrations::homeassistant::changed(&state);
     if on {
         state.close_games_of(user_id, "A grown-up paused games for now.").await;
     }

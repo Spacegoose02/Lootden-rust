@@ -1,8 +1,11 @@
-//! ProtonDB and Steam Deck badges, wishlist prices, Discord (and, as it is ported, Home
-//! Assistant). Port of the TS `routes/integrations.ts`.
+//! ProtonDB and Steam Deck badges, wishlist prices, Home Assistant and
+//! Discord. Port of the TS `routes/integrations.ts`.
 
 pub mod compat;
 pub mod discord;
+pub mod homeassistant;
+pub mod mqtt;
+pub mod power;
 pub mod prices;
 
 use axum::{
@@ -23,6 +26,9 @@ pub fn routes() -> Router<AppState> {
         .route("/api/wishlist/prices/settings", put(prices_settings))
         .route("/api/wishlist/prices/check", post(prices_check))
         .route("/api/wishlist/{id}/target", put(price_target))
+        .route("/api/homeassistant", get(ha_get).put(ha_put))
+        .route("/api/homeassistant/test", post(ha_test))
+        .route("/api/homeassistant/pcs", get(ha_pcs))
         .route("/api/discord", get(discord_get).put(discord_put))
         .route("/api/discord/test", post(discord_test))
 }
@@ -92,6 +98,43 @@ async fn price_target(
         .with_db(move |c, lib| prices::set_target(c, lib, wish_id, target))
         .await?;
     price_state(&state, p.role == Role::Admin).await.map(Json)
+}
+
+// ---- Home Assistant --------------------------------------------------------------------------
+
+async fn ha_get(State(state): State<AppState>, _: Admin) -> Result<Json<Value>, AppError> {
+    homeassistant::view(&state).await.map(Json)
+}
+
+async fn ha_put(State(state): State<AppState>, _: Admin, body: Body) -> Result<Json<Value>, AppError> {
+    homeassistant::save(&state, &body.0).await.map(Json)
+}
+
+async fn ha_test(State(state): State<AppState>, _: Admin) -> Result<Json<Value>, AppError> {
+    homeassistant::test(&state)
+        .await
+        .map_err(|e| AppError::status(502, e))?;
+    homeassistant::view(&state).await.map(Json)
+}
+
+/// PCs LootDen knows, with their smart plug's power right now, for matching plugs to PCs.
+async fn ha_pcs(State(state): State<AppState>, _: Admin) -> Result<Json<Value>, AppError> {
+    let (presence, power) = (state.presence.clone(), state.power.clone());
+    state
+        .with_db(move |c, _| {
+            let plugs = homeassistant::settings(c)?.power;
+            let now = crate::family::now_ms();
+            let pcs: Vec<Value> = presence
+                .pcs(c)?
+                .into_iter()
+                .map(|pc| {
+                    let plug = plugs.get(&pc.name).map(|p| serde_json::json!({ "topic": p.topic, "field": p.field }));
+                    serde_json::json!({ "name": pc.name, "online": pc.online, "plug": plug, "watts": power.watts(&pc.name, now) })
+                })
+                .collect();
+            Ok(Json(Value::Array(pcs)))
+        })
+        .await
 }
 
 // ---- Discord ---------------------------------------------------------------------------------

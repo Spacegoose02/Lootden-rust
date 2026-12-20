@@ -1110,10 +1110,10 @@ fn visible_game(
 /// The desktop app's heartbeat: what runs on this PC; the answer carries parents' messages for it.
 async fn report(State(state): State<AppState>, Person(me): Person, Body(body): Body) -> Result<Json<Value>, AppError> {
     let presence = state.presence.clone();
-    state
-        .with_db(move |c, _| presence.report(c, me.id, &body))
-        .await
-        .map(Json)
+    let out = state.with_db(move |c, _| presence.report(c, me.id, &body)).await?;
+    // Home Assistant's "playing" sensors follow along (debounced there).
+    crate::integrations::homeassistant::changed(&state);
+    Ok(Json(out))
 }
 
 /// Who is playing what right now.

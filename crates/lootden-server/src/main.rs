@@ -73,6 +73,16 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
+    // Home Assistant connects at start and gets every sensor again every five minutes.
+    let house = state.clone();
+    tokio::spawn(async move {
+        lootden_server::integrations::homeassistant::restart(&house).await;
+        loop {
+            tokio::time::sleep(Duration::from_secs(5 * 60)).await;
+            lootden_server::integrations::homeassistant::publish_all(&house).await;
+        }
+    });
+
     // Wishlist prices 2 minutes after start, then twice a day.
     let prices = state.clone();
     tokio::spawn(async move {
