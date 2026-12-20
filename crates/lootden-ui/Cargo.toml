@@ -18,14 +18,27 @@ required-features = ["web"]
 
 [features]
 default = []
-web = ["dioxus/web", "dioxus/launch", "dep:web-sys", "dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures"]
+web = ["dioxus/web", "dioxus/launch", "dep:web-sys", "dep:js-sys", "dep:wasm-bindgen", "dep:wasm-bindgen-futures", "dep:futures-channel", "dep:futures-util"]
 
 [dependencies]
 lootden-client.workspace = true
 lootden-shared.workspace = true
-dioxus = { workspace = true, features = ["lib"] }
-web-sys = { version = "0.3", features = ["Window", "Location"], optional = true }
+dioxus = { workspace = true, features = ["lib", "router"] }
+web-sys = { version = "0.3", optional = true, features = [
+    "Window", "Location", "Document", "Element", "HtmlElement", "Node", "NodeList", "DomRect", "DomTokenList",
+    "CssStyleDeclaration", "Storage", "MediaQueryList", "KeyboardEvent", "KeyboardEventInit", "MouseEvent", "FocusEvent",
+    "Event", "EventInit", "EventTarget", "FocusOptions", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollBehavior",
+    "HtmlSelectElement", "HtmlInputElement", "HtmlTextAreaElement", "HtmlOptionElement", "HtmlOptionsCollection",
+    "Navigator", "Gamepad", "GamepadButton", "GamepadMappingType", "Performance", "Clipboard",
+] }
 js-sys = { version = "0.3", optional = true }
 wasm-bindgen = { version = "0.2", optional = true }
 wasm-bindgen-futures = { version = "0.4", optional = true }
+serde.workspace = true
 serde_json.workspace = true
+futures-channel = { version = "0.3", optional = true }
+futures-util = { version = "0.3", optional = true }
+
+# Timers (the Featured banner) on the desktop; the web build uses the browser's.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tokio = { workspace = true, features = ["time"] }

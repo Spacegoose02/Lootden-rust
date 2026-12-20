@@ -348,6 +348,14 @@ fn finish(mut res: Response, path: &str, csp: &str) -> Response {
     {
         h.insert("content-security-policy", v);
     }
+    // The web build names what it puts under assets/ by content hash, so a copy never goes stale
+    // (app.ts sets the same for Vite's assets/).
+    if path.starts_with("/assets/") && res.status().is_success() {
+        res.headers_mut().insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static("public, max-age=31536000, immutable"),
+        );
+    }
     res
 }
 
