@@ -359,6 +359,18 @@ impl AppState {
     /// Searches every enabled source for a game, best matches first; each source gets
     /// [`SEARCH_BUDGET`] to answer.
     pub async fn metadata_search(&self, q: &str, year: Option<i32>, platform: Option<&str>) -> Vec<Scored> {
+        self.metadata_search_all(q, year, platform, SEARCH_BUDGET).await.0
+    }
+
+    /// [`Self::metadata_search`], with the sources that failed or didn't answer within
+    /// `budget` and why (TS `searchAll`).
+    pub async fn metadata_search_all(
+        &self,
+        q: &str,
+        year: Option<i32>,
+        platform: Option<&str>,
+        budget: Duration,
+    ) -> (Vec<Scored>, Vec<(String, String)>) {
         let clean = CleanTitle { query: q.into(), year };
         let system = platform.filter(|p| *p != "pc").map(types::system);
         let live = self.live();
@@ -368,20 +380,30 @@ impl AppState {
         let tasks = names.into_iter().map(|name| {
             let (s, f, q) = (s.clone(), f.clone(), q.to_string());
             async move {
-                match tokio::time::timeout(SEARCH_BUDGET, source_search(&s, &f, name, &q, system, None)).await {
-                    Ok(Ok(c)) => c,
+                match tokio::time::timeout(budget, source_search(&s, &f, name, &q, system, None)).await {
+                    Ok(Ok(c)) => (c, None),
                     Ok(Err(e)) => {
                         tracing::warn!("Metadata search failed at {name}: {e}");
-                        Vec::new()
+                        (Vec::new(), Some((name.to_string(), e.to_string())))
                     }
-                    Err(_) => Vec::new(),
+                    Err(_) => (
+                        Vec::new(),
+                        Some((
+                            name.to_string(),
+                            format!("no answer within {}s", budget.as_secs_f64().round() as u64),
+                        )),
+                    ),
                 }
             }
         });
-        let mut all: Vec<Scored> = futures_join(tasks.collect())
-            .await
+        let mut failed = Vec::new();
+        let mut found = Vec::new();
+        for (c, f) in futures_join(tasks.collect()).await {
+            found.extend(c);
+            failed.extend(f);
+        }
+        let mut all: Vec<Scored> = found
             .into_iter()
-            .flatten()
             .map(|c| Scored {
                 score: match_score(&clean, &c.name, c.year),
                 provider: c.provider,
@@ -393,7 +415,7 @@ impl AppState {
             })
             .collect();
         all.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(std::cmp::Ordering::Equal));
-        all
+        (all, failed)
     }
 
     /// The best confident match from the sources in order; stores it. None when nothing matched
