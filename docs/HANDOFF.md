@@ -281,6 +281,29 @@ wasm clippy pass. The TS web UI was read from `origin/main` 5957aa6.
   wasm-opt itself during the image build. Not built on ai-base (no Docker); CI's docker job
   builds it.
 
+### Milestone 3 (2026-12-20): Profile, Updates, Downloads
+
+Rust on ai-base is now 1.100.1, as CI (a rustup self-update on the way removed `rustup.exe`
+from `~/.cargo/bin`; it was put back by copying `cargo.exe`, which is the same proxy binary).
+
+- **Profile** (`pages/profile.rs`, `/profile`): name, a raccoon from eight random seeds (the
+  builder waits for family levels), my games per device, two-step sign-in (authenticator app
+  with its QR code drawn by `qrcodegen` as SVG, new recovery codes, turn off; passkeys: add
+  (web, `passkeys::create_passkey`), remove; the passkey's name is a text box instead of
+  `prompt()`), TinyAuth link (header link, OIDC link, unlink), devices and tokens (pairing
+  code, manual token, revoke), password. Not ported: holo card, achievements, play time,
+  Bandit, library export, game libraries, push notifications.
+- **Updates** (`pages/updates.rs`, `/updates`): updates and DLC grouped by game, tabs All /
+  Updates / DLC / Update only, "Full games named as updates", how to apply (the app or
+  `lootden apply <id>`; applying from here is Phase 3). The game page's Updates tab says the same.
+- **Downloads** (`pages/downloads.rs`, `/downloads`, admins): Prowlarr search with Send to and
+  release-rule hiding, Get, the queue by stage (active, queued, done) with speed, ETA,
+  pause/resume/remove (deleting files is a tick box instead of `confirm()`), refreshed every
+  5 s, other downloads in the category, the downloads folder with Import (system guess for
+  Switch dumps and repacks; the TS guess also reads ROM extensions) and Skip, import progress.
+  Not ported: the Download Manager tab (file-host links), held for review (virus scan).
+- Shared: `known_platforms()`. UI: `RowSkeletons`, `RefreshMe` (asks `/api/me` again).
+
 To check on Underwood-51 (native desktop, needs the GPU):
 
 1. `cargo run -p lootden-desktop --release -- http://localhost:8099` against `--demo`: Home
