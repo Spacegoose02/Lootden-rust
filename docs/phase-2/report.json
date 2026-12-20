@@ -2,7 +2,7 @@
   {
     "name": "web-home",
     "path": "/",
-    "title": "Celeste",
+    "title": "Portal 2",
     "errors": []
   },
   {
@@ -92,7 +92,7 @@
   {
     "name": "web-theme-laser-grid",
     "path": "/",
-    "title": "Celeste",
+    "title": "Baldur's Gate 3",
     "errors": []
   },
   {
@@ -103,8 +103,20 @@
   },
   {
     "name": "web-not-yet",
-    "path": "/apps",
+    "path": "/nowhere",
     "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-apps",
+    "path": "/apps",
+    "title": "Get the app",
+    "errors": []
+  },
+  {
+    "name": "web-settings-content",
+    "path": "/settings/content",
+    "title": "Settings",
     "errors": []
   },
   {

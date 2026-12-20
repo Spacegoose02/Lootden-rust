@@ -5,6 +5,7 @@ pub mod device;
 pub mod discover;
 pub mod downloads;
 pub mod emulation;
+pub mod extras;
 pub mod family;
 pub mod game;
 pub mod gamenight;

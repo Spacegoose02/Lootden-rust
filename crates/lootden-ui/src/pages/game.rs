@@ -1,10 +1,10 @@
 //! A game's page (pages/GameDetail.tsx): art, details, badges, how to install it, then tabs:
-//! Overview (screenshots), Updates (its updates and DLC), Saves & files (the file list with
+//! Overview (journal, achievements, screenshots, trending mods, Steam Workshop), Updates (its updates and DLC), Saves & files (the file list with
 //! downloads) and, for admins, Admin (what the entry is, metadata matching, overrides, artwork).
 //!
 //! The desktop app's Install button (download, unpack, install, play) comes in Phase 3. Not
-//! here yet (server routes not ported): journal, achievements, sessions, tags, manuals,
-//! trailers, store updates, mods, saves, Send to PC, streaming, deleting a game.
+//! here yet: sessions, tags, manuals, trailers, store updates, saves, Send to PC,
+//! streaming, deleting a game.
 
 use dioxus::prelude::*;
 use lootden_client::{Client, encode_component, with_query};
@@ -284,6 +284,13 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                     AdminTools { game: g.clone(), on_change }
                 },
                 _ => rsx! {
+                    if me.user.is_some() && !is_addon {
+                        crate::pages::extras::JournalPanel { game_id: s.id.clone() }
+                        crate::pages::extras::AchievementsPanel {
+                            path: format!("/api/games/{}/achievements", encode_component(&s.id)),
+                            journal_id: Some(s.id.clone()),
+                        }
+                    }
                     if let Some(m) = m.filter(|m| !m.screenshots.is_empty()) {
                         section { class: "row",
                             h2 { "Screenshots" }
@@ -294,6 +301,12 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                                     }
                                 }
                             }
+                        }
+                    }
+                    if s.platform == "pc" && !is_addon {
+                        crate::pages::extras::ModsPanel { game_id: s.id.clone(), title: s.title.clone() }
+                        if !me.user.as_ref().is_some_and(|u| u.kid_mode) {
+                            crate::pages::extras::WorkshopPanel { base: format!("/api/games/{}/workshop", encode_component(&s.id)), admin }
                         }
                     }
                 },
@@ -763,6 +776,37 @@ struct ArtworkOption {
 /// Admin: replace a game's cover or background with an upload, a URL, or found art (ArtworkEditor.tsx).
 #[component]
 fn ArtworkEditor(game: Game, on_change: EventHandler<Game>) -> Element {
+    rsx! {
+        ArtworkPicker {
+            base: format!("/api/games/{}/artwork/", encode_component(&game.summary.id)),
+            cover: game.summary.cover_url.clone(),
+            background: game.background_url.clone(),
+            custom_cover: game.overrides.cover.is_some(),
+            custom_background: game.overrides.background.is_some(),
+            on_change: move |v: serde_json::Value| {
+                if let Ok(g) = serde_json::from_value::<Game>(v) {
+                    on_change.call(g);
+                }
+            },
+        }
+    }
+}
+
+/// Cover or background (components/ArtworkEditor.tsx `ArtworkPicker`): an upload, a URL, or
+/// art found on SteamGridDB and the matched metadata. `base` ends in `/artwork/`; `title`
+/// goes along as `?title=` (store games known only by their title); every change answers the
+/// game, handed to `on_change` as JSON.
+#[component]
+pub fn ArtworkPicker(
+    base: String,
+    cover: Option<String>,
+    background: Option<String>,
+    custom_cover: bool,
+    custom_background: bool,
+    #[props(default)] title: String,
+    #[props(default = "Reset to metadata".to_string())] reset_label: String,
+    on_change: EventHandler<serde_json::Value>,
+) -> Element {
     let client = use_context::<Client>();
     let mut kind = use_signal(|| "cover");
     let mut options = use_signal(|| None::<Vec<ArtworkOption>>);
@@ -770,29 +814,25 @@ fn ArtworkEditor(game: Game, on_change: EventHandler<Game>) -> Element {
     let mut url = use_signal(String::new);
     let mut busy = use_signal(|| false);
     let mut error = use_signal(String::new);
-    let id = game.summary.id.clone();
     let k = *kind.read();
-    let custom = if k == "cover" {
-        game.overrides.cover.is_some()
-    } else {
-        game.overrides.background.is_some()
-    };
+    let custom = if k == "cover" { custom_cover } else { custom_background };
     let current = if k == "cover" {
-        game.summary.cover_url.clone()
+        cover.clone()
     } else {
-        game.background_url.clone()
+        background.clone()
     };
-    let base = format!("/api/games/{}/artwork/", encode_component(&id));
+    let t = title.clone();
     let act = use_callback({
         let client = client.clone();
         let base = base.clone();
+        let t = t.clone();
         move |(method, body): (&'static str, Option<serde_json::Value>)| {
             let client = client.clone();
-            let p = format!("{base}{}", kind.peek());
+            let p = with_query(&format!("{base}{}", kind.peek()), &[("title", &t)]);
             spawn(async move {
                 busy.set(true);
                 error.set(String::new());
-                match client.send_as::<Game>(method, &p, body.as_ref()).await {
+                match client.send_json(method, &p, body.as_ref()).await {
                     Ok(g) => {
                         options.set(None);
                         url.set(String::new());
@@ -807,9 +847,13 @@ fn ArtworkEditor(game: Game, on_change: EventHandler<Game>) -> Element {
     let find = {
         let client = client.clone();
         let base = base.clone();
+        let title = title.clone();
         move |_| {
             let client = client.clone();
-            let p = with_query(&format!("{base}{}", kind.peek()), &[("q", &query.read())]);
+            let p = with_query(
+                &format!("{base}{}", kind.peek()),
+                &[("q", &query.read()), ("title", &title)],
+            );
             spawn(async move {
                 busy.set(true);
                 error.set(String::new());
@@ -823,9 +867,10 @@ fn ArtworkEditor(game: Game, on_change: EventHandler<Game>) -> Element {
     };
     let upload = {
         let client = client.clone();
+        let t2 = t.clone();
         move |e: FormEvent| {
             let client = client.clone();
-            let p = format!("{base}{}", kind.peek());
+            let p = with_query(&format!("{base}{}", kind.peek()), &[("title", &t2)]);
             let files = e.files();
             spawn(async move {
                 let Some(f) = files.into_iter().next() else { return };
@@ -840,7 +885,10 @@ fn ArtworkEditor(game: Game, on_change: EventHandler<Game>) -> Element {
                     _ => "image/jpeg",
                 };
                 match f.read_bytes().await {
-                    Ok(bytes) => match client.send_bytes::<Game>("PUT", &p, bytes.to_vec(), mime).await {
+                    Ok(bytes) => match client
+                        .send_bytes::<serde_json::Value>("PUT", &p, bytes.to_vec(), mime)
+                        .await
+                    {
                         Ok(g) => on_change.call(g),
                         Err(e) => error.set(e.message()),
                     },
@@ -898,7 +946,7 @@ fn ArtworkEditor(game: Game, on_change: EventHandler<Game>) -> Element {
                 button { disabled: b, onclick: find, "Find artwork" }
                 input { placeholder: "Search name (optional)", value: "{query}", style: "width: 180px", oninput: move |e| query.set(e.value()) }
                 if custom {
-                    button { class: "ghost", disabled: b, onclick: move |_| act.call(("DELETE", None)), "Reset to metadata" }
+                    button { class: "ghost", disabled: b, onclick: move |_| act.call(("DELETE", None)), "{reset_label}" }
                 }
             }
             form {
