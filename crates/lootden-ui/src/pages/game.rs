@@ -16,7 +16,7 @@ use crate::layout::{is_admin, use_me};
 use crate::{Nav, Query, Route};
 
 /// "v1.2 → v1.3", "v1.3" or "" for an update or DLC (UpdateActions.tsx `versionLabel`).
-fn package_version(g: &GameSummary) -> String {
+pub(crate) fn package_version(g: &GameSummary) -> String {
     match (&g.from_version, &g.version) {
         (Some(f), Some(v)) => format!("{} → {}", version_label(f), version_label(v)),
         (None, Some(v)) => version_label(v),
@@ -45,7 +45,7 @@ fn kind_str(k: PackageKind) -> &'static str {
 
 /// What LootDen decided an entry is and why: "Update · name", "Full game · size".
 #[component]
-fn KindBadge(kind: PackageKind, reason: Option<KindReason>, #[props(default)] detail: bool) -> Element {
+pub(crate) fn KindBadge(kind: PackageKind, reason: Option<KindReason>, #[props(default)] detail: bool) -> Element {
     let Some(r) = reason else { return rsx! {} };
     let label = match kind {
         PackageKind::Dlc => "DLC",
@@ -240,6 +240,7 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                                             }
                                             span { class: "muted small", "{format_bytes(u.size_bytes)}" }
                                         }
+                                        crate::pages::updates::UpdateActions { update: u.clone() }
                                     }
                                 }
                             }

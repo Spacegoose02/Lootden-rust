@@ -22,7 +22,7 @@ pub use packages::{
     KindReason, PackageInfo, PackageKind, compare_version, package_info, version_from_files, version_from_name,
     version_label,
 };
-pub use platforms::{PlatformInfo, platform_info};
+pub use platforms::{PlatformInfo, known_platforms, platform_info};
 
 /// The HTTP API version the TS server reports (`API_VERSION` in packages/shared).
 pub const API_VERSION: u32 = 1;
