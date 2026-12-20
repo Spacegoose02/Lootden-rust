@@ -1,6 +1,7 @@
 //! The LootDen server: the TypeScript server's HTTP API over the same SQLite database
 //! and games folder.
 
+pub mod addons;
 pub mod auth;
 mod auth_routes;
 pub mod avatars;
@@ -20,13 +21,18 @@ pub mod library;
 pub mod metadata;
 pub mod mfa;
 pub mod oidc;
+pub mod saves;
 pub mod scanner;
 pub mod settings;
 pub mod settings_row;
+pub mod stardewmods;
 pub mod titles;
+pub mod truckmods;
+pub mod upload;
 mod user_routes;
 pub mod users;
 pub mod webauthn;
+pub mod workshop;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -80,6 +86,8 @@ pub struct AppState {
     pub downloads: Arc<downloads::DownloadManager>,
     /// Emulation: recomp downloads, ROM check progress, arcade races.
     pub emulation: Arc<emulation::Emulation>,
+    /// Ludusavi's list of where PC games keep their saves.
+    pub ludusavi: Arc<saves::ludusavi::LudusaviManifest>,
     /// One scan at a time; callers that arrive during a scan wait for the next one.
     scan_lock: Arc<tokio::sync::Mutex<()>>,
 }
@@ -96,6 +104,7 @@ impl AppState {
         let meta = metadata::MetadataService::new(fetch.clone(), &live.get(), &config.data_dir);
         emulation::bios::refile(&conn);
         Ok(Self {
+            ludusavi: Arc::new(saves::ludusavi::LudusaviManifest::new(&config.data_dir, fetch.clone())),
             emulation: Arc::new(emulation::Emulation::new(config, fetch)),
             metadata: Arc::new(meta),
             downloads: Default::default(),
@@ -193,6 +202,10 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(backups::routes())
         .merge(downloads::routes())
         .merge(emulation::routes())
+        .merge(saves::routes())
+        .merge(workshop::routes())
+        .merge(stardewmods::routes())
+        .merge(truckmods::routes())
         .route("/api/games", get(list_games))
         .route("/api/home", get(home::home))
         .route("/api/games/{id}", get(get_game).patch(patch_game))

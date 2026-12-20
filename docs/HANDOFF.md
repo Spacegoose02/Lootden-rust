@@ -57,10 +57,40 @@ commit. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
   a recomp download through a fake GitHub and the EmulatorJS page); bios.test.ts is in
   `emulation/bios.rs` and `lootden-shared::emulation`. `tests/harness/mod.rs` is a reusable
   `makeApp(makeLibrary())` with people signed in by API tokens.
-- Not yet: the romcheck test's last case (browser save states) comes with saves in milestone 2.
 
-**Next:** milestone 2 (saves with Ludusavi paths, Steam Workshop, Stardew mods, truck mods and
-the mod list), then milestone 3 (add-ons and store games, Roblox, integrations, media, extras).
+**Milestone 2 (saves and mods), done:**
+
+- `src/saves/`: backups per player under `<data>/saves/<user>/<game>/` (streamed through a
+  `.part`, 2 GB cap, 10 kept per game and runner), browser save states (`runner=state:browser`)
+  and recomp saves kept apart, save paths per game with suggestions from PCGamingWiki
+  (`metadata::sources::pcgw_save_paths`) and Ludusavi (`saves/ludusavi.rs`: the manifest is
+  kept in `<data>/ludusavi/manifest.yaml` and indexed by Steam id, GOG id and title
+  without a YAML crate). Store games' backups go under `/api/store-games/:addon/:id/...`.
+  `POST .../saves/failed` only logs for now: the admin alert comes when workstream B's
+  `alerts.rs` (Notifier) is on main.
+- `src/addons/registry.rs`: the read side of the add-on settings (switches, shared and per-person
+  config, decrypted with the vault) and `steam_key`, which the Workshop browse needs. The full
+  add-on registry and its routes are milestone 3.
+- `src/workshop.rs`: Workshop settings per game (admins), item lookup by pasted links or ids
+  (no key), browsing with a Steam Web API key; kid profiles get 403.
+- `src/stardewmods/`: the Stardew mod set (`zip.rs` reads manifest.json files out of a zip
+  without unpacking), PC reports and the differences. Shared `stardewmods.rs` holds the SMAPI
+  manifest parser (comments, trailing commas, any key case), version compare, problems and diffs.
+- `src/truckmods/`: truck mod files per game (`mod.rs`) and the mod list and load orders
+  (`list.rs`), with Workshop checks through `workshop::details`. Shared `truckmods.rs` has the
+  file-name cleaning, `clean_mod_url` (the `url` crate, WHATWG like JS `URL`), `mod_key`,
+  `mod_file_key`. The page checks and profile.sii parts of the TS shared files are the desktop
+  app's and were not ported.
+- `src/upload.rs`: the streamed `.part` upload with a size cap, `clean_source`, `stored_name`.
+- Tests: `tests/saves.rs`, `tests/workshop.rs`, `tests/stardewmods.rs`, `tests/truckmods.rs`
+  (the TS tests; the shared parts as unit tests). `tests/harness` gained `kid()` and `make_zip()`.
+- Known differences: the harness capitalises display names ("Wife", not "wife"), so tests
+  check those; `PATCH /api/truck-mods/:id` with a bad id answers 400 "Mod not found" as TS does.
+
+**Next:** milestone 3: add-ons and store games (full registry, Steam sign-in), Roblox,
+integrations (compat/ProtonDB, prices, Home Assistant/MQTT, Discord), media (manuals,
+previews) and extras minus the wishlist routes. `/api/alerts` and the save-failed alert go on
+workstream B's `alerts.rs` once it is on main.
 
 ## Workstream: Phase 2 UI
 

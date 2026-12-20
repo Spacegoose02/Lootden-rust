@@ -642,6 +642,86 @@ pub async fn pcgw_controller_support(
     })
 }
 
+/// Save locations PCGamingWiki lists for a game (its {{Game data/saves|Windows|...}} rows), as
+/// client templates. Looked up by Steam app id when there is one, else by page title.
+pub async fn pcgw_save_paths(f: &dyn Fetch, steam_app_id: Option<&str>, title: &str) -> Result<Vec<String>, HttpError> {
+    let where_ = match steam_app_id.filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit())) {
+        Some(id) => format!("Infobox_game.Steam_AppID HOLDS \"{id}\""),
+        None => format!("Infobox_game._pageName=\"{}\"", title.replace(['"', '\\'], "")),
+    };
+    let params = query(&[
+        ("action", "cargoquery"),
+        ("tables", "Infobox_game"),
+        ("fields", "Infobox_game._pageName=page"),
+        ("where", &where_),
+        ("format", "json"),
+        ("limit", "1"),
+    ]);
+    let r: Value = limited_json(
+        f,
+        &PCGW_LIMIT,
+        Req::get(format!("https://www.pcgamingwiki.com/w/api.php?{params}")),
+    )
+    .await?;
+    let Some(page) = r["cargoquery"][0]["title"]["page"].as_str() else {
+        return Ok(vec![]);
+    };
+    let params = query(&[
+        ("action", "parse"),
+        ("page", page),
+        ("prop", "wikitext"),
+        ("format", "json"),
+        ("redirects", "1"),
+    ]);
+    let r: Value = limited_json(
+        f,
+        &PCGW_LIMIT,
+        Req::get(format!("https://www.pcgamingwiki.com/w/api.php?{params}")),
+    )
+    .await?;
+    let text = r["parse"]["wikitext"]["*"].as_str().unwrap_or("");
+    static SAVES: LazyLock<fancy_regex::Regex> = LazyLock::new(|| {
+        fancy_regex::Regex::new(r"(?i)\{\{Game data/saves\|Windows\|((?:[^{}]|\{\{[^{}]*\}\})*)\}\}").unwrap()
+    });
+    let mut out: Vec<String> = Vec::new();
+    for m in SAVES.captures_iter(text).flatten() {
+        for part in split_top_level(&m[1]) {
+            if let Some(t) = crate::saves::store::pcgw_path_to_template(&part)
+                && !out.contains(&t)
+            {
+                out.push(t);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Splits "a|{{p|b}}|c" on pipes that aren't inside a template.
+fn split_top_level(s: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut depth = 0i32;
+    let mut cur = String::new();
+    for (i, c) in s.char_indices() {
+        if s[i..].starts_with("{{") {
+            depth += 1;
+        }
+        if s[i..].starts_with("}}") {
+            depth -= 1;
+        }
+        if c == '|' && depth == 0 {
+            parts.push(std::mem::take(&mut cur));
+        } else {
+            cur.push(c);
+        }
+    }
+    parts.push(cur);
+    parts
+        .into_iter()
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty())
+        .collect()
+}
+
 // ---- SteamGridDB -----------------------------------------------------------------------------
 
 static SGDB_LIMIT: LazyLock<RateLimiter> = LazyLock::new(|| RateLimiter::new(250));
