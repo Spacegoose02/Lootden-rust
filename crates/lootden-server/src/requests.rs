@@ -321,8 +321,27 @@ impl AppState {
         Ok(done)
     }
 
-    /// A request was approved or declined (push notifications listen).
-    fn request_decided(&self, _r: &GameRequest) {}
+    /// A request was approved or declined: the person who asked hears back on their phone.
+    fn request_decided(&self, r: &GameRequest) {
+        let declined = r.status == "declined";
+        self.push_later(
+            r.requested_by.id,
+            crate::push::PushMessage {
+                title: if declined {
+                    format!("Not this time: {}", r.title)
+                } else {
+                    format!("{} was approved", r.title)
+                },
+                body: if declined {
+                    r.reason.clone()
+                } else {
+                    Some("It's on the wanted list now.".into())
+                },
+                link: Some("/requests".into()),
+                tag: Some(format!("request-{}", r.id)),
+            },
+        );
+    }
 }
 
 async fn approve(

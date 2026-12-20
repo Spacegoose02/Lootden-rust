@@ -33,10 +33,12 @@ pub mod media;
 pub mod metadata;
 pub mod mfa;
 pub mod news;
+pub mod newsfeeds;
 pub mod nexus;
 pub mod oidc;
 pub mod peek;
 pub mod presence;
+pub mod push;
 pub mod requests;
 pub mod roblox;
 pub mod saves;
@@ -117,6 +119,10 @@ pub struct AppState {
     pub denduty: Arc<denduty::DenDuty>,
     /// The Dendrop chat link: its gateway connection and open invites.
     pub chat: Arc<chat::ChatLink>,
+    /// Web Push: the VAPID keys.
+    pub push: Arc<push::Push>,
+    /// News feeds' last downloads.
+    pub news_feeds: Arc<newsfeeds::News>,
     /// Emulation: recomp downloads, ROM check progress, arcade races.
     pub emulation: Arc<emulation::Emulation>,
     /// Ludusavi's list of where PC games keep their saves.
@@ -190,12 +196,15 @@ impl AppState {
             presence: Default::default(),
             denduty: Default::default(),
             chat: Default::default(),
+            push: Default::default(),
+            news_feeds: Default::default(),
             pc_uploads: Default::default(),
             discover: Default::default(),
             direct: Default::default(),
             scan_lock: Arc::new(tokio::sync::Mutex::new(())),
             peeking: Default::default(),
         };
+        state.alerts.listen(|st, a| st.push_on_alert(a));
         state.alerts.listen(|st, a| st.chat_on_alert(a));
         Ok(state)
     }
@@ -284,6 +293,8 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(requests::routes())
         .merge(wishlist::routes())
         .merge(presence::routes())
+        .merge(push::routes())
+        .merge(newsfeeds::routes())
         .merge(screenshots::routes())
         .merge(denduty::routes())
         .merge(gamenight::routes())
