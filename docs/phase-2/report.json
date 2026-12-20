@@ -2,7 +2,7 @@
   {
     "name": "web-home",
     "path": "/",
-    "title": "Hollow Knight",
+    "title": "Portal 2",
     "errors": []
   },
   {
@@ -92,7 +92,7 @@
   {
     "name": "web-theme-laser-grid",
     "path": "/",
-    "title": "Terraria",
+    "title": "Baldur's Gate 3",
     "errors": []
   },
   {
@@ -103,8 +103,26 @@
   },
   {
     "name": "web-not-yet",
-    "path": "/downloads",
+    "path": "/wishlist",
     "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-profile",
+    "path": "/profile",
+    "title": "Profile",
+    "errors": []
+  },
+  {
+    "name": "web-updates",
+    "path": "/updates",
+    "title": "Updates",
+    "errors": []
+  },
+  {
+    "name": "web-downloads",
+    "path": "/downloads",
+    "title": "Downloads",
     "errors": []
   },
   {

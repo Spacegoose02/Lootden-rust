@@ -119,6 +119,9 @@ pub(crate) async fn sleep(ms: u32) {
     tokio::time::sleep(std::time::Duration::from_millis(ms as u64)).await;
 }
 
+/// Asks the server again who is signed in (after a name or avatar change).
+pub type RefreshMe = Callback<()>;
+
 /// Signs out (shared through context for the top bar and its menu).
 pub type SignOut = Callback<()>;
 
@@ -173,6 +176,7 @@ pub fn LootDen(children: Element) -> Element {
     });
     use_context_provider(|| session_memo);
     let session = session_memo.read().clone();
+    use_context_provider(|| -> RefreshMe { Callback::new(move |_: ()| recheck += 1) });
     use_context_provider(|| {
         let client = client.clone();
         Callback::new(move |_: ()| {

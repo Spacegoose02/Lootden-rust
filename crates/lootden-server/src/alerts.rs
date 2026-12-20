@@ -215,3 +215,32 @@ impl AppState {
         Ok(())
     }
 }
+
+/// The family chat's incoming webhook (Settings, Scanning & alerts), or "" when none is set.
+pub fn chat_webhook(c: &Connection) -> rusqlite::Result<String> {
+    let notify = crate::downloads::settings::load(c)?.notify;
+    Ok(notify["chatWebhook"].as_str().unwrap_or_default().to_string())
+}
+
+impl AppState {
+    /// Posts a message into the family chat through its incoming webhook (a Dendrop or Discord
+    /// webhook). The body is Discord's shape, which Dendrop reads too.
+    pub async fn chat(&self, text: &str) -> Result<(), String> {
+        let url = self
+            .with_db(|c, _| Ok(chat_webhook(c)?))
+            .await
+            .map_err(|e| format!("{e:?}"))?;
+        if url.is_empty() {
+            return Err("Add a chat webhook first (Settings, Scanning & alerts)".into());
+        }
+        let body = json!({ "content": text, "username": "LootDen" }).to_string();
+        let req = Req::post(url, body)
+            .header("Content-Type", "application/json")
+            .timeout(Duration::from_secs(15));
+        let res = self.metadata.fetch.fetch(req).await?;
+        if !res.ok() {
+            return Err(format!("The chat webhook answered {}", res.status));
+        }
+        Ok(())
+    }
+}

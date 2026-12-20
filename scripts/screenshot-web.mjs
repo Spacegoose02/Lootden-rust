@@ -46,7 +46,10 @@ const SHOTS = [
   { name: "web-theme-daylight", path: "/library", theme: "daylight" },
   { name: "web-theme-laser-grid", path: "/", theme: "laser-grid" },
   { name: "web-theme-c64", path: "/library", theme: "c64" },
-  { name: "web-not-yet", path: "/downloads" },
+  { name: "web-not-yet", path: "/wishlist" },
+  { name: "web-profile", path: "/profile" },
+  { name: "web-updates", path: "/updates" },
+  { name: "web-downloads", path: "/downloads" },
   // Keyboard: three presses of the right arrow and two down from the library, with the selection box.
   { name: "web-keyboard-nav", path: "/library", view: { mode: "grid", group: "none" }, keys: ["ArrowDown", "ArrowDown", "ArrowDown", "ArrowRight", "ArrowRight", "ArrowDown"] },
 ];

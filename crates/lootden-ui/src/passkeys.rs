@@ -100,6 +100,47 @@ mod web {
         Reflect::get(o, &k.into()).unwrap_or(JsValue::UNDEFINED)
     }
 
+    /// `navigator.credentials.create({ publicKey })` with the server's registration options;
+    /// answers the new credential as the server's JSON (passkeys.ts `createPasskey`).
+    pub async fn create_passkey(options: &Value) -> Result<Value, String> {
+        let public_key = js_sys::JSON::parse(&options.to_string()).map_err(err)?;
+        set(
+            &public_key,
+            "challenge",
+            &from_b64(options["challenge"].as_str().unwrap_or("")),
+        )?;
+        let user = get(&public_key, "user");
+        set(&user, "id", &from_b64(options["user"]["id"].as_str().unwrap_or("")))?;
+        let exclude = Array::new();
+        for c in options["excludeCredentials"].as_array().into_iter().flatten() {
+            let d = Object::new();
+            set(&d, "type", &"public-key".into())?;
+            set(&d, "id", &from_b64(c["id"].as_str().unwrap_or("")))?;
+            exclude.push(&d);
+        }
+        set(&public_key, "excludeCredentials", &exclude)?;
+        let request = Object::new();
+        set(&request, "publicKey", &public_key)?;
+        let window = web_sys::window().ok_or("No browser window")?;
+        let credentials = get(&get(&window, "navigator"), "credentials");
+        let call = js_sys::Function::from(get(&credentials, "create"));
+        let promise = call.call1(&credentials, &request).map_err(err)?;
+        let cred = wasm_bindgen_futures::JsFuture::from(js_sys::Promise::from(promise))
+            .await
+            .map_err(err)?;
+        if cred.is_null() {
+            return Err("No passkey was made".into());
+        }
+        let r = get(&cred, "response");
+        Ok(serde_json::json!({
+            "id": get(&cred, "id").as_string().unwrap_or_default(),
+            "response": {
+                "clientDataJSON": to_b64(&get(&r, "clientDataJSON")),
+                "attestationObject": to_b64(&get(&r, "attestationObject")),
+            }
+        }))
+    }
+
     /// `navigator.credentials.get({ publicKey })` with the server's options; answers the
     /// credential as the server's JSON.
     pub async fn get_passkey(options: &Value) -> Result<Value, String> {
@@ -144,7 +185,12 @@ mod web {
 }
 
 #[cfg(feature = "web")]
-pub use web::get_passkey;
+pub use web::{create_passkey, get_passkey};
+
+#[cfg(not(feature = "web"))]
+pub async fn create_passkey(_options: &serde_json::Value) -> Result<serde_json::Value, String> {
+    Err("Passkeys work in the browser".into())
+}
 
 #[cfg(not(feature = "web"))]
 pub async fn get_passkey(_options: &serde_json::Value) -> Result<serde_json::Value, String> {

@@ -111,6 +111,33 @@ pub fn js_number(x: &Value) -> Option<f64> {
     }
 }
 
+/// JS `String(x ?? "")` of a JSON value: text as it is, numbers as JS prints them, arrays
+/// joined with commas, objects as "[object Object]", missing and null as "".
+pub fn js_string(x: Option<&Value>) -> String {
+    match x {
+        None | Some(Value::Null) => String::new(),
+        Some(Value::String(s)) => s.clone(),
+        Some(Value::Bool(b)) => b.to_string(),
+        Some(Value::Number(n)) => match n.as_f64() {
+            Some(f) if f.fract() == 0.0 && f.abs() < 1e21 => format!("{}", f as i128),
+            _ => n.to_string(),
+        },
+        Some(Value::Array(a)) => a.iter().map(|v| js_string(Some(v))).collect::<Vec<_>>().join(","),
+        Some(Value::Object(_)) => "[object Object]".into(),
+    }
+}
+
+/// JS truthiness of a JSON value.
+pub fn truthy(v: &Value) -> bool {
+    match v {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
+        Value::String(s) => !s.is_empty(),
+        _ => true,
+    }
+}
+
 /// Play limits from anything (a request body, a stored row), with nonsense dropped (TS `cleanLimits`).
 pub fn clean_limits(x: &Value) -> PlayLimits {
     let minutes = |v: Option<&Value>| -> Option<i64> {

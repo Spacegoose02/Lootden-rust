@@ -121,6 +121,15 @@ fn spawn_family_timers(state: AppState) {
             tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
         }
     });
+    // Den Duty: polled every minute while the link is set up; first look after 5 seconds.
+    let s = state.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        loop {
+            s.denduty_sync().await;
+            tokio::time::sleep(Duration::from_secs(60)).await;
+        }
+    });
     tokio::spawn(async move {
         tokio::time::sleep(Duration::from_secs(90)).await;
         loop {
