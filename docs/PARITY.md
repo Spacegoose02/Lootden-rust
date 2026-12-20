@@ -365,7 +365,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### integrations.ts
 
-- [ ] `GET /api/compat/steam/:appId`
+- [x] `GET /api/compat/steam/:appId`
 - [ ] `GET /api/wishlist/prices`
 - [ ] `POST /api/wishlist/prices/check`
 - [ ] `PUT /api/wishlist/:id/target`

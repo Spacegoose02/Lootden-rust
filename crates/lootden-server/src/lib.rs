@@ -17,6 +17,7 @@ pub mod files;
 pub mod home;
 pub mod http;
 pub mod images;
+pub mod integrations;
 pub mod library;
 pub mod media;
 pub mod metadata;
@@ -90,6 +91,7 @@ pub struct AppState {
     /// Ludusavi's list of where PC games keep their saves.
     pub ludusavi: Arc<saves::ludusavi::LudusaviManifest>,
     pub previews: Arc<media::Previews>,
+    pub compat: Arc<integrations::compat::Compat>,
     /// One scan at a time; callers that arrive during a scan wait for the next one.
     scan_lock: Arc<tokio::sync::Mutex<()>>,
 }
@@ -108,6 +110,7 @@ impl AppState {
         Ok(Self {
             ludusavi: Arc::new(saves::ludusavi::LudusaviManifest::new(&config.data_dir, fetch.clone())),
             previews: Default::default(),
+            compat: Default::default(),
             emulation: Arc::new(emulation::Emulation::new(config, fetch)),
             metadata: Arc::new(meta),
             downloads: Default::default(),
@@ -209,6 +212,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(workshop::routes())
         .merge(stardewmods::routes())
         .merge(media::routes())
+        .merge(integrations::routes())
         .merge(truckmods::routes())
         .route("/api/games", get(list_games))
         .route("/api/home", get(home::home))
