@@ -58,6 +58,13 @@ const KNOWN = [
   ...["storeVersion", "storeVersion.behind", "storeVersion.latest", "storeVersion.source"].map((p) => ({ route: "*", path: `**.${p}`, why: "the TS server's own version check ran during the comparison" })),
   // Same message; the operating system's reason is worded by each runtime (Node's "ENOENT: ..." vs Rust's).
   { route: "/api/downloads/folder", path: "error", why: "the OS error text comes from each runtime" },
+  // A backup's time is its file's modified time, and each server's data folder is its own copy.
+  { route: "/api/backups", path: "**.createdAt", why: "each copy of the data folder has its own file times" },
+  // Household achievements are written down the first time someone's progress is read, so each
+  // server records its own moment (the seed never reads progress).
+  ...["/api/me/progress", "/api/me/celebrations", "/api/users/*/card"].map((route) => ({ route, path: "**.unlockedAt", why: "each server records the unlock when progress is first read" })),
+  // The calendar feed's secret key is made the first time game nights are listed.
+  { route: "/api/game-nights", path: "feed", why: "each server makes its own calendar feed key on first view" },
 ];
 
 function parseArgs(list) {
@@ -370,6 +377,7 @@ async function prepareSeed(ts, data, games, fresh) {
         import: { mode: "copy", folder: downloads, pathMappings: [{ from: "/data/torrents", to: downloads }] },
       },
     });
+    await seedFamily(s.base, token, list);
     await must(s.base, "PUT", "/api/backups/settings", { token, body: { daily: false, keep: 10 } });
     await must(s.base, "POST", "/api/backups", { token });
   } finally {
@@ -384,6 +392,23 @@ async function prepareSeed(ts, data, games, fresh) {
   } finally {
     await s2.stop();
   }
+}
+
+/** Family and social data: limits, a request, a time ask, shelves, a wish, a game night, a PC. */
+async function seedFamily(base, token, list) {
+  const users = (await must(base, "GET", "/api/users", { token })) ?? [];
+  const kid = users.find((u) => u.username === "kiddo");
+  const sam = users.find((u) => u.username === "sam");
+  const kidToken = await signIn(base, "kiddo", "kiddo-password-1");
+  await must(base, "PUT", "/api/family/settings", { token, body: { timeZone: "Europe/London" } });
+  await must(base, "PUT", `/api/users/${kid.id}/limits`, { token, body: { dailyMinutes: 90, bedtime: "20:30" } });
+  await must(base, "POST", "/api/requests", { token: kidToken, body: { title: "Celeste 2", note: "please" } });
+  await must(base, "POST", "/api/time-requests", { token: kidToken, body: { minutes: 20, note: "boss fight" } });
+  await must(base, "POST", "/api/shelves", { token, body: { name: "Couch games" } });
+  await must(base, "POST", "/api/wishlist", { token, body: { title: "Hades II" } });
+  const day = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+  if (list[0]) await must(base, "POST", "/api/game-nights", { token, body: { date: day, time: "19:30", players: [kid.id, sam.id], gameId: list[0].id, title: "Friday fun" } });
+  await must(base, "POST", "/api/me/presence", { token, body: { device: "Living room PC", playing: [] } });
 }
 
 /** Metadata rows as a lookup would leave them (no network needed). */
@@ -413,7 +438,10 @@ function seedMetadata(data, list) {
 
 function routeMatches(pattern, route) {
   if (pattern === "*") return true;
-  return pattern === route.split("?")[0];
+  // A "*" segment matches any one path segment (an id).
+  const a = pattern.split("/");
+  const b = route.split("?")[0].split("/");
+  return a.length === b.length && a.every((s, i) => s === "*" || s === b[i]);
 }
 
 function pathMatches(pattern, p) {
@@ -496,19 +524,52 @@ async function adminRoutes(base, token) {
     "/api/downloads",
     "/api/downloads/folder",
     "/api/avatars/compare",
+    ...FAMILY_ROUTES,
+    "/api/family/paused",
+    "/api/family/recap",
+    "/api/family/achievements",
+    "/api/pcs",
+    "/api/pcs/targets",
+    "/api/chat",
+    "/api/denduty",
+    "/api/news/feeds",
   ];
   const games = (await api(base, "GET", "/api/games", { token })).json ?? [];
   for (const g of games) list.push(`/api/games/${g.id}`, `/api/games/${g.id}/cover`, `/api/games/${g.id}/files/0`);
+  for (const g of games.slice(0, 3)) for (const r of ["earners", "lock", "shelves", "sessions", "achievements", "stream-hosts"]) list.push(`/api/games/${g.id}/${r}`);
+  const users = (await api(base, "GET", "/api/users", { token })).json ?? [];
+  for (const u of users) list.push(`/api/users/${u.id}/limits`, `/api/users/${u.id}/card`);
   const backups = (await api(base, "GET", "/api/backups", { token })).json?.backups ?? [];
   for (const b of backups) list.push(`/api/backups/${encodeURIComponent(b.name)}`);
   return list;
 }
 
+/** Family and social routes everyone's apps ask for (workstream B). */
+const FAMILY_ROUTES = [
+  "/api/family/settings",
+  "/api/me/allowance",
+  "/api/me/progress",
+  "/api/me/celebrations",
+  "/api/me/achievements",
+  "/api/me/play-history?days=7&tz=Europe/London",
+  "/api/time-requests",
+  "/api/shelves",
+  "/api/requests",
+  "/api/wishlist",
+  "/api/game-nights",
+  "/api/family/now-playing",
+  "/api/screenshots",
+  "/api/family/wall",
+  "/api/chat/status",
+  "/api/push",
+  "/api/news",
+];
+
 /** What a kid's app asks for, and an admin-only route the kid must be refused. */
 async function kidRoutes(base, token) {
-  const list = ["/api/me", "/api/me/games", "/api/games", "/api/genres", "/api/platforms", "/api/library/stats", "/api/users", "/api/connectors"];
+  const list = ["/api/me", "/api/me/games", "/api/games", "/api/genres", "/api/platforms", "/api/library/stats", "/api/users", "/api/connectors", ...FAMILY_ROUTES, "/api/chat", "/api/pcs"];
   const games = (await api(base, "GET", "/api/games", { token })).json ?? [];
-  for (const g of games) list.push(`/api/games/${g.id}`);
+  for (const g of games) list.push(`/api/games/${g.id}`, `/api/games/${g.id}/lock`, `/api/games/${g.id}/sessions`);
   return list;
 }
 
