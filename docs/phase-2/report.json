@@ -103,7 +103,7 @@
   },
   {
     "name": "web-not-yet",
-    "path": "/wishlist",
+    "path": "/news",
     "title": "",
     "errors": []
   },
@@ -123,6 +123,48 @@
     "name": "web-downloads",
     "path": "/downloads",
     "title": "Downloads",
+    "errors": []
+  },
+  {
+    "name": "web-emulation",
+    "path": "/emulation",
+    "title": "Emulation",
+    "errors": []
+  },
+  {
+    "name": "web-requests",
+    "path": "/requests",
+    "title": "Requests",
+    "errors": []
+  },
+  {
+    "name": "web-wishlist",
+    "path": "/wishlist",
+    "title": "Wishlist",
+    "errors": []
+  },
+  {
+    "name": "web-game-night",
+    "path": "/game-night",
+    "title": "🎲 Game night",
+    "errors": []
+  },
+  {
+    "name": "web-family-wall",
+    "path": "/screenshots",
+    "title": "📸 Family wall",
+    "errors": []
+  },
+  {
+    "name": "web-library-shelves",
+    "path": "/library?tab=shelves",
+    "title": "No shelves yet 🦝",
+    "errors": []
+  },
+  {
+    "name": "web-library-family",
+    "path": "/library?tab=family",
+    "title": "This week in the Den",
     "errors": []
   },
   {

@@ -456,6 +456,30 @@ from `~/.cargo/bin`; it was put back by copying `cargo.exe`, which is the same p
   Not ported: the Download Manager tab (file-host links), held for review (virus scan).
 - Shared: `known_platforms()`. UI: `RowSkeletons`, `RefreshMe` (asks `/api/me` again).
 
+### Milestone 4 (2026-12-20): emulation and family pages
+
+For the server routes the emulation and family workstreams merged into main:
+
+- **Emulation** (`pages/emulation.rs`, `/emulation`, `/emulation/:platform`): system tiles
+  (count, size, emulator from `GET /api/emulation`), one system's shelf with its cover shape,
+  search and sort in the URL, admins' metadata refresh for the system. `/emulation/setup`
+  (emulators and BIOS) says not yet.
+- **Requests** (`pages/requests.rs`, `/requests`): ask for a game, follow it, admins approve or
+  decline with a reason, withdraw/remove; admins also answer bonus-time requests (Yes, Half, No).
+- **Wishlist** (`pages/wishlist.rs`, `/wishlist`): sources, sync, add by name, filters (All,
+  Wanted, Not in library, In library, Out now, Coming out), release lines, admins' wanted line
+  (Watch, found release, Search now, Grab), Request it for others. Not ported: prices, All results.
+- **Game night** (`pages/gamenight.rs`, `/game-night`): coming up and recent nights, planner
+  (Den Duty goals, who's playing, suggested games, Surprise us drum roll, share to chat, date,
+  time, note), the calendar feed and a new feed address.
+- **Family wall** (`pages/wall.rs`, `/screenshots`): screenshots newest first, reactions, picture
+  view with download and delete, uploads, older pages.
+- **Shelves** (`pages/shelves.rs`): the Library's Shelves tab (make, edit, delete, take games
+  off; smart shelves keep their rules, making rules here comes later), Add to shelf on a game's
+  page, and shelves marked for Home on Home.
+- **Family recap** (`pages/family.rs`): the Library's Family tab, the weekly leaderboard week by
+  week. Not ported: the share picture, holo cards, the achievement board.
+
 To check on Underwood-51 (native desktop, needs the GPU):
 
 1. `cargo run -p lootden-desktop --release -- http://localhost:8099` against `--demo`: Home
