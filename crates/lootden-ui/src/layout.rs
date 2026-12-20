@@ -208,6 +208,8 @@ pub fn Shell() -> Element {
                 }
                 Outlet::<Route> {}
             }
+            // The desktop app's downloads and messages (nothing in a browser).
+            crate::local::LocalDock {}
         }
     }
 }

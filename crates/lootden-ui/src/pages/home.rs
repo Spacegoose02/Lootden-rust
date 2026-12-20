@@ -13,6 +13,7 @@ use crate::components::{
     Badges, Cover, CoverSkeletons, GameCard, GameRow, LoadError, day_month, format_playtime, now_ms, parse_iso_ms,
 };
 use crate::layout::use_me;
+use crate::local::LocalCommand;
 use crate::{Appearance, Nav, Route};
 
 /// A word under a row (Home.tsx `NOTES`).
@@ -246,6 +247,7 @@ fn Featured(featured: Vec<FeaturedGame>, poster: String) -> Element {
 #[component]
 fn ResumeHero(game: ResumeGame) -> Element {
     let client = use_context::<Client>();
+    let local = crate::local::use_local();
     let g = &game.game.summary;
     let art = game
         .game
@@ -277,8 +279,16 @@ fn ResumeHero(game: ResumeGame) -> Element {
                 h1 { "{g.title}" }
                 p { class: "console-hero-meta", "{meta}" }
                 div { class: "console-hero-actions",
-                    // Playing from here comes with installs in the desktop app (Phase 3).
-                    Link { to: Route::game(&g.id), class: "button primary play-big", "Open" }
+                    // The desktop app plays it from here when it's installed on this PC.
+                    if let Some(local) = local.filter(|l| l.game(&g.id).is_some_and(|x| !x.needs_setup)) {
+                        if local.running.read().as_deref() == Some(g.id.as_str()) {
+                            button { class: "button primary play-big", onclick: { let id = g.id.clone(); move |_| local.send(LocalCommand::Stop(id.clone())) }, "Stop" }
+                        } else {
+                            button { class: "button primary play-big", onclick: { let id = g.id.clone(); move |_| local.send(LocalCommand::Play(id.clone())) }, "▶ Play" }
+                        }
+                    } else {
+                        Link { to: Route::game(&g.id), class: "button primary play-big", "Open" }
+                    }
                     Link { to: Route::game(&g.id), class: "button glass", "Details" }
                     Link { to: Route::library(&[("tab", "installed")]), class: "button glass", "Library" }
                 }

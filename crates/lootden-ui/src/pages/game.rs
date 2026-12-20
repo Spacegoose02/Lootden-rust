@@ -320,6 +320,10 @@ pub fn GameDetail(id: String, query: Query) -> Element {
 fn InstallPanel(game: Game) -> Element {
     let s = &game.summary;
     let mut copied = use_signal(|| false);
+    // The desktop app installs, plays and removes games itself.
+    if crate::local::use_local().is_some() {
+        return rsx! { crate::local::LocalPanel { game: game.clone() } };
+    }
     if s.kind != PackageKind::Game {
         return rsx! {
             div { class: "install panel",

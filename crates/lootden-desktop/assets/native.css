@@ -134,7 +134,9 @@ body > main {
 /* Symbols (the drop-down arrow, the Library's view icons ▦ ☰) came out as empty boxes: the
    theme fonts lack them and Blitz doesn't fall back to a symbol font by itself. */
 #main .ld-select-arrow,
-#main .segmented button {
+#main .segmented button,
+#main .local-job-actions button,
+#main .local-notice button {
   font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif;
 }
 #main .ld-select-list {
@@ -172,6 +174,80 @@ body > main {
 #main .ld-select-option.active {
   color: var(--accent);
   font-weight: 700;
+}
+
+/* Home's "Continue playing" banner: Blitz kept it at its min-height and cut off the buttons
+   (only their tops showed, as empty pills), and the glass buttons' colours are color-mix(),
+   which Blitz doesn't have. Let it grow to fit, and colour them plainly. */
+#main .console-hero {
+  overflow: visible;
+  min-height: 0;
+  margin-bottom: 1.5rem;
+}
+#main .console-hero-actions .button.glass {
+  background: var(--bg-50);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+/* Games on this PC (lootden-ui local.rs): a job's progress bar and line, and the downloads
+   downloads dock. Desktop only, so they live here. */
+.local-job {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  margin-top: 0.6rem;
+}
+.local-job-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.local-job-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-2), var(--accent));
+}
+.local-job-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+.local-job-actions {
+  display: flex;
+  gap: 0.3rem;
+}
+/* Blitz doesn't keep position: fixed boxes in the window (it put the dock below the page),
+   so the dock sits at the top right of the page, under the top bar. */
+#main .local-dock {
+  position: absolute;
+  right: 1rem;
+  top: 4.5rem;
+  z-index: 40;
+  width: 22rem;
+  max-height: 60vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0.8rem 1rem;
+  background: var(--bg-2);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+.local-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.local-dock-job {
+  margin-top: 0.6rem;
+}
+.local-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-top: 0.5rem;
 }
 
 /* The window-width probe (WindowWidth in main.rs): full width, invisible, out of the way. */

@@ -103,9 +103,53 @@ Known problems left:
 - The Featured banner's blurb can contain `&quot;` from Steam's text (server side, web too).
 - Laser Grid, Terminal Green and C64 themes not clicked through yet.
 
-Next: Step 2, Install / Play / Uninstall / Update / Verify on game pages through
-`lootden-client::engine`, with the download queue and progress, play time, saves sync and kid
-time limits.
+Next: Step 3, packaging (installer, `lootden://` links, auto-update, tray, start with Windows).
+
+### Step 2 (2026-12-20): install, play, check and remove games from the app
+
+The desktop app now does on this PC what the TS desktop app's bridge does, with
+`lootden-client::engine`:
+
+- **lootden-ui `local.rs`** (wasm-safe, nothing shows in a browser): `LocalCommand`s the UI
+  sends (Install, Pause, Resume, Cancel, First, Play, Stop, Uninstall, Verify/Repair,
+  RunSetup, Apply, OpenFolder, Dismiss) and `LocalUpdate`s it shows (installed games, jobs with
+  progress and speed, the running game, the install folder and its free space, notices). The
+  desktop app hands both channels over with `set_local_bridge` before launching; `LootDen`
+  provides a `Local` context of signals. `LocalPanel` replaces the game page's install panel
+  in the app (Install with size and free space; Play/Stop, Check files, Repair, Open folder,
+  Uninstall with a Yes/No; Run installer for a downloaded installer; Apply for an update or
+  DLC). `LocalDock` (in the shell) lists downloads and messages. Home's "Continue playing"
+  banner gets ▶ Play / Stop when the game is installed here.
+- **lootden-desktop `local.rs`**: the worker. Installs go through the engine's
+  `DownloadQueue` (one at a time; pause, resume, next, cancel), `install_game` reports
+  progress (throttled to 4 updates a second). Play: today's allowance first (refuses when time
+  is up), `watch_play_time` warns at 10/5/1 min and closes the game at a hard stop,
+  `launch_and_track`, reports the play time. Saves: before playing, the newest backup is
+  restored when it came from another PC and is newer than the save folder (old saves kept);
+  after playing they're backed up (needs a save path on the game and 7-Zip). Verify/repair,
+  uninstall (reported), run installer (Windows: into `Installed\` inside the game folder, as
+  TS), apply update. Settings come from the `lootden` CLI's config file (install folder,
+  7-Zip, library folders); the token follows the app's sign-in.
+
+Checked on Underwood-51 against the demo server, with `LOOTDEN_INSTALL_DIR` set to a test
+folder and a stand-in game (a 20 s program, `C:\code\lootden-test\games\LootDen Test Game`)
+plus a 1.5 GB one: install with the progress bar and speed (~590 MB/s from localhost), the
+dock, Play (process started), Stop (process closed), play time reported to the server, Check
+files ("All 2 files are fine"), a deleted file found and Repair downloading it again,
+Uninstall (folder removed, server told), Home's ▶ Play. Screenshots in [phase-4/](phase-4/).
+
+Not checked by hand yet: Pause/Resume in the UI (localhost downloads finish too fast; the queue
+is unit-tested in the engine), Run installer and Apply (no installer or update among the test
+games), play time limits with a kid profile, saves sync (no save path on the test games).
+
+Known problems:
+- Blitz keeps what's under the pointer until the pointer moves: right after a page changes, a
+  click without moving the mouse goes to what was there before (`click-desktop.ps1` moves
+  first). Worth a look in Blitz (re-hit-test after layout).
+- `position: fixed` doesn't stay in the window in Blitz; the dock sits at the top right of the
+  page instead.
+- No drive picker for an install yet (TS has one); the install folder is the CLI's `installDir`.
+- Emulated games can't be played from the app yet (as the CLI).
 ## Workstream: server-library (library management and leftovers, branch `server-library`)
 
 Workstream D of the parallel plan, worked in a cloud container (Linux). TS read from
