@@ -9,6 +9,7 @@
 mod alerts;
 mod components;
 mod layout;
+mod live;
 mod login;
 mod marks;
 pub mod nav;

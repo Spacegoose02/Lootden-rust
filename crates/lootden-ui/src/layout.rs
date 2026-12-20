@@ -109,6 +109,7 @@ pub fn is_admin(me: &Me) -> bool {
 #[component]
 pub fn Shell() -> Element {
     crate::marks::provide_marks();
+    crate::live::provide_live();
     let me = use_me();
     let admin = is_admin(&me);
     let client = use_context::<Client>();

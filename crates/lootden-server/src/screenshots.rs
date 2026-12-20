@@ -364,7 +364,9 @@ async fn upload(
         .and_then(|v| v.to_str().ok())
         .unwrap_or("")
         .to_ascii_lowercase();
-    Ok(Json(add(&state, me.id, &ct, body, q).await?))
+    let shot = add(&state, me.id, &ct, body, q).await?;
+    state.tell_pages("screenshots", false);
+    Ok(Json(shot))
 }
 
 async fn get_list(
@@ -435,10 +437,11 @@ async fn post_react(
 ) -> Result<Json<Screenshot>, AppError> {
     let v = viewer(&p);
     let emoji = js_string(body.get("emoji"));
-    state
+    let shot = state
         .with_db(move |c, lib| react(c, lib, id_of(&id), &v, &emoji))
-        .await
-        .map(Json)
+        .await?;
+    state.tell_pages("screenshots", false);
+    Ok(Json(shot))
 }
 
 async fn remove(State(state): State<AppState>, p: Principal, Path(id): Path<String>) -> Result<Json<Value>, AppError> {
@@ -454,5 +457,6 @@ async fn remove(State(state): State<AppState>, p: Principal, Path(id): Path<Stri
         .await?
         .ok_or_else(|| AppError::NotFound("No such screenshot".into()))?;
     let _ = tokio::fs::remove_file(dir(&state).join(gone)).await;
+    state.tell_pages("screenshots", false);
     Ok(Json(json!({ "ok": true })))
 }

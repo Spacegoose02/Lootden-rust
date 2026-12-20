@@ -1111,8 +1111,9 @@ fn visible_game(
 async fn report(State(state): State<AppState>, Person(me): Person, Body(body): Body) -> Result<Json<Value>, AppError> {
     let presence = state.presence.clone();
     let out = state.with_db(move |c, _| presence.report(c, me.id, &body)).await?;
-    // Home Assistant's "playing" sensors follow along (debounced there).
+    // Home Assistant's "playing" sensors and open pages follow along (debounced there).
     crate::integrations::homeassistant::changed(&state);
+    state.tell_pages("playing", false);
     Ok(Json(out))
 }
 

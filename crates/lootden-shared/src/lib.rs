@@ -7,6 +7,7 @@
 
 pub mod addons;
 pub mod archives;
+pub mod browser;
 pub mod collate;
 pub mod dlc;
 pub mod emulation;
