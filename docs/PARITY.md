@@ -87,7 +87,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 ### Wishlist, downloads and backups
 
-- [ ] Wishlist prices: with a free IsThereAnyDeal key, each wishlist game shows its cheapest shop right now and its lowest price ever, and LootDen alerts you (bell...
+- [~] Wishlist prices: with a free IsThereAnyDeal key, each wishlist game shows its cheapest shop right now and its lowest price ever, and LootDen alerts you (bell... _(Rust server: `integrations/prices.rs`, checked 2 minutes after start and twice a day; no page yet.)_
 - [~] Optional download tools for admins: Prowlarr search, qBittorrent, Transmission, Deluge and SABnzbd, a download manager for direct file-host links, import cle...
 - [~] Export and backup: download your library as a spreadsheet (CSV) or JSON from Profile; daily database backups (kept for as many days as you choose), download,...
 
@@ -99,8 +99,8 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 - [~] Den Duty link (the family chore tracker): Den Duty time-outs can lock games (or only Roblox), games can wait until today's chores are done, game time bought ... (Server side done in server-family milestone 2; the apps' side is still to port.)
 - [~] Family chat (Dendrop): Share to chat and "Who wants to play?" on game pages, requests with Approve and Decline buttons, kids' more-time asks answered with +1... (server side done; Bandit answering in chat waits for the helper)
-- [ ] Home Assistant: sensors over MQTT (with discovery) for who's playing what, games, PCs online and downloads, plus controls: a "games allowed" switch and a +30...
-- [ ] Discord: a channel webhook gets new games, game nights (with a reminder an hour before), rare achievements and finished games.
+- [~] Home Assistant: sensors over MQTT (with discovery) for who's playing what, games, PCs online and downloads, plus controls: a "games allowed" switch and a +30... _(Rust server: `integrations/homeassistant.rs`, `mqtt.rs` (mqtt:// and mqtts://), `power.rs`; play sessions get their energy; no page yet.)_
+- [~] Discord: a channel webhook gets new games, game nights (with a reminder an hour before), rare achievements and finished games. _(Rust server: `integrations/discord.rs`; new games, new game nights, finished games and achievements are posted. Game night reminders wait for the house watch.)_
 - [ ] More alerts: a game installed on a PC, a kid reaching today's play time while playing, game night starting within the hour, and a save backup that failed.
 
 ## Server API routes (from packages/server/src/routes)
@@ -321,7 +321,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 ### gamenight.ts
 
 - [x] `GET /api/game-nights`
-- [x] `POST /api/game-nights` (the Discord post of a new night comes with the Discord integration)
+- [x] `POST /api/game-nights` (posted to Discord when a webhook is set)
 - [x] `POST /api/game-nights/suggest`
 - [x] `POST /api/game-nights/share-pick`
 - [x] `PUT /api/game-nights/:id/players/:userId`
@@ -379,14 +379,15 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 ### integrations.ts
 
 - [x] `GET /api/compat/steam/:appId`
-- [ ] `GET /api/wishlist/prices`
-- [ ] `POST /api/wishlist/prices/check`
-- [ ] `PUT /api/wishlist/:id/target`
-- [ ] `GET /api/homeassistant`
-- [ ] `POST /api/homeassistant/test`
-- [ ] `GET /api/homeassistant/pcs`
-- [ ] `GET /api/discord`
-- [ ] `POST /api/discord/test`
+- [x] `GET /api/wishlist/prices`
+- [x] `PUT /api/wishlist/prices/settings`
+- [x] `POST /api/wishlist/prices/check`
+- [x] `PUT /api/wishlist/:id/target`
+- [x] `GET /api/homeassistant`, `PUT /api/homeassistant`
+- [x] `POST /api/homeassistant/test`
+- [x] `GET /api/homeassistant/pcs`
+- [x] `GET /api/discord`, `PUT /api/discord`
+- [x] `POST /api/discord/test`
 
 ### licences.ts
 

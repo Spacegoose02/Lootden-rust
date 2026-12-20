@@ -316,12 +316,7 @@ impl AppState {
     /// Achievements that weren't unlocked at the last look: the rare ones (10% of players or
     /// fewer) go to the family chat.
     async fn achievements_unlocked(&self, user_id: i64, game: &GameAchievements, fresh: Vec<GameAchievement>) {
-        let rare: Vec<(String, Option<f64>)> = fresh
-            .into_iter()
-            .filter(|a| a.rarity.is_some_and(|r| r <= 10.0))
-            .map(|a| (a.name, a.rarity))
-            .collect();
-        if rare.is_empty() {
+        if fresh.is_empty() {
             return;
         }
         let title = game.title.to_lowercase();
@@ -340,6 +335,24 @@ impl AppState {
         else {
             return;
         };
+        // Discord picks rare ones or all of them, as its settings say.
+        let unlocks: Vec<crate::integrations::discord::Unlock> = fresh
+            .iter()
+            .map(|a| crate::integrations::discord::Unlock {
+                name: a.name.clone(),
+                rarity: a.rarity,
+            })
+            .collect();
+        crate::integrations::discord::achievements(self, &user.display_name, &game.title, Some(kid_safe), &unlocks)
+            .await;
+        let rare: Vec<(String, Option<f64>)> = fresh
+            .into_iter()
+            .filter(|a| a.rarity.is_some_and(|r| r <= 10.0))
+            .map(|a| (a.name, a.rarity))
+            .collect();
+        if rare.is_empty() {
+            return;
+        }
         self.chat_achievements(&user.display_name, user.kid_mode, &game.title, &rare, kid_safe)
             .await;
     }
