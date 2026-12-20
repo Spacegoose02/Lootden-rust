@@ -4,8 +4,10 @@
 FROM rust:1-bookworm AS build
 WORKDIR /src
 COPY . .
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/target \
+# The two stages build at the same time; `sharing=locked` makes the second wait for the cache,
+# so they don't unpack the same crate at once ("failed to unpack package ... File exists").
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/src/target,sharing=locked \
     cargo build --release --locked -p lootden-server -p lootden-cli \
  && mkdir -p /out && cp target/release/lootden-server target/release/lootden /out/
 
@@ -16,8 +18,8 @@ RUN rustup target add wasm32-unknown-unknown \
  && cargo install dioxus-cli --version 0.7.10 --locked
 WORKDIR /src
 COPY . .
-RUN --mount=type=cache,target=/usr/local/cargo/registry \
-    --mount=type=cache,target=/src/target \
+RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,target=/src/target,sharing=locked \
     cd crates/lootden-ui \
  && dx build --platform web --features web --release --profile wasm-release \
  && mkdir -p /web && cp -r /src/target/dx/lootden-web/release/web/public/. /web/ \
