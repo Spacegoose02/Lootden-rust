@@ -44,3 +44,5 @@ futures-util = { version = "0.3", optional = true }
 # Timers (the Featured banner) on the desktop; the web build uses the browser's.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tokio = { workspace = true, features = ["time"] }
+# The computer's languages, for the default language (the web build asks the browser).
+sys-locale = "0.3"

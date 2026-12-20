@@ -489,6 +489,30 @@ The script on main didn't parse: server-library's library routes and this workst
 declared `const LIBRARY_ROUTES`. This workstream's list is now `PLAY_ROUTES`. The comparison's
 work and build folders on ai-base were deleted afterwards (they held copies of the data).
 
+## Workstream: i18n (other languages, branch `i18n`)
+
+Port of the TS `packages/web/src/i18n.ts`. Same five languages (English, Español, Français,
+Deutsch, Português), the same 74 English-keyed strings and translations, the same fallback to
+English for anything not in the table, and the same per-device choice under the `gm-language`
+key (localStorage on the web, the desktop's pref store there). The default follows the
+browser's `navigator.languages`, or the computer's locales on the desktop (`sys-locale`).
+
+- `crates/lootden-ui/src/i18n/mod.rs`: `t("English text")`, `t_with("After {n} minutes", &[("n", &5)])`,
+  `language()`, `set_language("fr" | "")`, `LANGUAGES`. `strings.rs` is the table, generated
+  from the TS file (copy new keys across when TS adds them).
+- Changing language reloads the page on the web (as TS does). On the desktop `t()` subscribes
+  the component it runs in to a global signal, so the app redraws in place.
+- Settings > You > Appearance has the Language card (`theme.rs`, `LanguageCard`).
+- Strings going through `t()` so far: the top bar and its menus, the section links, sign-in,
+  the Settings heading.
+- Scope: the TS app only translates the strings in its table (menus, sign-in, Home rows, the
+  game page's tabs and buttons, manuals, the in-game menu). Wrapping strings that have no
+  translation changes nothing on screen, so each page PR wraps the strings the table covers.
+
+Next: Home rows, the game page (tabs, Install, Screenshots, Files, Manual, Trailer), the in-game
+menu and attract-mode strings once those are ported; then check each language in headless
+Chrome/Edge against a `--demo` server and mark PARITY `[x]`.
+
 ## Workstream: Phase 2 UI
 
 Branch `phase-2` (ai-base, `C:\Code\lootden-rust`). Other workstreams run in their own worktrees
