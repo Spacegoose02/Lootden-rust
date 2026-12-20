@@ -11,6 +11,7 @@ pub mod config;
 pub mod db;
 pub mod demo;
 pub mod denduty;
+pub mod direct;
 pub mod discover;
 pub mod disk;
 pub mod downloads;
@@ -117,6 +118,8 @@ pub struct AppState {
     pub ludusavi: Arc<saves::ludusavi::LudusaviManifest>,
     /// The release calendar's caches and the time-to-beat clients.
     pub discover: Arc<discover::Discover>,
+    /// The Download Manager's running download and live counts.
+    pub direct: Arc<direct::DirectDownloads>,
     /// Library refreshes and DLC shares that PCs were asked to upload.
     pub pc_uploads: Arc<manage::jobs::PcUploads>,
     pub previews: Arc<media::Previews>,
@@ -183,6 +186,7 @@ impl AppState {
             denduty: Default::default(),
             pc_uploads: Default::default(),
             discover: Default::default(),
+            direct: Default::default(),
             scan_lock: Arc::new(tokio::sync::Mutex::new(())),
             peeking: Default::default(),
         })
@@ -288,6 +292,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(truckmods::routes())
         .merge(manage::routes())
         .merge(discover::routes())
+        .merge(direct::routes())
         .route("/api/games", get(list_games))
         .route("/api/home", get(home::home))
         .route(

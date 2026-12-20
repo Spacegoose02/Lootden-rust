@@ -118,12 +118,17 @@ async fn link(State(state): State<AppState>, Admin(p): Admin, body: Body) -> Res
     } else {
         given
     };
+    let user = p.user.map(|u| u.id);
     if kind == DownloadLinkKind::Direct {
-        return Err(bad(
-            "The Download Manager for file-host links isn't in this server yet".into()
+        let name = body.str("title").map(str::trim).filter(|t| !t.is_empty());
+        let pkg = state
+            .direct_add(&url, name, body.str("platform"), user)
+            .await
+            .map_err(|e| bad(e.message()))?;
+        return Ok(Json(
+            json!({ "kind": kind.as_str(), "title": pkg.name, "to": "the Download Manager" }),
         ));
     }
-    let user = p.user.map(|u| u.id);
     let r = state
         .download_grab(&url, &title, kind.as_str(), body.str("platform"), user)
         .await

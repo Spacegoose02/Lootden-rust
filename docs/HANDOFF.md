@@ -87,7 +87,23 @@ integrations.ts; D takes the import virus scan (`/api/scans*`, the import hold) 
 - Tests: the video and free-games cases of discover.test.ts and freegames.test.ts, in
   `tests/discover.rs` and unit tests beside the code.
 
-Next: milestone 4 (Download Manager for file-host links, virus scan before import).
+### Milestone 4: the Download Manager (file-host links)
+
+- `src/direct/hosts.rs` (direct/hosts.ts): MediaFire, Datanodes and other XFileSharing sites,
+  Pixeldrain, Buzzheavier, Google Drive and plain file links resolved to direct downloads;
+  Gofile, 1fichier, MEGA and Rapidgator refused with a clear message.
+- `src/direct/mod.rs` (direct/manager.ts + routes/direct.ts): packages in `direct_packages` /
+  `direct_files`, one game at a time (`AppState::direct`), files resumed from `.part` with a
+  Range request, archives checked (`tidy::archive_problem_as`) before the import, staging in
+  `<games>/.lootden-direct/<id>`, failures raise a "failed" alert. `main.rs` calls
+  `direct_resume_all()` at start. `POST /api/downloads/link` sends file-host links here.
+- `downloads::manager`: `AppState::import_downloaded` (TS `importDownloaded`, move + tidy +
+  rescan) and `import_progress(key)`.
+- Not ported: live page updates (TS `onChange`).
+- Tests: `tests/direct.rs` ports direct.test.ts; the downloads link test now expects the
+  Download Manager.
+
+Next: milestone 5 (virus scan before import and the "held for review" step).
 
 ## Workstream: server-family (family and social server routes)
 

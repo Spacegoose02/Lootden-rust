@@ -701,6 +701,34 @@ impl AppState {
         }
     }
 
+    /// A download the server fetched itself (the Download Manager): moved in and tidied like a
+    /// finished torrent, then the library rescans. `key` names its progress (see
+    /// [`AppState::import_progress`]). TS `importDownloaded`.
+    pub async fn import_downloaded(
+        &self,
+        source: PathBuf,
+        name: String,
+        platform: Option<String>,
+        id: u64,
+        key: String,
+    ) -> Result<PathBuf, String> {
+        let s = self.connector_settings().await.map_err(|e| e.message())?;
+        let ctx = self.import_ctx(&s);
+        let tidy = s.import.tidy.clone();
+        let target = tokio::task::spawn_blocking(move || {
+            ctx.import_path(&source, "move", &name, &tidy, id, platform.as_deref(), &key)
+        })
+        .await
+        .map_err(err)??;
+        self.rescan().await.map_err(|e| e.message())?;
+        Ok(target)
+    }
+
+    /// How far an import under this key has got.
+    pub fn import_progress(&self, key: &str) -> Option<ImportProgress> {
+        self.downloads.progress_of(key)
+    }
+
     pub async fn connector_test(&self, which: &str) -> Result<String, String> {
         let s = self.connector_settings().await.map_err(|e| format!("{e:?}"))?;
         let f = self.metadata.fetch.clone();

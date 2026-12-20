@@ -51,6 +51,10 @@ async fn main() -> anyhow::Result<()> {
     );
     spawn_rescans(state.clone(), &config);
     spawn_daily_backups(state.clone());
+    // Download Manager games that were mid-download carry on.
+    if let Err(e) = state.direct_resume_all().await {
+        tracing::warn!("Couldn't resume the Download Manager: {e:?}");
+    }
     // Finished downloads are imported every minute.
     let reconciler = state.clone();
     tokio::spawn(async move {

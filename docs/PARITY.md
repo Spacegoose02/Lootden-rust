@@ -201,10 +201,10 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### direct.ts
 
-- [ ] `GET /api/direct`
-- [ ] `POST /api/direct/check`
-- [ ] `POST /api/direct`
-- [ ] `POST /api/direct/:id`
+- [x] `GET /api/direct`
+- [x] `POST /api/direct/check`
+- [x] `POST /api/direct`
+- [x] `POST /api/direct/:id`
 
 ### discover.ts
 
@@ -226,7 +226,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `POST /api/connectors/:name/test`
 - [x] `GET /api/downloads/search`
 - [x] `POST /api/downloads`
-- [~] `POST /api/downloads/link` (torrents and NZBs; file-host links wait for the Download Manager)
+- [x] `POST /api/downloads/link` (torrents, NZBs, and file-host links to the Download Manager)
 - [x] `GET /api/downloads/folder`
 - [x] `POST /api/downloads/folder/import`
 - [x] `POST /api/downloads/folder/skip`
