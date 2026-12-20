@@ -14,7 +14,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 - [x] Pulls covers, descriptions, genres, age ratings and controller support from IGDB, RAWG, Steam, PCGamingWiki and SteamGridDB, and for console games ScreenScra...
 - [~] Installers and disc images: Inno Setup installers (most GOG games) are installed on the server while a download is imported.
 - [~] Updates and DLC are kept on their own page and applied over an installed game with a backup, so they can be undone. _(Rust: client side in `engine::updates`, `lootden apply/undo-update`; no page yet.)_
-- [ ] Time to beat from HowLongToBeat, with IGDB's times as the fallback.
+- [x] Time to beat from HowLongToBeat, with IGDB's times as the fallback. _(server)_
 - [ ] ProtonDB and Steam Deck badges on Steam games' pages.
 - [ ] Manuals: PDFs that come with a game show as "Read the manual" on its page and open full screen (B closes them).
 - [ ] Organizing: your own tags and custom fields (like "Mods installed"), favourites, hiding games, and Select… on the Library page to tag, favourite, hide, set a...
@@ -74,8 +74,8 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 - [~] (Server done: backups per player, pruning, save paths with PCGamingWiki suggestions; the backing up is the desktop client's.) Save backups to the server when a game closes, restored on another PC.
 - [~] (Server done: Ludusavi manifest lookups and store-game backups.) Save backups for other stores' games: the app finds Steam, GOG, Epic, Rockstar and other games' saves through Ludusavi's list of save locations, backs them u...
-- [ ] Game achievements from Steam, Xbox (OpenXBL) and RetroAchievements (for emulated games) on each game's page, with rarity, a profile summary and a family "Ach...
-- [ ] Play history: every session per game (when, which PC, how long), and charts of play time per day, weekday, hour, genre and PC on Library, Stats.
+- [~] Game achievements from Steam, Xbox (OpenXBL) and RetroAchievements (for emulated games) on each game's page, with rarity, a profile summary and a family "Ach... (server side done)
+- [~] (Server side done.) Play history: every session per game (when, which PC, how long), and charts of play time per day, weekday, hour, genre and PC on Library, Stats.
 
 ### Other stores and streaming
 
@@ -96,7 +96,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 ### Chat, smart home and alerts
 
 - [~] Den Duty link (the family chore tracker): Den Duty time-outs can lock games (or only Roblox), games can wait until today's chores are done, game time bought ... (Server side done in server-family milestone 2; the apps' side is still to port.)
-- [ ] Family chat (Dendrop): Share to chat and "Who wants to play?" on game pages, requests with Approve and Decline buttons, kids' more-time asks answered with +1...
+- [~] Family chat (Dendrop): Share to chat and "Who wants to play?" on game pages, requests with Approve and Decline buttons, kids' more-time asks answered with +1... (server side done; Bandit answering in chat waits for the helper)
 - [ ] Home Assistant: sensors over MQTT (with discovery) for who's playing what, games, PCs online and downloads, plus controls: a "games allowed" switch and a +30...
 - [ ] Discord: a channel webhook gets new games, game nights (with a reminder an hour before), rare achievements and finished games.
 - [ ] More alerts: a game installed on a PC, a kid reaching today's play time while playing, game night starting within the hour, and a save backup that failed.
@@ -110,12 +110,12 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### achievements.ts
 
-- [ ] `GET /api/games/:id/achievements`
-- [ ] `GET /api/store-games/:addon/:id/achievements`
-- [ ] `GET /api/me/achievements`
-- [ ] `GET /api/family/achievements`
-- [ ] `GET /api/games/:id/sessions`
-- [ ] `GET /api/me/play-history`
+- [x] `GET /api/games/:id/achievements`
+- [x] `GET /api/store-games/:addon/:id/achievements`
+- [x] `GET /api/me/achievements`
+- [x] `GET /api/family/achievements`
+- [x] `GET /api/games/:id/sessions`
+- [x] `GET /api/me/play-history`
 
 ### addons.ts
 
@@ -174,14 +174,15 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### chat.ts
 
-- [ ] `GET /api/chat`
-- [ ] `GET /api/chat/channels`
-- [ ] `POST /api/chat/test`
-- [ ] `GET /api/chat/status`
-- [ ] `GET /api/chat/family`
-- [ ] `POST /api/chat/family`
-- [ ] `POST /api/chat/share`
-- [ ] `POST /api/chat/lfg`
+- [x] `GET /api/chat`
+- [x] `PUT /api/chat` (the TS route exists; it was missing from this list)
+- [x] `GET /api/chat/channels`
+- [x] `POST /api/chat/test`
+- [x] `GET /api/chat/status`
+- [x] `GET /api/chat/family`
+- [x] `POST /api/chat/family`
+- [x] `POST /api/chat/share`
+- [x] `POST /api/chat/lfg`
 
 ### clients.ts
 
@@ -208,14 +209,14 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### discover.ts
 
-- [ ] `GET /api/calendar`
-- [ ] `POST /api/calendar/entries`
-- [ ] `DELETE /api/calendar/entries/:id`
+- [x] `GET /api/calendar`
+- [x] `POST /api/calendar/entries`
+- [x] `DELETE /api/calendar/entries/:id`
 - [ ] `GET /api/discover/free`
 - [ ] `POST /api/discover/free/itch`
-- [ ] `GET /api/discover`
-- [ ] `GET /api/discover/game/:provider/:id`
-- [ ] `GET /api/discover/search`
+- [x] `GET /api/discover`
+- [x] `GET /api/discover/game/:provider/:id`
+- [x] `GET /api/discover/search`
 - [ ] `GET /api/videos`
 - [ ] `GET /api/videos/groups`
 
@@ -277,7 +278,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `DELETE /api/journal/entries/:id`
 - [x] `GET /api/backlog`
 - [x] `GET /api/backlog/roulette`
-- [ ] `GET /api/games/:id/time-to-beat`
+- [x] `GET /api/games/:id/time-to-beat`
 - [x] `GET /api/games/:id/mods`
 - [x] `POST /api/mods/test`
 - [x] `GET /api/stats/library`
@@ -331,7 +332,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [~] `GET /api/home` (all rows but "Updates available", which needs the store version check; TS test ported in tests/auth.rs)
 - [x] `GET /api/games/:id` (404 for kid profiles unless kid-safe)
 - [x] `GET /api/games/:id/files/:index` and `GET /api/games/:id/files/:index/:name` (ranges, 416, kid profiles 404)
-- [ ] `GET /api/games/:id/updates`
+- [x] `GET /api/games/:id/updates`
 - [x] `GET /api/games/:id/screenshots/:index`
 - [x] `GET /api/games/:id/artwork/:kind`
 - [x] `PUT /api/games/:id/artwork/:kind`

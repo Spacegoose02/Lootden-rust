@@ -55,8 +55,28 @@ integrations.ts; D takes the import virus scan (`/api/scans*`, the import hold) 
   `shareDlc` is now there.
 - Not ported: live page updates when a job moves on (TS `onChange`, no live.ts yet).
 
-Next: milestone 2 (HowLongToBeat, release calendar, store details, Steam update notes),
-milestone 3 (Download Manager for file-host links, virus scan before import).
+### Milestone 2: release calendar, Discover, HowLongToBeat, Steam update notes
+
+- `src/discover/calendar.rs` (news/calendar.ts): upcoming and recent releases from IGDB, then
+  RAWG, then Steam's store search (no keys needed), six-hour caches (`reset()` when settings
+  change), game pages via `metadata::details::game_info`, library games marked by title.
+- `src/discover/hltb.rs` (metadata/hltb.ts): HowLongToBeat finds its search endpoint in the
+  site's scripts (falls back to the known ones), sends the init token and honeypot pair, caches a
+  day; IGDB's `game_time_to_beats` is the fallback. `Hours` serializes like a JS number.
+- `src/discover/mod.rs`: `/api/calendar`, `/api/calendar/entries` (POST, DELETE `:id`),
+  `/api/discover`, `/api/discover/game/:provider/:id`, `/api/discover/search`,
+  `/api/games/:id/time-to-beat` (HowLongToBeat unless connectors `hltb.enabled` is false) and
+  `/api/games/:id/updates` (workstream C's `news::GameUpdates`).
+- `metadata::metadata_search_all` also returns the sources that failed (Discover search says
+  "No game source answered: ...").
+- Tests: `tests/discover.rs` ports hltb.test.ts, discover.test.ts (minus the YouTube rows) and
+  the calendar half of wishlist.test.ts.
+- Known difference: TS's cached calendar answers carry a stray `at` field (the cache time);
+  Rust leaves it out. Nothing reads it.
+
+Next: milestone 3 (gaming videos `/api/videos*` and free games `/api/discover/free*`, which
+workstream B handed over), milestone 4 (Download Manager for file-host links, virus scan before
+import).
 
 ## Workstream: server-family (family and social server routes)
 
@@ -143,14 +163,44 @@ second half), the in-browser player's own test (another workstream's route).
 - Tests: `tests/presence.rs`, `tests/screenshots.rs`, `tests/gamenight.rs`, `tests/denduty.rs`
   (the TS tests, plus pausing closes games and earned-game closes).
 
-Not ported yet: live page updates (`GET /api/events`, live.ts: `live.publish("playing")` and
-`"screenshots"` are no-ops here; nobody owns live.ts yet), Home Assistant's house state and
+Not ported in milestone 2: live page updates (`GET /api/events`, live.ts: `live.publish("playing")`
+and `"screenshots"` are no-ops here; nobody owns live.ts yet), Home Assistant's house state and
 controls and the Discord webhook (integrations), the house watch alerts (game night within the
-hour, play time used up), game achievements and play history (achievements.ts: needs the add-on
-registry's connected accounts, which the server-emulation workstream ports).
+hour, play time used up).
 
-Next: milestone 3 (achievements once the add-on registry is on main, chat, push, news), then
-`scripts/compare-servers.mjs` on these routes.
+### Milestone 3 (2026-12-20): achievements, play history, the Dendrop chat link
+
+- `achievements.rs` (users/achievements.ts + routes/achievements.ts): Steam (schema, the
+  player's unlocks, global rarity; hidden ones show "Hidden achievement" and the grey icon until
+  unlocked), RetroAchievements (an emulated game found by loose title in the player's completion
+  list), Xbox through OpenXBL, the 6-hour `achievement_cache`, the profile summary and the family
+  board. Accounts come from the add-on registry (`addons::registry::account_config`).
+  `GET /api/games/:id/sessions` and `GET /api/me/play-history` (per day/weekday/hour in the
+  browser's `tz`, which, like TS, only accepts letters, `_`, `+` and `-`, so `Etc/GMT+5` falls
+  back to the household zone). Fresh unlocks (not on the first look) with rarity of 10% or less
+  go to the family chat.
+- `chat.rs` (integrations/chat.ts + routes/chat.ts): settings (`settings` key `chat`, secrets
+  shown as `********`), posting through the bot or the webhook, Share to chat, Looking for a
+  group (with "Installed on" PCs), the in-game family channel (read; grown-ups can post),
+  request / time-ask posts with buttons (an `alerts.listen` hook registered in
+  `AppState::with_fetch`), other wanted alerts, new games five minutes after a scan finds them
+  (the first scan only remembers), rare achievements. Clicks and messages come over Dendrop's
+  gateway, a WebSocket (`tokio-tungstenite`, rustls with webpki roots; ping every 25 s, retry
+  5 s doubling to 5 min). `state.chat.set_socket` swaps the socket in tests. Started from
+  `main.rs` (`chat_restart`) and again on every save.
+- `requests.rs` / `family.rs`: `AppState::decline_request` and `AppState::decide_time_request`
+  (used by the routes and the chat buttons; both still call the empty `request_decided` /
+  `time_decided` hooks that push notifications will fill).
+- Tests: `tests/achievements.rs` and `tests/chat.rs` (the TS tests).
+
+Not ported in milestone 3: Bandit answering in his chat channel. The helper (Bandit) isn't in
+the Rust server yet; `state.chat.set_helper(...)` is the hook it plugs into, and until then
+questions in his channel get no answer. The journal's "finished a game" post
+(`chat_finished`) waits for the journal routes. Discord's copies of these posts wait for the
+Discord integration.
+
+Next: milestone 4 (push: alerts/webpush.ts, filling `time_decided` / `request_decided`; news:
+news/service.ts and routes/news.ts), then `scripts/compare-servers.mjs` on these routes.
 
 ## Workstream: server emulation, saves and add-ons (branch `server-emulation`)
 

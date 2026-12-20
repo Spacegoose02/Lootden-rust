@@ -507,6 +507,7 @@ async fn put_integrations(
     state.settings.set(live.clone());
     // New keys: make the metadata sources again.
     state.metadata.configure(&live);
+    state.discover.calendar.reset();
     // New issuer or client: discover the provider again.
     state.oidc.reset();
     Ok(Json(view(&s, &live, &state.config)))
