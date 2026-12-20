@@ -74,9 +74,20 @@ integrations.ts; D takes the import virus scan (`/api/scans*`, the import hold) 
 - Known difference: TS's cached calendar answers carry a stray `at` field (the cache time);
   Rust leaves it out. Nothing reads it.
 
-Next: milestone 3 (gaming videos `/api/videos*` and free games `/api/discover/free*`, which
-workstream B handed over), milestone 4 (Download Manager for file-host links, virus scan before
-import).
+### Milestone 3: gaming videos and free games
+
+- `src/discover/videos.rs` (news/videos.ts): YouTube channel rows from the channels' Atom feeds,
+  groups in the `video_groups` setting (defaults until edited; "Reviews and Guides" offered once),
+  channels given as UC ids, @handles or links are looked up on save. Kids get 403 on the rows.
+- `src/discover/freegames.rs` (news/freegames.ts): Epic, Steam, GOG, itch.io and a Prime Gaming
+  link, cached three hours; `POST /api/discover/free/itch` downloads an itch.io game's Windows (or
+  Linux) build with the admin's itch.io key (`connectors.itch.apiKey`) into its own folder with
+  `.itch.json`. itch.io requests go one at a time with a gap (`GM_ITCH_GAP_MS`, 1 s; none for
+  test fakes) and retry 429s three times.
+- Tests: the video and free-games cases of discover.test.ts and freegames.test.ts, in
+  `tests/discover.rs` and unit tests beside the code.
+
+Next: milestone 4 (Download Manager for file-host links, virus scan before import).
 
 ## Workstream: server-family (family and social server routes)
 

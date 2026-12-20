@@ -211,13 +211,14 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `GET /api/calendar`
 - [x] `POST /api/calendar/entries`
 - [x] `DELETE /api/calendar/entries/:id`
-- [ ] `GET /api/discover/free`
-- [ ] `POST /api/discover/free/itch`
+- [x] `GET /api/discover/free`
+- [x] `POST /api/discover/free/itch`
 - [x] `GET /api/discover`
 - [x] `GET /api/discover/game/:provider/:id`
 - [x] `GET /api/discover/search`
-- [ ] `GET /api/videos`
-- [ ] `GET /api/videos/groups`
+- [x] `GET /api/videos`
+- [x] `GET /api/videos/groups`
+- [x] `PUT /api/videos/groups`
 
 ### downloads.ts
 

@@ -3,7 +3,9 @@
 //! yet) and the time-to-beat route of `routes/extras.ts`.
 
 pub mod calendar;
+pub mod freegames;
 pub mod hltb;
+pub mod videos;
 
 use std::collections::{HashMap, HashSet};
 
@@ -17,7 +19,7 @@ use lootden_shared::gameinfo::{GameInfo, GameListing};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::http::AppError;
+use crate::http::{Admin, AppError, Body};
 use crate::library::GameQuery;
 use crate::titles::{kid_safe_from_ratings, title_key};
 use crate::{AppState, Principal};
@@ -30,6 +32,8 @@ pub struct Discover {
     pub calendar: ReleaseCalendar,
     pub hltb: HowLongToBeat,
     pub igdb_times: IgdbTimes,
+    pub free: freegames::FreeGames,
+    pub videos: videos::Videos,
 }
 
 pub fn routes() -> Router<AppState> {
@@ -37,6 +41,10 @@ pub fn routes() -> Router<AppState> {
         .route("/api/calendar", get(calendar_list))
         .route("/api/calendar/entries", post(add_entry))
         .route("/api/calendar/entries/{id}", delete(delete_entry))
+        .route("/api/discover/free", get(free_games))
+        .route("/api/discover/free/itch", post(add_itch_game))
+        .route("/api/videos", get(video_rows))
+        .route("/api/videos/groups", get(video_groups).put(save_video_groups))
         .route("/api/discover", get(discover))
         .route("/api/discover/game/{provider}/{id}", get(discover_game))
         .route("/api/discover/search", get(discover_search))
@@ -398,6 +406,70 @@ async fn time_to_beat(
     .await
     .map(Json)
     .map_err(AppError::BadRequest)
+}
+
+fn itch_key(s: &crate::downloads::settings::ConnectorSettings) -> String {
+    s.itch["apiKey"].as_str().unwrap_or_default().to_string()
+}
+
+/// Free games to claim this week, from each store's own listings.
+async fn free_games(State(state): State<AppState>, _: Principal) -> Result<Json<freegames::FreeGamesResult>, AppError> {
+    let s = state.with_db(|c, _| Ok(crate::downloads::settings::load(c)?)).await?;
+    let fetch = state.metadata.fetch.clone();
+    Ok(Json(
+        state.discover.free.list(fetch.as_ref(), !itch_key(&s).is_empty()).await,
+    ))
+}
+
+/// Admin: download a free itch.io game straight into the library.
+async fn add_itch_game(State(state): State<AppState>, _: Admin, Body(body): Body) -> Result<Json<Value>, AppError> {
+    let url = match &body["url"] {
+        Value::String(u) if !u.is_empty() => u.clone(),
+        _ => return Err(AppError::BadRequest("Which game?".into())),
+    };
+    let s = state.with_db(|c, _| Ok(crate::downloads::settings::load(c)?)).await?;
+    let fetch = state.metadata.fetch.clone();
+    let folder = state
+        .discover
+        .free
+        .add_itch_game(fetch.as_ref(), &itch_key(&s), &url, state.library.games_dir())
+        .await
+        .map_err(AppError::BadRequest)?;
+    state.rescan().await?;
+    Ok(Json(json!({ "folder": folder.to_string_lossy() })))
+}
+
+async fn video_rows(State(state): State<AppState>, p: Principal) -> Result<Json<videos::VideoRows>, AppError> {
+    grown_up(&p)?;
+    let groups = state.with_db(|c, _| Ok(videos::groups(c)?)).await?;
+    let fetch = state.metadata.fetch.clone();
+    Ok(Json(state.discover.videos.rows(fetch.as_ref(), groups, 24).await))
+}
+
+async fn video_groups(State(state): State<AppState>, _: Principal) -> Result<Json<Vec<videos::VideoGroup>>, AppError> {
+    Ok(Json(state.with_db(|c, _| Ok(videos::groups(c)?)).await?))
+}
+
+async fn save_video_groups(
+    State(state): State<AppState>,
+    _: Admin,
+    Body(body): Body,
+) -> Result<Json<Vec<videos::VideoGroup>>, AppError> {
+    let input: Vec<videos::GroupInput> = match &body["groups"] {
+        Value::Null => Vec::new(),
+        v => serde_json::from_value(v.clone()).map_err(|e| AppError::BadRequest(e.to_string()))?,
+    };
+    let current = state.with_db(|c, _| Ok(videos::groups(c)?)).await?;
+    let fetch = state.metadata.fetch.clone();
+    let groups = state
+        .discover
+        .videos
+        .prepare(fetch.as_ref(), current, input)
+        .await
+        .map_err(AppError::BadRequest)?;
+    let saved = groups.clone();
+    state.with_db(move |c, _| Ok(videos::store(c, &saved)?)).await?;
+    Ok(Json(groups))
 }
 
 /// Latest update notes from the game's Steam news feed; empty when the game isn't on Steam.
