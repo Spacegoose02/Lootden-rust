@@ -13,18 +13,18 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 - [x] Scans and watches a games folder, one folder or archive per game.
 - [x] Pulls covers, descriptions, genres, age ratings and controller support from IGDB, RAWG, Steam, PCGamingWiki and SteamGridDB, and for console games ScreenScra...
 - [~] Installers and disc images: Inno Setup installers (most GOG games) are installed on the server while a download is imported.
-- [ ] Updates and DLC are kept on their own page and applied over an installed game with a backup, so they can be undone.
+- [~] Updates and DLC are kept on their own page and applied over an installed game with a backup, so they can be undone. _(Rust: client side in `engine::updates`, `lootden apply/undo-update`; no page yet.)_
 - [ ] Time to beat from HowLongToBeat, with IGDB's times as the fallback.
 - [ ] ProtonDB and Steam Deck badges on Steam games' pages.
 - [ ] Manuals: PDFs that come with a game show as "Read the manual" on its page and open full screen (B closes them).
 - [ ] Organizing: your own tags and custom fields (like "Mods installed"), favourites, hiding games, and Select… on the Library page to tag, favourite, hide, set a...
-- [ ] Admins can delete a game from its page.
+- [~] Admins can delete a game from its page. _(Server: `DELETE /api/games/:id`, to .deleted/ or for good; the page's button comes with the UI.)_
 - [~] (Server done: settings, item lookup and browsing; adding them is the desktop client's.) Steam Workshop items for PC games, added to the game's mods folder by the desktop app (games whose Workshop allows anonymous downloads).
 
 ### Web UI
 
 - [~] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), Profile, Updates, Downloads, Emulation, Requests, Wishlist, Game night, Family wall, Library Shelves and Family tabs, real URLs and keyboard/controller navigation, in the Rust web build. Not yet: release calendar, news, videos, Discover and the other pages (they show "isn't in the new app yet"), favourites/hidden/tags, bulk edit, store games, the More menu's width fitting._
-- [ ] Video previews and attract mode: resting on a game in the library plays its trailer muted (from Steam, IGDB or RAWG), and its page shows the trailer.
+- [~] (Server done: `/api/games/:id/preview`; playing them is the UI's.) Video previews and attract mode: resting on a game in the library plays its trailer muted (from Steam, IGDB or RAWG), and its page shows the trailer.
 - [ ] Other languages: menus and the main pages in Spanish, French, German or Portuguese, picked per device under Settings, Appearance (the default follows the dev...
 - [ ] Install it as an app: on a phone or PC, Add to Home Screen or Install app in the browser menu.
 
@@ -36,13 +36,13 @@ in on its own sign-in page (first-run setup, password, two-step code, pairing co
 token between starts and signs out, checked on Underwood-51. None of the features below exist
 yet; the renderer verdict and its limits are in HANDOFF.md._
 
-- [~] Desktop app for Windows and Linux: download with resume, unpack zip/7z/rar, delete the archives, play, track play time, uninstall. _(Rust: client engine downloads with resume, unpacks, deletes archives and uninstalls (`lootden-client::engine`, `lootden install/uninstall`); play and the desktop pages still to come.)_
+- [~] Desktop app for Windows and Linux: download with resume, unpack zip/7z/rar, delete the archives, play, track play time, uninstall. _(Rust: client engine downloads with resume, unpacks, deletes archives and uninstalls (`lootden-client::engine`, `lootden install/uninstall`); `lootden play` launches, records play time and keeps to play time limits; the desktop pages still to come.)_
 - [~] Download queue, speed limit and overnight downloads (desktop app, Profile, This computer): downloads run one at a time (or two or three), can be moved to the... _(Rust: `engine::queue` and `engine::throttle` with the TS tests; not wired to a page yet.)_
-- [ ] Copy games between PCs at home: when another PC in the house has a game installed (at the library's version) and was last signed in by an admin or by you, th...
+- [~] Copy games between PCs at home: when another PC in the house has a game installed (at the library's version) and was last signed in by an admin or by you, th... _(Rust: `engine::peer` with peer.test.ts ported against the server's presence and peer-source routes; no desktop page yet.)_
 - [~] Verify files and Repair: a game's page checks every file against the list made when it was installed, and downloads only the missing or damaged ones again. _(Rust: `engine::verify`, `lootden verify [--repair]`, TS tests ported; no page yet.)_
 - [ ] Windows games on Linux: the app downloads Proton-GE from GitHub (checked against its SHA-512) and starts each Windows game through Proton or Wine with its ow...
 - [ ] Add to Steam: puts the PC's LootDen games in Steam as non-Steam games with their covers, so they show in Big Picture and the Steam Deck's Game Mode.
-- [ ] Launch options (desktop app, per PC): extra ways to start a game, such as SMAPI for Stardew Valley or a mod launcher that has to wait for GTA V to load first...
+- [~] Launch options (desktop app, per PC): extra ways to start a game, such as SMAPI for Stardew Valley or a mod launcher that has to wait for GTA V to load first... _(Rust: `lootden-shared::launch` and `engine::launchactions` with the TS tests; no page yet.)_
 - [ ] Discord status, launch splash and pause: show what you're playing on Discord, cover the screen with the game's art while it loads (handheld mode or always), ...
 - [ ] Philips Hue Sync while you play (Windows): LootDen opens the Hue Sync PC app when a game starts and closes it when the last game closes, so the lights sync o...
 - [ ] Screenshots on this PC: a game's Steam and Xbox Game Bar screenshots show on its page in the app, one click from the family wall.
@@ -50,7 +50,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 ### Android, command line and Playnite
 
 - [ ] Android app for handhelds like the Retroid Pocket: installs console games and plays them in RetroArch or standalone emulators, RetroArch saves shared with yo...
-- [~] `lootden` command-line client and a Playnite plugin. _(Rust CLI: login, whoami, list, info, install, installed, verify, uninstall, drives, config; play, saves and updates to come; no Playnite plugin.)_
+- [~] `lootden` command-line client and a Playnite plugin. _(Rust CLI: login, whoami, list, info, install, installed, verify, uninstall, play, saves, backup, restore, updates, apply, undo-update, drives, config; emulators to come; no Playnite plugin.)_
 
 ### Emulation
 
@@ -79,9 +79,9 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 ### Other stores and streaming
 
-- [ ] More stores: Amazon Games, Battle.net, the Rockstar Games Launcher and the Riot Client's installed games show up and start from LootDen; Humble Bundle (DRM-f...
+- [~] (Server done: Humble Bundle, PlayStation and Xbox console add-ons; the desktop launchers' installed games are the desktop client's.) More stores: Amazon Games, Battle.net, the Rockstar Games Launcher and the Riot Client's installed games show up and start from LootDen; Humble Bundle (DRM-f...
 - [ ] Stream to the TV: with Sunshine on the gaming PC, LootDen adds its games to Sunshine; a TV PC or laptop with Moonlight gets a 📺 Stream button on game pages.
-- [ ] Xbox remote play: stream the games on your own Xbox to the desktop app, in LootDen's own player.
+- [~] (Server done: the Xbox console add-on and its Play remotely links; the player is the desktop app's.) Xbox remote play: stream the games on your own Xbox to the desktop app, in LootDen's own player.
 
 ### Wishlist, downloads and backups
 
@@ -119,22 +119,27 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### addons.ts
 
-- [ ] `GET /api/addons`
-- [ ] `POST /api/addons/:id/sync`
-- [ ] `DELETE /api/addons/:id/account`
-- [ ] `PUT /api/addons/:id`
-- [ ] `POST /api/addons/steam/signin`
-- [ ] `GET /api/store-games`
-- [ ] `GET /api/store-games/plays`
-- [ ] `POST /api/store-games/:addon/:externalId/played`
-- [ ] `GET /api/store-games/custom`
-- [ ] `GET /api/store-games/:addon/:externalId`
-- [ ] `PUT /api/store-games/:addon/:externalId`
-- [ ] `POST /api/store-games/:addon/:externalId/refresh`
-- [ ] `GET /api/store-games/:addon/:externalId/matches`
-- [ ] `GET /api/store-games/:addon/:externalId/artwork/:kind`
-- [ ] `PUT /api/store-games/:addon/:externalId/artwork/:kind`
-- [ ] `DELETE /api/store-games/:addon/:externalId/artwork/:kind`
+- [x] `GET /api/addons`
+- [x] `PUT /api/addons/:id/account`
+- [x] `PUT /api/addons/:id/shared`
+- [x] `GET /api/addons/steam/signin/callback`
+- [x] `POST /api/addons/:id/sync`
+- [x] `DELETE /api/addons/:id/account`
+- [x] `PUT /api/addons/:id`
+- [x] `POST /api/addons/steam/signin`
+- [x] `GET /api/store-games`
+- [x] `GET /api/store-games/plays`
+- [x] `POST /api/store-games/:addon/:externalId/played`
+- [x] `GET /api/store-games/custom`
+- [x] `GET /api/store-games/:addon/:externalId`
+- [x] `GET /api/store-games/:addon/:externalId/cover`
+- [x] `GET /api/store-games/:addon/:externalId/background`
+- [x] `PUT /api/store-games/:addon/:externalId`
+- [x] `POST /api/store-games/:addon/:externalId/refresh`
+- [x] `GET /api/store-games/:addon/:externalId/matches`
+- [x] `GET /api/store-games/:addon/:externalId/artwork/:kind`
+- [x] `PUT /api/store-games/:addon/:externalId/artwork/:kind`
+- [x] `DELETE /api/store-games/:addon/:externalId/artwork/:kind`
 
 ### arcade.ts
 
@@ -252,9 +257,9 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### extras.ts
 
-- [ ] `GET /api/alerts`
-- [ ] `POST /api/alerts/read`
-- [ ] `POST /api/alerts/test`
+- [x] `GET /api/alerts`
+- [x] `POST /api/alerts/read`
+- [x] `POST /api/alerts/test`
 - [ ] `GET /api/scans`
 - [ ] `POST /api/scans/:id`
 - [ ] `POST /api/scans/test`
@@ -263,19 +268,19 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `POST /api/wishlist/:id/search`
 - [x] `POST /api/wishlist/:id/grab`
 - [x] `PUT /api/wishlist/steam/auto`
-- [ ] `GET /api/updates`
-- [ ] `GET /api/games/:id/version` (the daily store version check behind `storeVersion`; until it is ported, `storeVersion` only changes when the TS server writes `game_updates`)
-- [ ] `POST /api/games/:id/version`
-- [ ] `GET /api/games/:id/journal`
-- [ ] `PUT /api/games/:id/journal`
-- [ ] `POST /api/games/:id/journal/entries`
-- [ ] `DELETE /api/journal/entries/:id`
-- [ ] `GET /api/backlog`
-- [ ] `GET /api/backlog/roulette`
+- [x] `GET /api/updates`
+- [x] `GET /api/games/:id/version` (the daily store version check behind `storeVersion`: `versions.rs`, GOG, itch.io and Steam patch notes)
+- [x] `POST /api/games/:id/version`
+- [x] `GET /api/games/:id/journal`
+- [x] `PUT /api/games/:id/journal`
+- [x] `POST /api/games/:id/journal/entries`
+- [x] `DELETE /api/journal/entries/:id`
+- [x] `GET /api/backlog`
+- [x] `GET /api/backlog/roulette`
 - [ ] `GET /api/games/:id/time-to-beat`
-- [ ] `GET /api/games/:id/mods`
-- [ ] `POST /api/mods/test`
-- [ ] `GET /api/stats/library`
+- [x] `GET /api/games/:id/mods`
+- [x] `POST /api/mods/test`
+- [x] `GET /api/stats/library`
 
 ### family.ts
 
@@ -331,17 +336,17 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `GET /api/games/:id/artwork/:kind`
 - [x] `PUT /api/games/:id/artwork/:kind`
 - [x] `DELETE /api/games/:id/artwork/:kind`
-- [ ] `PUT /api/games/:id/prepared`
-- [ ] `GET /api/games/:id/prepared/parts/:upload`
-- [ ] `PUT /api/games/:id/prepared/parts/:upload`
-- [ ] `POST /api/games/:id/prepared/parts/:upload/finish`
-- [ ] `GET /api/library/dlc`
-- [ ] `POST /api/games/:id/share-dlc`
-- [ ] `POST /api/library/dlc/:ticket/fail`
-- [ ] `GET /api/library/refresh`
-- [ ] `POST /api/games/:id/refresh`
-- [ ] `POST /api/library/refresh/:ticket/fail`
-- [ ] `DELETE /api/games/:id`
+- [x] `PUT /api/games/:id/prepared`
+- [x] `GET /api/games/:id/prepared/parts/:upload`
+- [x] `PUT /api/games/:id/prepared/parts/:upload`
+- [x] `POST /api/games/:id/prepared/parts/:upload/finish`
+- [x] `GET /api/library/dlc`
+- [x] `POST /api/games/:id/share-dlc`
+- [x] `POST /api/library/dlc/:ticket/fail`
+- [x] `GET /api/library/refresh`
+- [x] `POST /api/games/:id/refresh`
+- [x] `POST /api/library/refresh/:ticket/fail`
+- [x] `DELETE /api/games/:id`
 - [x] `PATCH /api/games/:id` (admin only)
 - [x] `GET /api/games/:id/cover`, `GET /api/games/:id/background` (uploads, the shared image cache, else downloaded into it on first request)
 - [x] `PUT /api/games/:id/package` (admin only)
@@ -367,7 +372,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### integrations.ts
 
-- [ ] `GET /api/compat/steam/:appId`
+- [x] `GET /api/compat/steam/:appId`
 - [ ] `GET /api/wishlist/prices`
 - [ ] `POST /api/wishlist/prices/check`
 - [ ] `PUT /api/wishlist/:id/target`
@@ -390,12 +395,12 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### media.ts
 
-- [ ] `GET /api/games/:id/manuals`
-- [ ] `GET /api/games/:id/manual`
-- [ ] `GET /api/games/:id/manuals/:index/:name`
-- [ ] `PUT /api/games/:id/manual`
-- [ ] `DELETE /api/games/:id/manual`
-- [ ] `GET /api/games/:id/preview`
+- [x] `GET /api/games/:id/manuals`
+- [x] `GET /api/games/:id/manual`
+- [x] `GET /api/games/:id/manuals/:index/:name`
+- [x] `PUT /api/games/:id/manual`
+- [x] `DELETE /api/games/:id/manual`
+- [x] `GET /api/games/:id/preview`
 
 ### news.ts
 
@@ -455,14 +460,14 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### roblox.ts
 
-- [ ] `GET /api/roblox`
-- [ ] `POST /api/roblox/lookup`
-- [ ] `POST /api/roblox`
-- [ ] `PUT /api/roblox/:id`
-- [ ] `PUT /api/roblox/:id/cover`
-- [ ] `DELETE /api/roblox/:id/cover`
-- [ ] `POST /api/roblox/:id/refresh`
-- [ ] `DELETE /api/roblox/:id`
+- [x] `GET /api/roblox`
+- [x] `POST /api/roblox/lookup`
+- [x] `POST /api/roblox`
+- [x] `PUT /api/roblox/:id`
+- [x] `PUT /api/roblox/:id/cover`
+- [x] `DELETE /api/roblox/:id/cover`
+- [x] `POST /api/roblox/:id/refresh`
+- [x] `DELETE /api/roblox/:id`
 
 ### saves.ts
 

@@ -3,6 +3,7 @@
 //! Matches are stored in the `metadata` table the TS server uses, and images are cached under
 //! `<data>/covers`, `<data>/backgrounds` and `<data>/screenshots` with the TS file names.
 
+pub mod details;
 pub mod http;
 pub mod launchbox;
 pub mod retro;
@@ -156,7 +157,7 @@ impl MetadataService {
 }
 
 /// One source's search, by name.
-async fn source_search(
+pub(crate) async fn source_search(
     s: &Arc<Sources>,
     f: &SharedFetch,
     name: &str,
@@ -230,7 +231,7 @@ pub struct Scored {
 const WIDE_COVERS: [&str; 2] = ["rawg", "steam"];
 
 impl AppState {
-    fn live(&self) -> Effective {
+    pub(crate) fn live(&self) -> Effective {
         self.settings.get()
     }
 

@@ -16,6 +16,48 @@ below), the game page was made readable with desktop-only CSS, and startup is ~1
 [GPU test](#gpu-test-underwood-51-2026-12-19) below. The owner then tested the Xbox controller:
 it "works pretty good"; Down in a non-full-screen window moved diagonally, which is now fixed.
 
+## Workstream: server-library (library management and leftovers, branch `server-library`)
+
+Workstream D of the parallel plan, worked in a cloud container (Linux). TS read from
+Spacegoose02/lootden `main` at 5957aa6. Split agreed with workstream C: C keeps the store version
+check (`/api/updates`, `/api/games/:id/version`, the "Updates available" Home row), NexusMods and
+integrations.ts; D takes the import virus scan (`/api/scans*`, the import hold) and
+`/api/games/:id/time-to-beat`, and reuses C's `news.rs` (Steam news) for `/api/games/:id/updates`.
+
+### Milestone 1 (2026-12-20): uploads from PCs, library refresh, DLC sharing, peeks, delete
+
+- `src/manage/mod.rs` (routes/games.ts): `PUT /api/games/:id/prepared` (one shot) and the parts
+  upload (`GET`/`PUT .../prepared/parts/:upload`, `POST .../finish`) into
+  `<games>/.lootden-upload-<id>.part` (409 on a gap, truncated back on a failed part, stale
+  parts removed after a day), `finish_prepared` (`<Title> v<version>.zip`, numbered when the
+  name is taken), `replace_game` (old copy to `.replaced/<ms>-<source>`, overrides, metadata,
+  play history, saves and shelves carried to the new id), `retire`, `delete_game`
+  (`DELETE /api/games/:id`, `.deleted/` or `?permanent=true`), `finish_dlc` (into the DLC
+  folder as `<Game> DLC - <names>.zip`, matched to its game). The ticket header is
+  `x-lootden-ticket`; a ticket lets any signed-in PC upload for that one job.
+- `src/manage/jobs.rs` (catalog/refresh.ts + dlcshare.ts): refresh candidates (PCs with a newer
+  copy, from `presence::copies_by_pc`), refresh jobs (the admin may give the version), DLC
+  candidates (`presence::dlc_by_pc`, `package_names_dlc`) and shares. Jobs are in memory
+  (`AppState::pc_uploads`), fail after a day waiting and are dropped after a week, as TS.
+  Commands go out through `Presence::send` (`ToPc::RefreshCopy` / `ToPc::ShareDlc`).
+- `Library::refresh_plan` (updates up to the PC's version and older full copies; needs the new
+  `Views::lookalikes`), `Library::mark_setup`.
+- `src/peek.rs` (catalog/peek.ts): after each scan, packed PC games' archives are listed with
+  7-Zip (`7z l -slt -ba -p`), three at a time, results in `archive_peeks`; `apply_peeks` reuses
+  them on the next scan. `AppState::archives_checked()` waits for it (tests). No 7-Zip: skipped.
+- Shared types in `lootden-shared::presence`: `RefreshCandidate`, `RefreshJob`, `DlcCandidate`,
+  `DlcShareJob`, `JobState`. `AppError::message()` gives an error's text.
+- Tests: `tests/manage.rs` ports prepare.test.ts (minus `setupKindOf`, already in shared),
+  refresh.test.ts and dlcshare.test.ts. The peek test needs 7-Zip on the PATH (CI's runners
+  have it) and builds its zips with `harness::make_zip`.
+- Save paths (`PUT /api/games/:id/save-path`) were already ported by workstream C.
+- For the client workstream: the server side of `prepareGame` / `uploadInstalledFolder` and
+  `shareDlc` is now there.
+- Not ported: live page updates when a job moves on (TS `onChange`, no live.ts yet).
+
+Next: milestone 2 (HowLongToBeat, release calendar, store details, Steam update notes),
+milestone 3 (Download Manager for file-host links, virus scan before import).
+
 ## Workstream: server-family (family and social server routes)
 
 Branch `server-family`, worked in a cloud container (Linux), not on ai-base. Ports the TS routes
@@ -181,10 +223,70 @@ commit. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
 - Known differences: the harness capitalises display names ("Wife", not "wife"), so tests
   check those; `PATCH /api/truck-mods/:id` with a bad id answers 400 "Mod not found" as TS does.
 
-**Next:** milestone 3: add-ons and store games (full registry, Steam sign-in), Roblox,
-integrations (compat/ProtonDB, prices, Home Assistant/MQTT, Discord), media (manuals,
-previews) and extras minus the wishlist routes. `/api/alerts` and the save-failed alert go on
-workstream B's `alerts.rs` once it is on main.
+**Milestone 3, part 1 (media and compat), done:**
+
+- `src/media.rs`: manuals (PDFs among a game's files, not inside archives, plus one an admin
+  uploads to `<data>/manuals/<id>.pdf`), served inline; `GET /api/games/:id/preview` with the
+  trailer remembered a day per game (`AppState::previews`, failures too, 2000 at most).
+- `src/metadata/details.rs`: `game_info(sources, fetch, provider, id)`, the TS `gameInfo` for
+  IGDB, RAWG and Steam (shared `gameinfo.rs`: `GameListing`, `GameInfo`, `Trailer`,
+  `GameManual`). Discover and store-game pages can use it. `Igdb::post` and `Rawg::get` are
+  now `pub(crate)` for it.
+- `src/integrations/compat.rs`: ProtonDB and Steam Deck badges cached a week in
+  `compat_cache`, one lookup per app at a time (`AppState::compat`); a source that fails keeps
+  the last answer.
+- Tests: `tests/media.rs`, `tests/integrations.rs` (the compat part).
+
+**Milestone 3, part 2 (add-ons, store games, Roblox), done:**
+
+- `src/addons/`: `types.rs` (`LibraryAddon`, `AddonCtx` with `save` for refreshed tokens,
+  `OwnedGame`), `stores.rs` (Steam, JSON list, itch.io, RetroAchievements, Xbox through OpenXBL,
+  GOG, Epic) and `consoles.rs` (Humble Bundle, PlayStation, Xbox console), each a port of its TS
+  file. `accounts.rs` is the rest of the TS `AddonRegistry`: the add-on list
+  (`AppState::addons`, `set_list`/`set_resolver` for tests), masked views, connect, save
+  fields, disconnect, sync (one per account at a time, tokens kept even when the sync fails,
+  rows not seen deleted), `sync_all`, the store games list (library match by
+  `title_key(clean_title(..))`, custom titles and covers, plays from LootDen, Roblox games), plays.
+  Stored plaintext configs are encrypted when `AppState` starts. `guard.rs` is the add-ons'
+  fetch: http/https only, 5 redirect hops by hand, 30 s, private addresses refused unless the
+  account is an admin's (the resolver is injectable). `signin.rs` is Steam's OpenID sign-in
+  (10-minute one-time states). `details.rs` ports `addons/details.ts`: title matches shared by
+  everyone (one search at a time), details cached a month, a person's title, match and art,
+  uploads under `<data>/artwork/store/`. `routes.rs` ports `routes/addons.ts`.
+- `src/roblox/`: the catalog and admin routes (`mod.rs`) and the posters (`poster.rs`, an SVG
+  with Roblox's pictures inlined as data: URLs; only `*.rbxcdn.com` is fetched). Shared
+  `roblox.rs` has `RobloxGame`, `parse_roblox_place`, the launch and page links.
+- `metadata::source_search` and `AppState::live` are `pub(crate)` for the store-game matches.
+- Tests: `tests/addons.rs` (addons.test.ts), `tests/store_games.rs` (store-games.test.ts
+  without the pairing codes, which tests/auth.rs has), `tests/roblox.rs`; unit tests for the
+  pasted-code readers, private addresses, `store_query`, posters and Roblox links. The harness
+  gained `FakeNet` (a closure as the network), `json_resp`, `raw_resp`, `param`, `req_header`.
+- Known differences: the TS Roblox routes publish a "library" live event; the Rust server has no
+  live events yet, so they don't. `sync_all` runs from main.rs 10 minutes after start, then every
+  12 hours, as the TS index.ts does.
+
+### Milestone 3, part 3a (alerts, journal, update checks, mods): done
+
+- `src/extras.rs`: `/api/alerts`, `/read`, `/test` (Apprise), the journal (`/api/games/:id/journal`,
+  entries; store games as `store:<addon>:<id>`), `/api/backlog`, `/api/backlog/roulette`,
+  `/api/stats/library`. Port of `users/journal.ts` and those parts of `routes/extras.ts`.
+- Saves: a failed backup now sends the "saveFailed" alert (`state.notify`).
+- `src/news.rs`: Steam's news feed (`GameUpdates::for_steam_app`, 3-hour cache at
+  `AppState::news`, `steam_markup_to_text`). Workstream D reuses it for `/api/games/:id/updates`.
+- `src/versions.rs`: the update check (`news/version-check.ts`): itch.io upload notes, GOG's
+  installer version, Steam patch notes; `/api/updates`, `GET`/`POST /api/games/:id/version`;
+  "updates" alert when a game newly falls behind; daily pass from main.rs (10 minutes after
+  start, then every 24 hours). Home's "Updates available" row is back for admins.
+- `src/nexus.rs`: NexusMods trending mods and the key test (`news/nexus.ts`).
+- Tests: `tests/extras.rs`, `tests/versions.rs`, `tests/nexus.rs`, unit tests in each module.
+- Known gap: the journal's onStatus hook (posting "finished" to chat and Discord when a game
+  becomes done or completed) waits for the chat/Discord port.
+- Split agreed with workstream D: D takes virus scans (`/api/scans*`, the import hold) and
+  time to beat; C keeps the rest of extras.ts and integrations.ts.
+
+**Next:** milestone 3, part 3b: integrations.ts (wishlist prices through ITAD
+`/api/wishlist/prices*` and `/api/wishlist/:id/target`, Home Assistant/MQTT and power,
+Discord), then the journal's "finished" hook.
 
 ## Workstream: Phase 2 UI
 
@@ -782,10 +884,61 @@ Milestone 1 (2026-12-20): install, verify, repair, uninstall.
 - Not yet: PS3 licence download after install (emulation workstream), `stats`/`rescan` CLI
   commands (Phase 2 is adding `library_stats`; reuse it).
 
-Next (milestones 2 and 3): launcher (find the exe, launch and track, process tree), launch
-actions, play time and offline allowance, saves and save slots (server save routes are workstream
-C's), `lootden play`, `backup`, `restore`; then updates/DLC (`apply`, `undo-update`), prepare
-(installers, disc images), peer copy between PCs, and the end-to-end demo game run on Windows.
+Milestone 2 (2026-12-20): play and saves.
+
+- `lootden-shared::launch` ports shared/launch.ts (launch steps, actions, profiles, checks,
+  `split_args`, the same JSON). `engine::launcher` (find the exe as TS scores it, remember it,
+  list processes: PowerShell `Get-Process` on Windows, `/proc` elsewhere; `processes_in`;
+  `launch_and_track`: Wine/Proton runner hook off Windows, keeps timing while anything runs
+  from the game's folders, a `Signal` closes it all), `engine::launchactions` (run steps,
+  wait, close by name, track an action with a grace period for slow launchers, suspend and
+  resume processes), `engine::saves` (expand `%VARS%`, `{game}`, `~` and `*`; zip and upload,
+  download and restore keeping the old folder; save slots for people sharing one Windows
+  account). Paths in launch steps are handled as text for the target system (`Os`), so the
+  TS tests with Linux paths run on Windows too.
+- CLI: `play [--exe] [--dir]` (reports play time), `saves`, `backup`, `restore [--id]`.
+- Checked on ai-base against `lootden-server --demo`: login, install Celeste, `play --exe
+  play.cmd` (a stand-in program; demo games are 4-byte placeholders), verify, `GET
+  /api/me/games` shows the install and 5 s of play time, uninstall.
+- `tests/saves.rs` ports saves.test.ts's backup and restore against the server's save routes
+  (on main since workstream C); play time limits landed later in this milestone (below).
+  Emulated games (`play` refuses them) come with emulation.
+
+Milestone 3, part 1 (2026-12-20): updates, DLC and installers.
+
+- `engine::updates` (apply over the game with a backup and `changes.json` written as it goes,
+  skip wrapper folders that aren't in the game, unpack updates that are still only archives,
+  run setup programs and lone patchers through a caller's `run_installer`, record the version,
+  undo the latest), `engine::prepare` (find the setup program incl. autorun.inf, Inno/NSIS
+  silent arguments, `run_local_setup` with ISO mount on Windows, `zip_folder` with progress and
+  `parse_seven_zip_progress`). Uploading a prepared game (`prepareGame`, `uploadInstalledFolder`)
+  waits for the server's `/api/games/:id/prepared` routes, which no workstream owns yet.
+- CLI: `updates [game]`, `apply <update> [--force]`, `undo-update <update>`.
+- Tests: `tests/updates.rs` ports updates.test.ts (both tests), prepare/progress unit tests.
+
+Milestone 3, part 2: peer copy. `engine::peer` ports peer.ts: `PeerShare` (an axum server on
+port 47631 that shares installed games' recorded files with a server-signed ticket, ranges,
+the PC's speed limit), `check_ticket` (HMAC-SHA256, base64url, game and expiry),
+`install_from_peer` (copies, then `finish_install`; no half copy left when the PC can't be
+reached), `peer_source` (`POST /api/games/:id/peer-source`), `lan_addresses`. `tests/peer.rs`
+ports peer.test.ts against the server's `POST /api/me/presence` (the PC's key) and
+`POST /api/games/:id/peer-source`, now on main.
+
+DLC found outside LootDen: `engine::dlc` (GOG `goggame-*.info` files, `local_dlc`, `dlc_report`,
+`dlc_files`, `dlc_to_add`) and `lootden-shared::dlc` (`package_names_dlc`). Uploading a PC's
+DLC (`shareDlc`) waits for the server's share-dlc and prepared-upload routes.
+
+Play time limits: `engine::playtime` ports playtime.ts (`offline_allowance`, the `PlayWatch`
+state machine with warnings at 10/5/1 min, time's up, hard stop after a minute's grace, bonus
+time resetting the heads-ups; `watch_play_time` runs it on a 20 s timer and asks the server
+every 2 min) on `lootden-shared::family`, with family.test.ts's watcher tests. `lootden play`
+refuses when today's time is gone and closes the game at a hard stop. Checked on ai-base: a
+user with a 1-minute limit got the warning, time's up, the game closed after ~2 min, and the
+next `play` was refused with the server's reason.
+
+Next: prepared uploads and DLC
+sharing once the server has their routes; then the desktop app's pages for downloads, updates,
+verify and launch options (Phase 4, with the UI crates).
 
 ## Owner decisions
 

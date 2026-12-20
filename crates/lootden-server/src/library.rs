@@ -121,7 +121,7 @@ fn metadata_row(r: &rusqlite::Row) -> rusqlite::Result<(String, GameMetadata)> {
 }
 
 /// One scan's result.
-#[derive(Default)]
+#[derive(Default, Clone)]
 struct Scan {
     games: Vec<ScannedGame>,
     by_id: HashMap<String, usize>,
@@ -142,6 +142,8 @@ struct Views {
     details: Vec<GameDetail>,
     by_id: HashMap<String, usize>,
     has_meta: HashSet<String>,
+    /// Full games named as updates: the library game each is a copy of, in scan order.
+    lookalikes: Vec<(String, String)>,
 }
 
 pub struct Library {
@@ -183,7 +185,8 @@ impl Library {
     }
 
     /// Records a scan: new games get a first-seen date, missing ones are marked removed.
-    pub fn apply(&self, conn: &Connection, games: Vec<ScannedGame>, ms: u64) -> rusqlite::Result<()> {
+    pub fn apply(&self, conn: &Connection, mut games: Vec<ScannedGame>, ms: u64) -> rusqlite::Result<()> {
+        crate::peek::apply_peeks(conn, &self.games_dir, &mut games)?;
         let ts = now();
         let tx = conn.unchecked_transaction()?;
         {
@@ -221,6 +224,89 @@ impl Library {
         let (games, ms) = self.read_folder()?;
         self.apply(conn, games, ms)?;
         Ok(())
+    }
+
+    /// Marks a packed game as needing setting up, from what 7-Zip found inside it. Marks
+    /// whichever scan is current, since a new one may have replaced the one that was looked at.
+    pub fn mark_setup(&self, id: &str, kind: SetupKind) {
+        let mut lock = self.scan.write().expect("scan lock");
+        let Some(&i) = lock.by_id.get(id) else { return };
+        if lock.games[i].needs_setup == Some(kind) {
+            return;
+        }
+        let mut next = (**lock).clone();
+        next.games[i].needs_setup = Some(kind);
+        next.generation += 1;
+        *lock = Arc::new(next);
+    }
+
+    /// What refreshing a game from a PC at `version` makes unnecessary: its updates up to that
+    /// version (unversioned ones and DLC stay, since there's no telling what they hold) and other
+    /// full copies of the same game at that version or older. None for anything that isn't a PC
+    /// game in the library.
+    pub fn refresh_plan(&self, conn: &Connection, id: &str, version: &str) -> rusqlite::Result<Option<RefreshPlan>> {
+        let Some(game) = self.get(conn, id)? else {
+            return Ok(None);
+        };
+        if game.summary.kind != PackageKind::Game || game.summary.platform != PC_PLATFORM {
+            return Ok(None);
+        }
+        let up_to = |v: &Option<String>| {
+            v.as_deref()
+                .is_some_and(|v| !v.is_empty() && compare_version(v, version) != std::cmp::Ordering::Greater)
+        };
+        let mut updates = Vec::new();
+        for a in game
+            .addons
+            .iter()
+            .filter(|a| a.kind == PackageKind::Update && up_to(&a.version))
+        {
+            if let Some(d) = self.get(conn, &a.id)? {
+                updates.push(d);
+            }
+        }
+        // Full copies tied to this one: named as its update but as big as it, or the one it was matched to.
+        let views = self.views(conn)?;
+        let mut family: Vec<String> = vec![id.to_string()];
+        if let Some((_, own)) = views.lookalikes.iter().find(|(g, _)| g == id) {
+            family.push(own.clone());
+        }
+        for (g, like) in &views.lookalikes {
+            let is_game = views
+                .by_id
+                .get(g)
+                .is_some_and(|&i| views.details[i].summary.kind == PackageKind::Game);
+            if is_game && family.contains(like) && !family.contains(g) {
+                family.push(g.clone());
+            }
+        }
+        let mut old_copies = Vec::new();
+        for x in family.iter().filter(|x| *x != id) {
+            if let Some(d) = self.get(conn, x)?
+                && d.summary.kind == PackageKind::Game
+                && up_to(&d.summary.version)
+            {
+                old_copies.push(d);
+            }
+        }
+        // The new file's name: the game's name without the old copy's version ("Game v1.5").
+        static VERSION_TAIL: std::sync::LazyLock<fancy_regex::Regex> =
+            std::sync::LazyLock::new(|| fancy_regex::Regex::new(r"(?i)[\s._-]+v\d[\d\s._]*$").expect("valid pattern"));
+        let stripped = VERSION_TAIL.replace(&game.summary.title, "").into_owned();
+        let name = game
+            .overrides
+            .title
+            .clone()
+            .filter(|t| !t.is_empty())
+            .or_else(|| game.metadata.as_ref().map(|m| m.name.clone()).filter(|n| !n.is_empty()))
+            .or_else(|| (!stripped.is_empty()).then_some(stripped))
+            .unwrap_or_else(|| game.summary.title.clone());
+        Ok(Some(RefreshPlan {
+            game,
+            name,
+            updates,
+            old_copies,
+        }))
     }
 
     /// Every scanned entry, as the TS `allScanned()`.
@@ -469,6 +555,16 @@ pub struct PlatformCount {
 pub struct GenreCount {
     pub name: String,
     pub count: usize,
+}
+
+/// What a refresh from a PC replaces (see [`Library::refresh_plan`]).
+#[derive(Debug, Clone)]
+pub struct RefreshPlan {
+    pub game: GameDetail,
+    /// The new file's name, without the old copy's version.
+    pub name: String,
+    pub updates: Vec<GameDetail>,
+    pub old_copies: Vec<GameDetail>,
 }
 
 /// `PATCH /api/games/{id}`. Outer None: leave alone; inner None: clear.
@@ -978,11 +1074,20 @@ fn build_views(conn: &Connection, scan: &Scan, key: (u64, i64)) -> rusqlite::Res
         .map(|(i, d)| (d.summary.id.clone(), i))
         .collect();
     let has_meta = meta.keys().cloned().collect();
+    let lookalikes = scan
+        .games
+        .iter()
+        .filter_map(|g| {
+            let v = verdicts.get(&g.id)?;
+            Some((g.id.clone(), v.lookalike.clone()?))
+        })
+        .collect();
     Ok(Views {
         key,
         details,
         by_id,
         has_meta,
+        lookalikes,
     })
 }
 

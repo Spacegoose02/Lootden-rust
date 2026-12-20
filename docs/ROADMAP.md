@@ -25,7 +25,7 @@ this file tracks phases.
 
 - [~] Port the TS server's tests as the spec, suite by suite (scanner, catalog, packages, accounts and auth, security, MFA without passkeys, pairing)
 - [x] Auth: sessions, API tokens, OIDC and forward-auth, kid profiles, MFA (TOTP, passkeys)
-- [~] Catalogue: library scan, game ids, layouts, packed games, updates and DLC matching (done; archive peeking with 7-Zip and replace/retire/delete not yet)
+- [x] Catalogue: library scan, game ids, layouts, packed games, updates and DLC matching, archive peeking with 7-Zip, replace/retire/delete (workstream D)
 - [x] Full `GameSummary` / `GameDetail` JSON shapes, identical to the TS server (needs the side-by-side check)
 - [x] Metadata sources (IGDB, RAWG...), covers and artwork serving, uploads (HowLongToBeat, the release calendar and store details are later features)
 - [x] File downloads for clients (ranges, resume)
@@ -43,8 +43,8 @@ this file tracks phases.
 
 ## Phase 3. Client and CLI (4 to 6 weeks)
 
-- [~] Downloads with resume, unpack zip/7z/rar, installers and disc images (resume, unpack, queue, speed limit done; installers and disc images next)
-- [~] Install, update, verify and repair, launch, play time, saves (install, verify, repair, uninstall done)
+- [~] Downloads with resume, unpack zip/7z/rar, installers and disc images (resume, unpack, queue, speed limit, running installers and disc images done; uploading prepared games waits for the server)
+- [~] Install, update, verify and repair, launch, play time, saves (install, update/undo, verify, repair, uninstall, launch, play time tracking, save backup/restore done; play time limits next)
 - [~] CLI parity with the TS `lootden` CLI
 
 ## Phase 4. Desktop app (3 to 5 weeks)
@@ -55,7 +55,7 @@ this file tracks phases.
 ## Phase 5. Parity (2 to 4 months)
 
 - [~] Emulation, family features, requests, mods, achievements, integrations, Bandit, and the rest of the TS FEATURES.md (see PARITY.md). Server side, branch `server-family`: milestone 1 (play time limits, bonus time, levels, celebrations, recap, shelves, requests, wishlist and wanted list, alerts) done; milestone 2 (Now Playing and parents' controls, PCs and Wake-on-LAN, Send to PC, LAN copies, streaming hosts, screenshot wall, family wall, game night, Den Duty link) done
-- [~] Server parity, workstream C (emulation, saves, add-ons; branch `server-emulation`): milestone 1 done (emulation, arcade, recomps, ROM checks, BIOS, PS2 in the browser, PS3 licences); milestone 2 done (save sync with Ludusavi and PCGamingWiki paths, Steam Workshop, Stardew mods, truck mods and the truck mod list)
+- [~] Server parity, workstream C (emulation, saves, add-ons; branch `server-emulation`): milestone 1 done (emulation, arcade, recomps, ROM checks, BIOS, PS2 in the browser, PS3 licences); milestone 2 done (save sync with Ludusavi and PCGamingWiki paths, Steam Workshop, Stardew mods, truck mods and the truck mod list); milestone 3 part 1 done (manuals, trailer previews, ProtonDB and Steam Deck badges); milestone 3 part 2 done (the ten store add-ons, store accounts and sync, Steam sign-in, store game pages and artwork, Roblox); milestone 3 part 3a done (alerts, journal, backlog, library stats, update checks, NexusMods)
 
 ## Switch-over
 

@@ -38,6 +38,14 @@ impl AppError {
         }
     }
 
+    /// The text the caller would see.
+    pub fn message(&self) -> String {
+        match self {
+            AppError::BadRequest(m) | AppError::NotFound(m) | AppError::Status(_, m) => m.clone(),
+            AppError::Internal(e) => e.to_string(),
+        }
+    }
+
     pub fn sign_in_first() -> Self {
         Self::status(401, "Sign in first")
     }
