@@ -4240,6 +4240,7 @@ dependencies = [
  "sha2",
  "tempfile",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite",
  "tokio-util",
  "tower",
@@ -4248,6 +4249,7 @@ dependencies = [
  "tracing-subscriber",
  "unicode-normalization",
  "url",
+ "webpki-roots 1.0.12",
 ]
 
 [[package]]

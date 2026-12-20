@@ -407,9 +407,34 @@ commit. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
 - Split agreed with workstream D: D takes virus scans (`/api/scans*`, the import hold) and
   time to beat; C keeps the rest of extras.ts and integrations.ts.
 
-**Next:** milestone 3, part 3b: integrations.ts (wishlist prices through ITAD
-`/api/wishlist/prices*` and `/api/wishlist/:id/target`, Home Assistant/MQTT and power,
-Discord), then the journal's "finished" hook.
+### Milestone 3, part 3b (integrations.ts): done
+
+- `src/integrations/prices.rs`: IsThereAnyDeal wishlist prices (`integrations/prices.ts`): settings
+  (key masked), lookups remembered in `wish_prices`, one "deals" alert per drop, targets.
+  Routes `/api/wishlist/prices`, `/settings`, `/check`, `PUT /api/wishlist/:id/target`. main.rs
+  checks 2 minutes after start, then every 12 hours.
+- `src/integrations/discord.rs`: the webhook (`integrations/discord.ts`). New game nights
+  (gamenight.rs), finished games (the journal's status hook in extras.rs) and new games (after
+  each scan, five minutes later, first scan only remembers) are posted, and achievements from
+  `achievements.rs` (rare ones or all, as set); game night reminders wait for the house watch
+  (TS `alerts/housewatch.ts`, not ported).
+- `src/integrations/mqtt.rs`: the MQTT 3.1.1 publish/subscribe client on tokio; mqtts:// through
+  tokio-rustls with webpki roots (both were already in the tree through reqwest).
+- `src/integrations/power.rs`: smart plug readings into `pc_energy` five-minute slots;
+  `family::record_play` now stores `energy_wh` like the TS `energyFor` hook.
+- `src/integrations/homeassistant.rs`: the bridge (`integrations/homeassistant.ts`). The household
+  comes through the `House` trait (`AppHouse` for the app; tests swap it with
+  `HomeAssistant::set_house`). main.rs connects at start and republishes every 5 minutes;
+  presence reports and pausing a kid nudge it (debounced 1 s).
+- Tests: `tests/prices.rs`, `tests/discord.rs`, `tests/homeassistant.rs` (a fake broker on
+  127.0.0.1), unit tests for packets, power slots, money formatting and settings.
+- Known differences: the TS `chat.ts` family chat link (finished/new game posts to chat) isn't
+  ported; money in the deals alert is formatted by a small table, not `Intl`, so rare
+  currencies read "SEK 9.99" as Intl does but a few symbols may differ.
+
+**Next:** workstream C's routes are all ported. What's left is compare-servers against the data
+copy on ai-base (needs the owner's PC; this thread runs in the cloud), and the house watch /
+chat link if no other workstream takes them.
 
 ## Real-data comparison (2026-12-20, branch `compare-real-data`)
 

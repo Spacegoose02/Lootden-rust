@@ -146,6 +146,12 @@ pub struct AppState {
     pub nexus: Arc<nexus::Nexus>,
     /// The app downloads hosted for players, and the GitHub release fetch.
     pub clients: Arc<clients::ClientDownloads>,
+    /// The Discord webhook's last failure.
+    pub discord: Arc<integrations::discord::Discord>,
+    /// The Home Assistant (MQTT) link.
+    pub home_assistant: Arc<integrations::homeassistant::HomeAssistant>,
+    /// Each PC's latest smart-plug reading.
+    pub power: Arc<integrations::power::PowerMeter>,
     /// One update-check pass at a time.
     pub version_run: Arc<tokio::sync::Mutex<()>>,
     /// One scan at a time; callers that arrive during a scan wait for the next one.
@@ -179,6 +185,9 @@ impl AppState {
             news: Default::default(),
             nexus: Default::default(),
             clients: Arc::new(clients::ClientDownloads::new(&config.data_dir, fetch.clone())),
+            discord: Default::default(),
+            home_assistant: Default::default(),
+            power: Default::default(),
             version_run: Default::default(),
             emulation: Arc::new(emulation::Emulation::new(config, fetch)),
             metadata: Arc::new(meta),
@@ -270,6 +279,7 @@ impl AppState {
             .map_err(|e| AppError::Internal(e.into()))?
             .map_err(|e| AppError::Internal(e.into()))?;
         self.with_db(move |c, lib| Ok(lib.apply(c, games, ms)?)).await?;
+        integrations::discord::scanned(self);
         self.peek_archives();
         if self.config.metadata_auto {
             self.queue_missing(self.library.all_scanned(), false).await?;

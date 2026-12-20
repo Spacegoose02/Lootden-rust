@@ -678,7 +678,11 @@ async fn post_create(
     Body(body): Body,
 ) -> Result<Json<GameNight>, AppError> {
     let by = p.user.as_ref().map_or(0, |u| u.id);
-    state.with_db(move |c, lib| create(c, lib, by, &body)).await.map(Json)
+    let night = state.with_db(move |c, lib| create(c, lib, by, &body)).await?;
+    // Posted to the family Discord channel when that's set up (TS `gameNights.onCreated`).
+    let (s, n) = (state.clone(), night.clone());
+    tokio::spawn(async move { crate::integrations::discord::game_night(&s, &n, None).await });
+    Ok(Json(night))
 }
 
 /// Shares a Surprise us pick into the family chat, through the chat webhook.
