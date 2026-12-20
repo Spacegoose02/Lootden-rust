@@ -167,7 +167,7 @@ impl Igdb {
         Ok(r.access_token)
     }
 
-    async fn post(&self, f: &dyn Fetch, endpoint: &str, body: &str) -> Result<Vec<Value>, HttpError> {
+    pub(crate) async fn post(&self, f: &dyn Fetch, endpoint: &str, body: &str) -> Result<Vec<Value>, HttpError> {
         let token = self.access_token(f).await?;
         let req = Req::post(format!("https://api.igdb.com/v4/{endpoint}"), body.as_bytes().to_vec())
             .header("Client-ID", self.client_id.clone())
@@ -329,7 +329,7 @@ impl Rawg {
         !self.key.is_empty()
     }
 
-    async fn get(&self, f: &dyn Fetch, path: &str, params: &[(&str, &str)]) -> Result<Value, HttpError> {
+    pub(crate) async fn get(&self, f: &dyn Fetch, path: &str, params: &[(&str, &str)]) -> Result<Value, HttpError> {
         let mut all = vec![("key", self.key.as_str())];
         all.extend_from_slice(params);
         limited_json(

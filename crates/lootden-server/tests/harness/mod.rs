@@ -251,3 +251,75 @@ pub fn make_zip(files: &[(&str, &str)]) -> Vec<u8> {
     end[16..20].copy_from_slice(&offset.to_le_bytes());
     [locals, centrals, end].concat()
 }
+
+/// A fake network answered by a closure (the TS tests' `fetchImpl`).
+pub struct FakeNet(
+    pub Box<dyn Fn(&lootden_server::metadata::http::Req) -> lootden_server::metadata::http::Resp + Send + Sync>,
+);
+
+impl FakeNet {
+    pub fn new(
+        f: impl Fn(&lootden_server::metadata::http::Req) -> lootden_server::metadata::http::Resp + Send + Sync + 'static,
+    ) -> std::sync::Arc<Self> {
+        std::sync::Arc::new(Self(Box::new(f)))
+    }
+}
+
+impl lootden_server::metadata::http::Fetch for FakeNet {
+    fn fetch(
+        &self,
+        req: lootden_server::metadata::http::Req,
+    ) -> lootden_server::metadata::http::BoxFuture<'_, Result<lootden_server::metadata::http::Resp, String>> {
+        let r = (self.0)(&req);
+        Box::pin(async move { Ok(r) })
+    }
+    fn rate_limited(&self) -> bool {
+        false
+    }
+}
+
+/// An answer with a JSON body.
+pub fn json_resp(status: u16, body: Value) -> lootden_server::metadata::http::Resp {
+    lootden_server::metadata::http::Resp {
+        status,
+        headers: vec![("content-type".into(), "application/json".into())],
+        body: body.to_string().into_bytes(),
+    }
+}
+
+/// An answer with these bytes and headers.
+pub fn raw_resp(
+    status: u16,
+    headers: &[(&str, &str)],
+    body: impl Into<Vec<u8>>,
+) -> lootden_server::metadata::http::Resp {
+    lootden_server::metadata::http::Resp {
+        status,
+        headers: headers.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect(),
+        body: body.into(),
+    }
+}
+
+/// A query parameter of a request's URL (all of them for a repeated name).
+pub fn params(url: &str, name: &str) -> Vec<String> {
+    url::Url::parse(url)
+        .map(|u| {
+            u.query_pairs()
+                .filter(|(k, _)| k == name)
+                .map(|(_, v)| v.into_owned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+pub fn param(url: &str, name: &str) -> Option<String> {
+    params(url, name).into_iter().next()
+}
+
+/// A header of a request, any case.
+pub fn req_header<'a>(req: &'a lootden_server::metadata::http::Req, name: &str) -> Option<&'a str> {
+    req.headers
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case(name))
+        .map(|(_, v)| v.as_str())
+}
