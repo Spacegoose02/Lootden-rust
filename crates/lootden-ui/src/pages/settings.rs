@@ -287,7 +287,7 @@ pub fn Settings(section: String) -> Element {
 /// A button that asks "Sure?" in place before doing something that can't be undone (the TS app
 /// uses the browser's confirm(), which the desktop renderer doesn't have).
 #[component]
-fn ConfirmButton(
+pub fn ConfirmButton(
     label: String,
     question: String,
     #[props(default)] class: String,

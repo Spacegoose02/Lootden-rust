@@ -95,6 +95,11 @@ const PLATFORM_LOOKS: &[(&str, &str, &str, f64, &str)] = &[
     ("android", "Android", "Android", 3.0 / 4.0, "#3ddc84"),
 ];
 
+/// Every system LootDen knows, in the TS PLATFORMS order (for "Send to" menus).
+pub fn known_platforms() -> Vec<PlatformInfo> {
+    PLATFORM_LOOKS.iter().map(|p| platform_info(p.0)).collect()
+}
+
 /// The TS `platformFor` for display: a known system by id or alias, else a plain one named
 /// after the folder.
 pub fn platform_info(folder: &str) -> PlatformInfo {

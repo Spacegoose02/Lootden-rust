@@ -334,6 +334,21 @@ pub fn CoverSkeletons(
     }
 }
 
+/// Row-shaped placeholders for lists (downloads, panels).
+#[component]
+pub fn RowSkeletons(
+    #[props(default = 3)] count: usize,
+    #[props(default = "Loading".to_string())] label: String,
+) -> Element {
+    rsx! {
+        div { role: "status", aria_label: "{label}",
+            for i in 0..count {
+                div { key: "{i}", class: "skeleton skeleton-row", aria_hidden: "true" }
+            }
+        }
+    }
+}
+
 /// "Couldn't load" in place of the part that failed, with a way to try again.
 #[component]
 pub fn LoadError(

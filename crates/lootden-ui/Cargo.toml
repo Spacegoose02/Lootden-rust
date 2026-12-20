@@ -29,12 +29,13 @@ web-sys = { version = "0.3", optional = true, features = [
     "CssStyleDeclaration", "Storage", "MediaQueryList", "KeyboardEvent", "KeyboardEventInit", "MouseEvent", "FocusEvent",
     "Event", "EventInit", "EventTarget", "FocusOptions", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollBehavior",
     "HtmlSelectElement", "HtmlInputElement", "HtmlTextAreaElement", "HtmlOptionElement", "HtmlOptionsCollection",
-    "Navigator", "Gamepad", "GamepadButton", "GamepadMappingType", "Performance", "Clipboard",
+    "Navigator", "Crypto", "Gamepad", "GamepadButton", "GamepadMappingType", "Performance", "Clipboard",
 ] }
 js-sys = { version = "0.3", optional = true }
 wasm-bindgen = { version = "0.2", optional = true }
 wasm-bindgen-futures = { version = "0.4", optional = true }
 serde.workspace = true
+qrcodegen = "1.8"
 serde_json.workspace = true
 futures-channel = { version = "0.3", optional = true }
 futures-util = { version = "0.3", optional = true }
