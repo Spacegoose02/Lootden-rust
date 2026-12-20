@@ -211,10 +211,52 @@ commit. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
 - Known differences: the harness capitalises display names ("Wife", not "wife"), so tests
   check those; `PATCH /api/truck-mods/:id` with a bad id answers 400 "Mod not found" as TS does.
 
-**Next:** milestone 3: add-ons and store games (full registry, Steam sign-in), Roblox,
-integrations (compat/ProtonDB, prices, Home Assistant/MQTT, Discord), media (manuals,
-previews) and extras minus the wishlist routes. `/api/alerts` and the save-failed alert go on
-workstream B's `alerts.rs` once it is on main.
+**Milestone 3, part 1 (media and compat), done:**
+
+- `src/media.rs`: manuals (PDFs among a game's files, not inside archives, plus one an admin
+  uploads to `<data>/manuals/<id>.pdf`), served inline; `GET /api/games/:id/preview` with the
+  trailer remembered a day per game (`AppState::previews`, failures too, 2000 at most).
+- `src/metadata/details.rs`: `game_info(sources, fetch, provider, id)`, the TS `gameInfo` for
+  IGDB, RAWG and Steam (shared `gameinfo.rs`: `GameListing`, `GameInfo`, `Trailer`,
+  `GameManual`). Discover and store-game pages can use it. `Igdb::post` and `Rawg::get` are
+  now `pub(crate)` for it.
+- `src/integrations/compat.rs`: ProtonDB and Steam Deck badges cached a week in
+  `compat_cache`, one lookup per app at a time (`AppState::compat`); a source that fails keeps
+  the last answer.
+- Tests: `tests/media.rs`, `tests/integrations.rs` (the compat part).
+
+**Milestone 3, part 2 (add-ons, store games, Roblox), done:**
+
+- `src/addons/`: `types.rs` (`LibraryAddon`, `AddonCtx` with `save` for refreshed tokens,
+  `OwnedGame`), `stores.rs` (Steam, JSON list, itch.io, RetroAchievements, Xbox through OpenXBL,
+  GOG, Epic) and `consoles.rs` (Humble Bundle, PlayStation, Xbox console), each a port of its TS
+  file. `accounts.rs` is the rest of the TS `AddonRegistry`: the add-on list
+  (`AppState::addons`, `set_list`/`set_resolver` for tests), masked views, connect, save
+  fields, disconnect, sync (one per account at a time, tokens kept even when the sync fails,
+  rows not seen deleted), `sync_all`, the store games list (library match by
+  `title_key(clean_title(..))`, custom titles and covers, plays from LootDen, Roblox games), plays.
+  Stored plaintext configs are encrypted when `AppState` starts. `guard.rs` is the add-ons'
+  fetch: http/https only, 5 redirect hops by hand, 30 s, private addresses refused unless the
+  account is an admin's (the resolver is injectable). `signin.rs` is Steam's OpenID sign-in
+  (10-minute one-time states). `details.rs` ports `addons/details.ts`: title matches shared by
+  everyone (one search at a time), details cached a month, a person's title, match and art,
+  uploads under `<data>/artwork/store/`. `routes.rs` ports `routes/addons.ts`.
+- `src/roblox/`: the catalog and admin routes (`mod.rs`) and the posters (`poster.rs`, an SVG
+  with Roblox's pictures inlined as data: URLs; only `*.rbxcdn.com` is fetched). Shared
+  `roblox.rs` has `RobloxGame`, `parse_roblox_place`, the launch and page links.
+- `metadata::source_search` and `AppState::live` are `pub(crate)` for the store-game matches.
+- Tests: `tests/addons.rs` (addons.test.ts), `tests/store_games.rs` (store-games.test.ts
+  without the pairing codes, which tests/auth.rs has), `tests/roblox.rs`; unit tests for the
+  pasted-code readers, private addresses, `store_query`, posters and Roblox links. The harness
+  gained `FakeNet` (a closure as the network), `json_resp`, `raw_resp`, `param`, `req_header`.
+- Known differences: the TS Roblox routes publish a "library" live event; the Rust server has no
+  live events yet, so they don't. `sync_all` runs from main.rs 10 minutes after start, then every
+  12 hours, as the TS index.ts does.
+
+**Next:** milestone 3, part 3, now that workstream B's wishlist, presence and alerts are on
+main: wishlist prices (`/api/wishlist/prices*`, `/api/wishlist/:id/target`), Home
+Assistant/MQTT, power, Discord, `/api/alerts`, the save-failed alert through `alerts.rs`, and
+the remaining extras.ts routes.
 
 ## Workstream: Phase 2 UI
 
