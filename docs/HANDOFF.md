@@ -16,6 +16,52 @@ below), the game page was made readable with desktop-only CSS, and startup is ~1
 [GPU test](#gpu-test-underwood-51-2026-12-19) below. The owner then tested the Xbox controller:
 it "works pretty good"; Down in a non-full-screen window moved diagonally, which is now fixed.
 
+## Workstream: server emulation, saves and add-ons (branch `server-emulation`)
+
+Workstream C of the parallel plan: port the TS routes emulation, arcade, saves, workshop,
+stardewmods, truckmods, truckmodlist, addons, roblox, licences, integrations, media and extras
+(minus the extras.ts wishlist routes and `POST /api/wanted/run`, which workstream B takes with
+its wishlist service). Worked in a cloud container, one PR per milestone, merged with a merge
+commit. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
+
+**Milestone 1 (emulation), done:**
+
+- Shared tables: `scripts/export-shared-data.mjs` bundles the TS `packages/shared/src` with
+  esbuild (via npx, into a temp folder) and writes `crates/lootden-shared/data/*.json`
+  (PLATFORMS, EMULATORS, RECOMPS, ARCADE_GAMES, RETROARCH_CORES). `GET /api/emulation` and
+  `GET /api/recomps` send that JSON as is, so whole numbers like `coverAspect: 1` stay `1`. Re-run
+  the script when the TS tables change. New shared modules: `emulation.rs` (full `PlatformInfo`,
+  `platform_info`, `browser_rom_file`, `shared_save_path`, emulators and `bios_requirement_for`,
+  `ArcadeLobby`, `arcade_max_cabinets`), `recomps.rs` (`clean_custom_recomp`, `pick_recomp_asset`,
+  `sha256_from_digest`, `squash`), `licences.rs`, `romcheck.rs` (types).
+- Server `src/emulation/`: `bios.rs` (upload streamed to `<data>/bios`, SHA-1, the refile of
+  wrongly filed BIOS rows at start), `romcheck.rs` (Logiqx DAT parser, CRC-32/SHA-1 with
+  headerless hashes for iNES/Lynx/7800/SNES copier headers, zip central directories, results
+  in `rom_checks` with the TS stamp; hashing runs off the database lock; "check all" runs in the
+  background with progress), `recomp_cache.rs` (GitHub releases list cached an hour, one shared
+  download per file, SHA-256 checked, older versions removed, `?prepare=1` progress),
+  `play.rs` (the EmulatorJS page byte for byte with the TS save-sync script in `play-sync.js`,
+  PS2 status and the TabStationToo URL), `licences.rs` (PS3 .rap files, content id from the
+  name or the game's one PKG), `arcade.rs` (in-memory race lobbies, 10-minute timeout).
+- `/emulators/ps2/*` is served from `LOOTDEN_PS2_EMULATOR_DIR` when it holds an index.html, with
+  the isolation headers and no web-UI CSP, and 404 when an admin turned it off; `/play/:id` of a
+  PS2 game gets COOP/COEP credentialless. `LOOTDEN_EMULATORJS_DATA` points EmulatorJS at a
+  self-hosted copy. The Dockerfile doesn't build TabStationToo yet (the TS image runs
+  scripts/build-tabstationtoo.sh); until then PS2 in the browser says the server doesn't include it.
+- `Fetch::open` (metadata/http.rs): streamed responses for big downloads; `Network` streams with
+  reqwest, fakes get a one-piece default.
+- `family_gate::play_block` is a stub (always may play). Workstream B agreed to make it call its
+  allowance and game-lock checks when the family module lands.
+- `settings_row.rs`: load/save a JSON value in the `settings` table by key.
+- Tests: `tests/emulation.rs` ports romcheck, arcade, recomps, ps2-browser and licences tests (plus
+  a recomp download through a fake GitHub and the EmulatorJS page); bios.test.ts is in
+  `emulation/bios.rs` and `lootden-shared::emulation`. `tests/harness/mod.rs` is a reusable
+  `makeApp(makeLibrary())` with people signed in by API tokens.
+- Not yet: the romcheck test's last case (browser save states) comes with saves in milestone 2.
+
+**Next:** milestone 2 (saves with Ludusavi paths, Steam Workshop, Stardew mods, truck mods and
+the mod list), then milestone 3 (add-ons and store games, Roblox, integrations, media, extras).
+
 ## Workstream: Phase 2 UI
 
 Branch `phase-2` (ai-base, `C:\Code\lootden-rust`). Other workstreams run in their own worktrees
