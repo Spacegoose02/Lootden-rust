@@ -202,23 +202,24 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### direct.ts
 
-- [ ] `GET /api/direct`
-- [ ] `POST /api/direct/check`
-- [ ] `POST /api/direct`
-- [ ] `POST /api/direct/:id`
+- [x] `GET /api/direct`
+- [x] `POST /api/direct/check`
+- [x] `POST /api/direct`
+- [x] `POST /api/direct/:id`
 
 ### discover.ts
 
 - [x] `GET /api/calendar`
 - [x] `POST /api/calendar/entries`
 - [x] `DELETE /api/calendar/entries/:id`
-- [ ] `GET /api/discover/free`
-- [ ] `POST /api/discover/free/itch`
+- [x] `GET /api/discover/free`
+- [x] `POST /api/discover/free/itch`
 - [x] `GET /api/discover`
 - [x] `GET /api/discover/game/:provider/:id`
 - [x] `GET /api/discover/search`
-- [ ] `GET /api/videos`
-- [ ] `GET /api/videos/groups`
+- [x] `GET /api/videos`
+- [x] `GET /api/videos/groups`
+- [x] `PUT /api/videos/groups`
 
 ### downloads.ts
 
@@ -226,7 +227,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `POST /api/connectors/:name/test`
 - [x] `GET /api/downloads/search`
 - [x] `POST /api/downloads`
-- [~] `POST /api/downloads/link` (torrents and NZBs; file-host links wait for the Download Manager)
+- [x] `POST /api/downloads/link` (torrents, NZBs, and file-host links to the Download Manager)
 - [x] `GET /api/downloads/folder`
 - [x] `POST /api/downloads/folder/import`
 - [x] `POST /api/downloads/folder/skip`
@@ -261,9 +262,9 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `GET /api/alerts`
 - [x] `POST /api/alerts/read`
 - [x] `POST /api/alerts/test`
-- [ ] `GET /api/scans`
-- [ ] `POST /api/scans/:id`
-- [ ] `POST /api/scans/test`
+- [x] `GET /api/scans`
+- [x] `POST /api/scans/:id`
+- [x] `POST /api/scans/test`
 - [x] `POST /api/wanted/run`
 - [x] `PUT /api/wishlist/:id`
 - [x] `POST /api/wishlist/:id/search`

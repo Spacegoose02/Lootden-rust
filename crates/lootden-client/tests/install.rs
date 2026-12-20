@@ -297,13 +297,12 @@ async fn spots_an_installer_that_was_zipped_up_once_its_unpacked() {
     let server = serve(&games).await;
     let api = Client::new(&server.url).with_token("t0ken");
     let game = api.games().await.unwrap().remove(0);
-    // The server peeks inside archives in the background (archive peeks), so depending on timing it
-    // may already report the installer, or still only see the zip. The client has to spot it either way.
-    assert!(
-        matches!(game.needs_setup, None | Some(lootden_shared::SetupKind::Installer)),
-        "unexpected setup kind from the server: {:?}",
-        game.needs_setup
-    );
+    // The server may or may not have peeked inside the zip with 7-Zip yet (that runs after the
+    // scan, in the background), so the client has to spot the installer itself either way.
+    assert!(matches!(
+        game.needs_setup,
+        None | Some(lootden_shared::SetupKind::Installer)
+    ));
     let mut o = opts(w.join("pc"));
     o.report = false;
     let dir = install_game(&api, &game.id, &o).await.unwrap();

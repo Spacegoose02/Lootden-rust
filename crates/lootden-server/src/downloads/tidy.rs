@@ -200,7 +200,11 @@ pub fn tidy_name(release: &str) -> String {
 /// Why an archive file can't be a real one: empty, or not starting the way its kind always
 /// does (a host's error page saved under the file's name). None when it looks fine.
 pub fn archive_problem(file: &Path) -> Option<String> {
-    let name = name_of(file);
+    archive_problem_as(file, &name_of(file))
+}
+
+/// [`archive_problem`] for a file still under a temporary name (`x.rar.part`), judged by `name`.
+pub fn archive_problem_as(file: &Path, name: &str) -> Option<String> {
     let size = std::fs::metadata(file).map(|m| m.len()).unwrap_or(0);
     if size == 0 {
         return Some(format!("{name} is empty (0 bytes), so the download didn't finish"));

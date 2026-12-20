@@ -462,3 +462,248 @@ async fn game_updates_come_from_steam_news_when_the_game_is_on_steam() {
     assert_eq!(items[0]["patchNotes"], true);
     assert!(u.get("error").is_none());
 }
+
+// ---- Videos and free games --------------------------------------------------------------------
+
+const YT_FEED: &str = r#"<?xml version="1.0"?><feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+<title>IGN</title><author><name>IGN</name></author>
+<entry><yt:videoId>abc123</yt:videoId><title>Big Game - Official Trailer</title><author><name>IGN</name></author><published>2026-10-12T15:00:00+00:00</published>
+<media:group><media:thumbnail url="https://i1.ytimg.com/vi/abc123/hqdefault.jpg" width="480" height="360"/></media:group></entry>
+<entry><yt:videoId>short1</yt:videoId><title>Wow #shorts</title><published>2026-10-12T16:00:00+00:00</published></entry>
+</feed>"#;
+
+#[tokio::test]
+async fn video_rows_seed_trailer_channels_resolve_handles_and_serve_rows() {
+    let root = tempfile::tempdir().unwrap();
+    make_library(root.path());
+    let f = Fake::new(|_, url| match url.path() {
+        "/@SkillUp" => Some((
+            200,
+            br#"<link rel="canonical" href="https://www.youtube.com/channel/UCZ7AeeVbyslLM_8-nVy2B8Q">"#.to_vec(),
+        )),
+        "/feeds/videos.xml" => {
+            let skill = url.query().unwrap_or_default().contains("channel_id=UCZ7");
+            let feed = if skill {
+                YT_FEED.replacen("<title>IGN</title>", "<title>Skill Up</title>", 1)
+            } else {
+                YT_FEED.to_string()
+            };
+            Some((200, feed.into_bytes()))
+        }
+        _ => None,
+    });
+    let app = TestApp::new(
+        root.path(),
+        Options {
+            fetch: Some(f.clone()),
+            ..Default::default()
+        },
+    )
+    .await;
+    let groups = app.get("/api/videos/groups", SVC).await.json();
+    assert_eq!(groups[0]["title"], "Game Trailers");
+    assert_eq!(groups[0]["channels"].as_array().unwrap().len(), 3);
+    assert_eq!(groups[1]["title"], "Reviews and Guides");
+
+    let mut input: Vec<Value> = groups
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| {
+            let ids: Vec<Value> = g["channels"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|c| c["id"].clone())
+                .collect();
+            json!({ "id": g["id"], "title": g["title"], "intervalMinutes": g["intervalMinutes"], "channels": ids })
+        })
+        .collect();
+    input.push(json!({ "title": "Game Reviews", "channels": ["@SkillUp"] }));
+    let saved = app
+        .req(Method::PUT, "/api/videos/groups")
+        .auth(SVC)
+        .json(json!({ "groups": input }))
+        .send()
+        .await;
+    assert_eq!(saved.status, 200, "{}", saved.text());
+    assert_eq!(
+        saved.json()[2]["channels"],
+        json!([{ "id": "UCZ7AeeVbyslLM_8-nVy2B8Q", "name": "Skill Up" }])
+    );
+    let bad = app
+        .req(Method::PUT, "/api/videos/groups")
+        .auth(SVC)
+        .json(json!({ "groups": [{ "title": "X", "channels": ["not a channel"] }] }))
+        .send()
+        .await;
+    assert_eq!(bad.status, 400);
+
+    let rows = app.get("/api/videos", SVC).await.json();
+    assert_eq!(rows["groups"].as_array().unwrap().len(), 3);
+    assert_eq!(rows["groups"][1]["videos"][0]["title"], "Big Game - Official Trailer");
+
+    // Kids don't get the YouTube rows.
+    let kid = app.kid("kiddo").await;
+    assert_eq!(app.get("/api/videos", &kid).await.status, 403);
+}
+
+const EPIC: &str = r#"{"data":{"Catalog":{"searchStore":{"elements":[{"title":"Free Now","catalogNs":{"mappings":[{"pageSlug":"free-now-1a2b"}]},"price":{"totalPrice":{"discountPrice":0}},"promotions":{"promotionalOffers":[{"promotionalOffers":[{"startDate":"2026-10-09T15:00:00.000Z","endDate":"2026-10-16T15:00:00.000Z","discountSetting":{"discountPercentage":0}}]}]}}]}}}}"#;
+const GOG: &str = r#"{"products":[{"title":"Giveaway Game","storeLink":"https://www.gog.com/en/game/giveaway","tags":[],"price":{"finalMoney":{"amount":"0.00"},"baseMoney":{"amount":"9.99"}}}]}"#;
+const ITCH: &str = r#"<?xml version="1.0"?><rss version="2.0"><channel><title>Top rated free games</title>
+<item><title>Tiny Quest [Free] [Adventure] [Windows] [Linux]</title><plainTitle>Tiny Quest</plainTitle><link>https://maker.itch.io/tiny-quest</link></item>
+</channel></rss>"#;
+
+async fn set_itch_key(app: &TestApp, key: &'static str) {
+    app.state
+        .with_db(move |c, _| {
+            c.execute(
+                "INSERT INTO settings (key, value) VALUES ('connectors', ?1) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                [json!({ "itch": { "apiKey": key } }).to_string()],
+            )?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn free_games_are_listed_and_an_itch_game_downloads_into_the_library() {
+    let root = tempfile::tempdir().unwrap();
+    make_library(root.path());
+    let f = Fake::new(|req, url| {
+        let host = url.host_str().unwrap_or_default();
+        if host.contains("epicgames") {
+            return Some((200, EPIC.into()));
+        }
+        if host == "catalog.gog.com" {
+            return Some((200, GOG.into()));
+        }
+        if host == "store.steampowered.com" {
+            return ok(json!({ "results_html": "" }));
+        }
+        match url.as_str() {
+            "https://itch.io/games/top-rated/free.xml" => return Some((200, ITCH.into())),
+            "https://maker.itch.io/tiny-quest" => {
+                return Some((
+                    200,
+                    br#"<meta property="og:title" content="Tiny Quest"><meta name="itch:path" content="games/4242">"#
+                        .to_vec(),
+                ));
+            }
+            _ => {}
+        }
+        match url.path() {
+            "/games/4242/uploads" => {
+                assert_eq!(header(req, "authorization"), Some("Bearer itch-key"));
+                ok(json!({ "uploads": [
+                    { "id": 7, "filename": "TinyQuest-mac.zip", "p_osx": true, "type": "default" },
+                    { "id": 8, "filename": "TinyQuest-win.zip", "p_windows": true, "type": "default" }
+                ]}))
+            }
+            "/uploads/8/download" => Some((200, b"zip bytes".to_vec())),
+            _ => None,
+        }
+    });
+    let app = TestApp::new(
+        root.path(),
+        Options {
+            fetch: Some(f.clone()),
+            ..Default::default()
+        },
+    )
+    .await;
+    let free = app.get("/api/discover/free", SVC).await.json();
+    let mut stores: Vec<String> = Vec::new();
+    for g in free["games"].as_array().unwrap() {
+        let s = g["store"].as_str().unwrap().to_string();
+        if !stores.contains(&s) {
+            stores.push(s);
+        }
+    }
+    assert_eq!(stores, ["epic", "gog", "prime", "itch"]);
+    assert_eq!(free["itchConnected"], false);
+    assert_eq!(free["errors"], json!([]));
+
+    let add = || {
+        app.req(Method::POST, "/api/discover/free/itch")
+            .auth(SVC)
+            .json(json!({ "url": "https://maker.itch.io/tiny-quest" }))
+    };
+    let no_key = add().send().await;
+    assert_eq!(no_key.status, 400);
+    assert!(no_key.json()["error"].as_str().unwrap().contains("itch.io API key"));
+    set_itch_key(&app, "itch-key").await;
+    let added = add().send().await;
+    assert_eq!(added.status, 200, "{}", added.text());
+    let mut files: Vec<String> = std::fs::read_dir(root.path().join("Tiny Quest"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    files.sort();
+    assert_eq!(files, [".itch.json", "TinyQuest-win.zip"]);
+    assert_eq!(app.games().await.iter().filter(|g| g.title == "Tiny Quest").count(), 1);
+    // The cached list now says itch.io is connected.
+    assert_eq!(app.get("/api/discover/free", SVC).await.json()["itchConnected"], true);
+}
+
+#[tokio::test]
+async fn itch_requests_retry_when_rate_limited_then_explain() {
+    let root = tempfile::tempdir().unwrap();
+    make_library(root.path());
+    let limited = Arc::new(Mutex::new(2));
+    let l = limited.clone();
+    let f = Fake::new(move |_, url| {
+        if url.host_str() == Some("fan.itch.io") {
+            let mut n = l.lock().unwrap();
+            if *n > 0 {
+                *n -= 1;
+                return Some((429, b"slow down".to_vec()));
+            }
+            return Some((
+                200,
+                br#"<meta property="og:title" content="Holo Fan"><meta name="itch:path" content="games/77">"#.to_vec(),
+            ));
+        }
+        match url.path() {
+            "/games/77/uploads" => {
+                ok(json!({ "uploads": [{ "id": 1, "filename": "HoloFan.zip", "traits": ["p_windows"] }] }))
+            }
+            "/uploads/1/download" => Some((200, b"zip".to_vec())),
+            p if p.starts_with("/games/78/") => Some((429, b"no".to_vec())),
+            _ if url.host_str() == Some("other.itch.io") => {
+                Some((200, br#"<meta name="itch:path" content="games/78">"#.to_vec()))
+            }
+            _ => None,
+        }
+    });
+    let app = TestApp::new(
+        root.path(),
+        Options {
+            fetch: Some(f.clone()),
+            ..Default::default()
+        },
+    )
+    .await;
+    set_itch_key(&app, "k").await;
+    let res = app
+        .req(Method::POST, "/api/discover/free/itch")
+        .auth(SVC)
+        .json(json!({ "url": "https://fan.itch.io/holo" }))
+        .send()
+        .await;
+    assert_eq!(res.status, 200, "{}", res.text());
+    assert_eq!(f.calls().len(), 5);
+    let stuck = app
+        .req(Method::POST, "/api/discover/free/itch")
+        .auth(SVC)
+        .json(json!({ "url": "https://other.itch.io/game" }))
+        .send()
+        .await;
+    assert!(
+        stuck.json()["error"]
+            .as_str()
+            .unwrap()
+            .contains("Try again in a minute")
+    );
+}

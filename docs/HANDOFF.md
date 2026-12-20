@@ -74,9 +74,52 @@ integrations.ts; D takes the import virus scan (`/api/scans*`, the import hold) 
 - Known difference: TS's cached calendar answers carry a stray `at` field (the cache time);
   Rust leaves it out. Nothing reads it.
 
-Next: milestone 3 (gaming videos `/api/videos*` and free games `/api/discover/free*`, which
-workstream B handed over), milestone 4 (Download Manager for file-host links, virus scan before
-import).
+### Milestone 3: gaming videos and free games
+
+- `src/discover/videos.rs` (news/videos.ts): YouTube channel rows from the channels' Atom feeds,
+  groups in the `video_groups` setting (defaults until edited; "Reviews and Guides" offered once),
+  channels given as UC ids, @handles or links are looked up on save. Kids get 403 on the rows.
+- `src/discover/freegames.rs` (news/freegames.ts): Epic, Steam, GOG, itch.io and a Prime Gaming
+  link, cached three hours; `POST /api/discover/free/itch` downloads an itch.io game's Windows (or
+  Linux) build with the admin's itch.io key (`connectors.itch.apiKey`) into its own folder with
+  `.itch.json`. itch.io requests go one at a time with a gap (`GM_ITCH_GAP_MS`, 1 s; none for
+  test fakes) and retry 429s three times.
+- Tests: the video and free-games cases of discover.test.ts and freegames.test.ts, in
+  `tests/discover.rs` and unit tests beside the code.
+
+### Milestone 4: the Download Manager (file-host links)
+
+- `src/direct/hosts.rs` (direct/hosts.ts): MediaFire, Datanodes and other XFileSharing sites,
+  Pixeldrain, Buzzheavier, Google Drive and plain file links resolved to direct downloads;
+  Gofile, 1fichier, MEGA and Rapidgator refused with a clear message.
+- `src/direct/mod.rs` (direct/manager.ts + routes/direct.ts): packages in `direct_packages` /
+  `direct_files`, one game at a time (`AppState::direct`), files resumed from `.part` with a
+  Range request, archives checked (`tidy::archive_problem_as`) before the import, staging in
+  `<games>/.lootden-direct/<id>`, failures raise a "failed" alert. `main.rs` calls
+  `direct_resume_all()` at start. `POST /api/downloads/link` sends file-host links here.
+- `downloads::manager`: `AppState::import_downloaded` (TS `importDownloaded`, move + tidy +
+  rescan) and `import_progress(key)`.
+- Not ported: live page updates (TS `onChange`).
+- Tests: `tests/direct.rs` ports direct.test.ts; the downloads link test now expects the
+  Download Manager.
+
+### Milestone 5: virus scan before import
+
+- `src/scans.rs` (connectors/scan.ts + the `/api/scans` routes of routes/extras.ts): ClamAV
+  (clamd over TCP with `MULTISCAN`, or the `clamscan` command) and VirusTotal hash lookups of
+  the four biggest programs, from the connectors `scan` settings. Results in the `scans` table.
+- `AppState::after_import(target, name)` is TS `afterImport`: scans, moves a flagged import to
+  `<games>/.held/<ms>-<name>` when "hold" is on, sends the "flagged" or "imported" alert. It runs
+  in `import_from_folder`, the reconcile import of client downloads and `import_downloaded`
+  (Download Manager), each with the TS "Held for review" messages.
+- Tests: `tests/scans.rs` (a fake clamd on a local port), unit test for the output parser.
+
+`scripts/compare-servers.mjs` compares the offline ones (`LIBRARY_ROUTES`: refresh and DLC jobs, the
+Download Manager, scans, video groups); the rest ask the internet.
+
+All of workstream D's routes are ported. Still open for the UI workstreams: the pages for the
+Download Manager, held imports, videos, free games, calendar and Discover; live page updates
+(TS `onChange` for the Download Manager and PC upload jobs).
 
 ## Workstream: server-family (family and social server routes)
 
