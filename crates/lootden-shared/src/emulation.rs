@@ -54,10 +54,7 @@ pub fn platform_info(folder: &str) -> PlatformInfo {
         .chars()
         .filter(|c| !c.is_whitespace() && *c != '_')
         .collect();
-    if let Some(p) = PLATFORMS
-        .iter()
-        .find(|p| p.id == key || p.aliases.contains(&key))
-    {
+    if let Some(p) = PLATFORMS.iter().find(|p| p.id == key || p.aliases.contains(&key)) {
         return p.clone();
     }
     PlatformInfo {
