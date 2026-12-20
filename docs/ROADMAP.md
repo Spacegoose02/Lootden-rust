@@ -30,7 +30,7 @@ this file tracks phases.
 - [x] Metadata sources (IGDB, RAWG...), covers and artwork serving, uploads (HowLongToBeat, the release calendar and store details are later features)
 - [x] File downloads for clients (ranges, resume)
 - [~] Downloads (torrent and usenet clients), settings, backups and restore (all done except the Download Manager for file-host links and the virus scan before import)
-- [~] Side-by-side check: same requests against TS and Rust servers on a copy of /data, compare responses (scripts/compare-servers.mjs; matches on a built test library, not yet run on a real /data copy)
+- [x] Side-by-side check: same requests against TS and Rust servers on a copy of /data, compare responses (scripts/compare-servers.mjs; matches on a built test library and on a copy of the real /data with placeholder game files: 7,864 requests, no unexplained differences)
 
 ## Phase 2. UI core (6 to 8 weeks)
 
@@ -58,6 +58,6 @@ this file tracks phases.
 
 ## Switch-over
 
-- [~] Run the Rust server next to the TS one on a copy of /data and the games folder (scripts/compare-servers.mjs)
+- [~] Run the Rust server next to the TS one on a copy of /data and the games folder (scripts/compare-servers.mjs); done on a copy of the real /data with placeholder files for the games folder
 - [ ] Compare API responses until they match
 - [ ] Publish the Rust image under a new tag; make it the default once Phase 5 covers what is used

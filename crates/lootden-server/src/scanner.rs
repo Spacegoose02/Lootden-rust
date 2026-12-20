@@ -329,7 +329,9 @@ pub fn scan_library(games_dir: &Path) -> std::io::Result<Vec<ScannedGame>> {
             games.push(g);
         }
     }
-    games.sort_by_key(|g| g.title.to_lowercase());
+    // As the TS scanner: `localeCompare` with sensitivity "base" (a stable sort, so titles that
+    // tie keep the folder order). Lowercase byte order put "Hero’s" after "Heroic".
+    games.sort_by(|a, b| lootden_shared::collate::locale_compare_base(&a.title, &b.title));
     Ok(games)
 }
 

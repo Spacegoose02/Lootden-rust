@@ -259,7 +259,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [ ] `POST /api/wishlist/:id/grab`
 - [ ] `PUT /api/wishlist/steam/auto`
 - [ ] `GET /api/updates`
-- [ ] `GET /api/games/:id/version`
+- [ ] `GET /api/games/:id/version` (the daily store version check behind `storeVersion`; until it is ported, `storeVersion` only changes when the TS server writes `game_updates`)
 - [ ] `POST /api/games/:id/version`
 - [ ] `GET /api/games/:id/journal`
 - [ ] `PUT /api/games/:id/journal`
@@ -314,7 +314,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### games.ts
 
-- [x] `GET /api/games` (kid profiles see only kid-safe games)
+- [x] `GET /api/games` (kid profiles see only kid-safe games). Checked against TS on a copy of the real data (milestone 12): same lists, sorts and filters for an admin and a kid
 - [x] `GET /api/genres`
 - [x] `GET /api/platforms`
 - [ ] `GET /api/home`

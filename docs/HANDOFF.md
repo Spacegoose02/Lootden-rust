@@ -21,10 +21,48 @@ it "works pretty good"; Down in a non-full-screen window moved diagonally, which
 Milestone 1 (library scanner) was done on Underwood-51; **milestones 2 (sign-in), 3 (file
 downloads), 4 (settings), 5 (sign-in screen), 6 (passkeys), 7 (OIDC), 8 (metadata sources) and
 9 (backups)** were done on ai-base on 2026-12-19; that is the whole list the owner gave. Then
-**milestones 10 (download connectors) and 11 (side-by-side check)**, from the owner's next list. `cargo fmt`,
+**milestones 10 (download connectors) and 11 (side-by-side check)**, from the owner's next list, and **milestone 12** (the side-by-side check on a copy of the real data). `cargo fmt`,
 `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` and the wasm check
 (`cargo clippy -p lootden-ui --features web --target wasm32-unknown-unknown -D warnings`) all
 pass on ai-base. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
+
+Done in milestone 12 (side-by-side check on a copy of the owner's real data, 2026-12-20, ai-base):
+
+- The owner provided a copy of the live data folder (database, art, saves, backups; no games
+  folder). It lives **outside the repo** at `C:\Code\lootden-data-copy\` on ai-base and holds
+  private data (password hashes, `secret.key`, tokens): never commit it, copy it elsewhere or
+  quote from it. `game-manager\` there is the pristine copy; `scratch\` is a working copy with
+  two throwaway sign-ins added (an admin and a kid, `zz-compare-*`; passwords only in the
+  agent's run, not stored anywhere in the repo), so no real password was needed.
+- No games folder came with it, so `stub-games\` there mirrors every live game's path from the
+  database with empty placeholder files (folders get one empty file). That exercises the real
+  rows: titles, overrides, metadata, kid-safety, art, store versions, sorts and filters, on a
+  library of roughly 2,500 entries across PC and several emulated systems.
+- Run: `node scripts/compare-servers.mjs --data C:\Code\lootden-data-copy\scratch --games
+  C:\Code\lootden-data-copy\stub-games --user zz-compare-admin --password <pw> --kid
+  zz-compare-kid --kid-password <pw>` (new `--kid` / `--kid-password` options sign a kid in on
+  real data so the kid routes run too). Result: **7,864 requests, 0 problems**; 33 requests
+  differ only in listed ways.
+- Found and fixed:
+  - **Speed**: every signed-in request rebuilt the whole library view (~3 s per request in a
+    debug build on this library, so a page of games took minutes). The view cache was keyed on
+    SQLite `total_changes()`, and each request touches its session. It is now keyed on a
+    per-connection counter of writes to `games`, `metadata` and `game_updates`, kept by TEMP
+    triggers (`db::library_changes`); TEMP objects live in the connection only, so the database
+    file and schema are unchanged. Game requests now take ~20–40 ms in a debug build.
+  - **Sort order**: titles with non-ASCII punctuation (’ and ・) sorted after the letters. The
+    hand-written collation table was replaced with ICU4X (`icu_collator`, root collation, the
+    same CLDR rules and data Node's `localeCompare` uses), plus `locale_compare_base` for
+    `sensitivity: "base"`.
+  - The scanner sorted games by lowercase bytes; TS sorts by `localeCompare` with sensitivity
+    "base". The title sort in `GET /api/games` now compares lowercased titles like TS.
+- Intended differences added to `KNOWN`: `storeVersion.*` (the TS server runs its online store
+  version check 10 minutes after start, with no setting to turn it off; the Rust server has no
+  version check yet) and the OS error text in `GET /api/downloads/folder` (Node's "ENOENT: ..."
+  vs Rust's wording; the message around it is the same).
+- Not covered by this run: anything that reads game files (placeholders are empty: real archive
+  contents, sizes, package verdicts by size, file downloads' bytes, installers), routes that need
+  the network, and writes (only GETs are compared).
 
 Done in milestone 11 (side-by-side check):
 
@@ -337,8 +375,8 @@ Left out of milestone 1 (pick up later):
   `archive_peeks` table), `replaceGame`, `refreshPlan`, `retire`, `deleteGame`, `setSavePath`.
 - Images are not downloaded and cached by the server (TS `metadata.imageFile`); uncached art
   redirects to its source.
-- Sorting follows ICU `localeCompare` through `collate::locale_compare`, which covers ASCII and
-  common Latin accents; other scripts sort by code point after them and may differ from Node.
+- Sorting follows ICU `localeCompare` through `collate::locale_compare` (ICU4X root collation,
+  any script; since milestone 12).
 
 ## Owner decisions
 
@@ -488,10 +526,11 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 
 ## Next steps (in order)
 
-0. On Underwood-51: the native sign-in checks listed under milestone 5. On ai-base: run
-   `node scripts/compare-servers.mjs --data <copy of the real /data> --games <copy or the games
-   folder>` once the owner provides a copy, fix what it finds; port the file-host Download
-   Manager; then the rest of PARITY.md.
+0. On Underwood-51: the native sign-in checks listed under milestone 5. On ai-base: port the
+   file-host Download Manager and the store version check (`/api/games/:id/version`, then drop
+   its `KNOWN` entry); then the rest of PARITY.md. Rerun the real-data comparison (milestone 12)
+   after each ported area and add its routes to the script's lists. A copy of (part of) the real
+   games folder would also cover file contents, sizes and downloads.
 1. Profile desktop start (aim ~1 s): time wgpu device creation vs. stylesheet parse vs. first
    layout (`tracing` feature on dioxus-native), and try loading only the CSS the desktop uses.
 2. Phase 2 desktop CSS: write to the subset Blitz draws (list above), keep desktop-only fixes in

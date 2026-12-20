@@ -5,6 +5,11 @@
 //   node scripts/compare-servers.mjs [--ts ../lootden] [--ref origin/main] [--data <data dir>]
 //                                    [--games <games dir>] [--work target/compare]
 //                                    [--user <name> --password <pw>]
+//                                    [--kid <name> --kid-password <pw>]
+//
+// With --data, --user/--password must be an admin in that folder (add a throwaway one to a copy
+// rather than using a real password) and --kid, if given, a kid-mode user there; the kid routes
+// only run when one signs in.
 //
 // Without --games it builds a small, realistic test library; without --data it seeds a fresh
 // data folder through the TS server (an admin, a second adult, a kid, play activity, a token).
@@ -48,6 +53,11 @@ const KNOWN = [
   { route: "/api/library/stats", path: "lastScanAt", why: "each server's own scan" },
   { route: "/api/library/stats", path: "lastScanMs", why: "each server's own scan" },
   { route: "/api/library/stats", path: "disk.freeBytes", why: "free space changes between the two requests" },
+  // The TS server checks store versions online 10 minutes after it starts (no setting turns that
+  // off); the Rust server has no version check yet (PARITY: /api/games/:id/version).
+  ...["storeVersion", "storeVersion.behind", "storeVersion.latest", "storeVersion.source"].map((p) => ({ route: "*", path: `**.${p}`, why: "the TS server's own version check ran during the comparison" })),
+  // Same message; the operating system's reason is worded by each runtime (Node's "ENOENT: ..." vs Rust's).
+  { route: "/api/downloads/folder", path: "error", why: "the OS error text comes from each runtime" },
 ];
 
 function parseArgs(list) {
@@ -328,7 +338,7 @@ async function prepareSeed(ts, data, games, fresh) {
   try {
     await s.ready();
     const admin = await signIn(s.base);
-    if (!fresh) return { admin };
+    if (!fresh) return { admin, kid: args.kid ? await signIn(s.base, args.kid, args["kid-password"]) : undefined };
     const token = admin;
     await must(s.base, "POST", "/api/library/rescan", { token });
     await new Promise((r) => setTimeout(r, 1500));

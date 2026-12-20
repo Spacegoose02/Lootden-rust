@@ -235,7 +235,7 @@ impl Library {
 
     fn views(&self, conn: &Connection) -> rusqlite::Result<Arc<Views>> {
         let scan = self.current();
-        let changes: i64 = conn.query_row("SELECT total_changes()", [], |r| r.get(0))?;
+        let changes = crate::db::library_changes(conn)?;
         let key = (scan.generation, changes);
         let mut cache = self.views.lock().expect("views lock");
         if let Some(v) = cache.as_ref().filter(|v| v.key == key) {
@@ -1055,7 +1055,8 @@ fn filter(views: &Views, q: &GameQuery) -> Vec<GameSummary> {
             "release" => release_key(a).cmp(&release_key(b)),
             "rating" => a.rating.unwrap_or(-1).cmp(&b.rating.unwrap_or(-1)),
             "size" => a.size_bytes.cmp(&b.size_bytes),
-            _ => locale_compare(&a.title, &b.title),
+            // TS compares `title.toLowerCase()`, then the titles as they are.
+            _ => locale_compare(&a.title.to_lowercase(), &b.title.to_lowercase()),
         };
         let c = if q.desc { c.reverse() } else { c };
         c.then_with(|| locale_compare(&a.title, &b.title))
