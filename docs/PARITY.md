@@ -261,9 +261,9 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `GET /api/alerts`
 - [x] `POST /api/alerts/read`
 - [x] `POST /api/alerts/test`
-- [ ] `GET /api/scans`
-- [ ] `POST /api/scans/:id`
-- [ ] `POST /api/scans/test`
+- [x] `GET /api/scans`
+- [x] `POST /api/scans/:id`
+- [x] `POST /api/scans/test`
 - [x] `POST /api/wanted/run`
 - [x] `PUT /api/wishlist/:id`
 - [x] `POST /api/wishlist/:id/search`

@@ -39,6 +39,7 @@ pub mod requests;
 pub mod roblox;
 pub mod saves;
 pub mod scanner;
+pub mod scans;
 pub mod screenshots;
 pub mod settings;
 pub mod settings_row;
@@ -293,6 +294,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(manage::routes())
         .merge(discover::routes())
         .merge(direct::routes())
+        .merge(scans::routes())
         .route("/api/games", get(list_games))
         .route("/api/home", get(home::home))
         .route(

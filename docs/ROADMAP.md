@@ -29,7 +29,7 @@ this file tracks phases.
 - [x] Full `GameSummary` / `GameDetail` JSON shapes, identical to the TS server (needs the side-by-side check)
 - [x] Metadata sources (IGDB, RAWG...), covers and artwork serving, uploads (HowLongToBeat, the release calendar, Discover and store details: server side done in `src/discover/`)
 - [x] File downloads for clients (ranges, resume)
-- [~] Downloads (torrent and usenet clients), settings, backups and restore (all done except the Download Manager for file-host links and the virus scan before import)
+- [x] Downloads (torrent and usenet clients), the Download Manager for file-host links, the virus scan before import, settings, backups and restore
 - [x] Side-by-side check: same requests against TS and Rust servers on a copy of /data, compare responses (scripts/compare-servers.mjs; matches on a built test library and on a copy of the real /data with placeholder game files: 7,864 requests, no unexplained differences)
 
 ## Phase 2. UI core (6 to 8 weeks)

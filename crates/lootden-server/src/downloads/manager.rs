@@ -715,11 +715,15 @@ impl AppState {
         let s = self.connector_settings().await.map_err(|e| e.message())?;
         let ctx = self.import_ctx(&s);
         let tidy = s.import.tidy.clone();
+        let name_for_scan = name.clone();
         let target = tokio::task::spawn_blocking(move || {
             ctx.import_path(&source, "move", &name, &tidy, id, platform.as_deref(), &key)
         })
         .await
         .map_err(err)??;
+        let Some(target) = self.after_import(&target, &name_for_scan).await? else {
+            return Err("Held for review: the virus scan flagged it (see Downloads, Held for review)".into());
+        };
         self.rescan().await.map_err(|e| e.message())?;
         Ok(target)
     }
@@ -1105,6 +1109,27 @@ impl AppState {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(&key);
+        // The virus scan, before it counts as in the library.
+        let result = match result {
+            Ok(placed) => match self.after_import(&placed, name).await {
+                Ok(Some(target)) => Ok(target),
+                Ok(None) => {
+                    let t = placed.to_string_lossy().into_owned();
+                    self.record_folder(
+                        name,
+                        "failed",
+                        Some(t),
+                        Some("Held for review: the virus scan flagged it (see Downloads, Held for review)".into()),
+                    )
+                    .await;
+                    return Err(
+                        "The virus scan flagged this download; it's held for review on the Downloads page".into(),
+                    );
+                }
+                Err(e) => Err(e),
+            },
+            Err(e) => Err(e),
+        };
         match result {
             Ok(target) => {
                 let t = target.to_string_lossy().into_owned();
@@ -1340,8 +1365,24 @@ impl AppState {
                     })
                     .await
                     .map_err(err)
-                    .and_then(|r| r)
-                    .map(|p| p.to_string_lossy().into_owned());
+                    .and_then(|r| r);
+                    // The virus scan, before it counts as in the library.
+                    let res = match res {
+                        Ok(placed) => match self.after_import(&placed, &r.name).await {
+                            Ok(Some(target)) => Ok(target.to_string_lossy().into_owned()),
+                            Ok(None) => {
+                                self.set_row(
+                                    r.id,
+                                    "UPDATE downloads SET status = 'failed', error = ? WHERE id = ?",
+                                    vec![t("Held for review: the virus scan flagged it")],
+                                )
+                                .await;
+                                continue;
+                            }
+                            Err(e) => Err(e),
+                        },
+                        Err(e) => Err(e),
+                    };
                     if let (Ok(target), Some(entry)) = (&res, Self::folder_entry(&s, &source)) {
                         // The downloads folder list shows it as imported too.
                         self.record_folder(&entry, "imported", Some(target.clone()), None).await;

@@ -103,7 +103,20 @@ integrations.ts; D takes the import virus scan (`/api/scans*`, the import hold) 
 - Tests: `tests/direct.rs` ports direct.test.ts; the downloads link test now expects the
   Download Manager.
 
-Next: milestone 5 (virus scan before import and the "held for review" step).
+### Milestone 5: virus scan before import
+
+- `src/scans.rs` (connectors/scan.ts + the `/api/scans` routes of routes/extras.ts): ClamAV
+  (clamd over TCP with `MULTISCAN`, or the `clamscan` command) and VirusTotal hash lookups of
+  the four biggest programs, from the connectors `scan` settings. Results in the `scans` table.
+- `AppState::after_import(target, name)` is TS `afterImport`: scans, moves a flagged import to
+  `<games>/.held/<ms>-<name>` when "hold" is on, sends the "flagged" or "imported" alert. It runs
+  in `import_from_folder`, the reconcile import of client downloads and `import_downloaded`
+  (Download Manager), each with the TS "Held for review" messages.
+- Tests: `tests/scans.rs` (a fake clamd on a local port), unit test for the output parser.
+
+All of workstream D's routes are ported. Still open for the UI workstreams: the pages for the
+Download Manager, held imports, videos, free games, calendar and Discover; live page updates
+(TS `onChange` for the Download Manager and PC upload jobs).
 
 ## Workstream: server-family (family and social server routes)
 
