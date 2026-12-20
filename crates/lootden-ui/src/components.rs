@@ -317,7 +317,7 @@ pub fn GameCard(game: GameSummary, #[props(default)] installed_version: Option<S
 pub fn GameRow(title: String, games: Vec<GameSummary>, #[props(default)] note: Option<String>) -> Element {
     rsx! {
         section { class: "row",
-            h2 { "{title}" }
+            h2 { {crate::t(&title)} }
             if let Some(n) = note {
                 p { class: "muted small row-note", "{n}" }
             }

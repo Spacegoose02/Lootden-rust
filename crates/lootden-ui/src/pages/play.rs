@@ -144,7 +144,7 @@ pub fn PlayInBrowser(id: String) -> Element {
         return rsx! {
             p { class: "panel",
                 "Games play in their emulator from the desktop app. "
-                Link { to: Route::game(&id), "Back to the game" }
+                Link { to: Route::game(&id), {crate::t("Back to the game")} }
             }
         };
     }
@@ -153,7 +153,7 @@ pub fn PlayInBrowser(id: String) -> Element {
         return rsx! {
             p { class: "panel",
                 "PS2 in the browser needs LootDen opened over https (or on localhost), and this address is plain http. "
-                a { href: "/games/{id}", "Back to the game" }
+                a { href: "/games/{id}", {crate::t("Back to the game")} }
                 " to play it in the desktop app or the Android app instead."
             }
         };
