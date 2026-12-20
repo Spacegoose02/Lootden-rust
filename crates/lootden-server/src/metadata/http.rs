@@ -10,6 +10,24 @@ use std::time::Duration;
 use serde::de::DeserializeOwned;
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
+/// A response body arriving in pieces, for downloads too big to hold in memory.
+pub type BodyStream = Pin<Box<dyn futures_util::Stream<Item = Result<Vec<u8>, String>> + Send>>;
+
+/// A response whose body is still arriving: see [`Fetch::open`].
+pub struct Streaming {
+    pub status: u16,
+    pub headers: Vec<(String, String)>,
+    pub body: BodyStream,
+}
+
+impl Streaming {
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(name))
+            .map(|(_, v)| v.as_str())
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Req {
@@ -85,6 +103,18 @@ pub trait Fetch: Send + Sync {
     fn rate_limited(&self) -> bool {
         true
     }
+    /// Like [`Fetch::fetch`], with the body as a stream (big downloads). Fakes need not
+    /// override it: the default answers from `fetch` in one piece.
+    fn open(&self, req: Req) -> BoxFuture<'_, Result<Streaming, String>> {
+        Box::pin(async move {
+            let r = self.fetch(req).await?;
+            Ok(Streaming {
+                status: r.status,
+                headers: r.headers,
+                body: Box::pin(futures_util::stream::iter([Ok(r.body)])),
+            })
+        })
+    }
 }
 
 /// The network, through reqwest.
@@ -135,6 +165,32 @@ impl Fetch for Network {
                 .collect();
             let body = res.bytes().await.map_err(|e| e.to_string())?.to_vec();
             Ok(Resp { status, headers, body })
+        })
+    }
+
+    fn open(&self, req: Req) -> BoxFuture<'_, Result<Streaming, String>> {
+        use futures_util::StreamExt;
+        Box::pin(async move {
+            // No overall timeout: a big file takes as long as it takes; connecting still has one.
+            let mut r = self.client.get(&req.url);
+            for (k, v) in &req.headers {
+                r = r.header(k, v);
+            }
+            let res = r.send().await.map_err(|e| e.to_string())?;
+            let status = res.status().as_u16();
+            let headers = res
+                .headers()
+                .iter()
+                .filter_map(|(k, v)| Some((k.to_string(), v.to_str().ok()?.to_string())))
+                .collect();
+            let body = res
+                .bytes_stream()
+                .map(|c| c.map(|b| b.to_vec()).map_err(|e| e.to_string()));
+            Ok(Streaming {
+                status,
+                headers,
+                body: Box::pin(body),
+            })
         })
     }
 }

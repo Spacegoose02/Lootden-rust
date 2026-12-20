@@ -54,10 +54,10 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 ### Emulation
 
-- [ ] Emulation: console games in their own section.
-- [ ] ROM checks: upload No-Intro and Redump DATs under Emulation, Emulators and BIOS, and each console game gets a "Verified dump" badge when its files match a kn...
+- [~] Emulation: console games in their own section. (Server: systems, emulators, BIOS uploads, in-browser play pages, PS2 via TabStationToo, PS3 licences, linked arcade races; the UI comes in Phase 2.)
+- [~] (Server done: DATs, checks, results; the badge waits for the UI.) ROM checks: upload No-Intro and Redump DATs under Emulation, Emulators and BIOS, and each console game gets a "Verified dump" badge when its files match a kn...
 - [ ] Save states follow you: in the browser player, Save State and Load State use a slot on your profile, so a state saved on the laptop loads on the TV.
-- [ ] Recomps: native PC versions of console games (Zelda 64: Recompiled, Star Fox 64: Recompiled).
+- [~] (Server done: list, admin-added recomps, GitHub release cache; installing them is the desktop client's.) Recomps: native PC versions of console games (Zelda 64: Recompiled, Star Fox 64: Recompiled).
 
 ### Family, kids and PCs
 
@@ -138,9 +138,9 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### arcade.ts
 
-- [ ] `GET /api/arcade/link/:id`
-- [ ] `POST /api/arcade/link/:id/join`
-- [ ] `POST /api/arcade/link/:id/leave`
+- [x] `GET /api/arcade/link/:id`
+- [x] `POST /api/arcade/link/:id/join`
+- [x] `POST /api/arcade/link/:id/leave`
 
 ### auth.ts
 
@@ -228,24 +228,26 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### emulation.ts
 
-- [ ] `GET /api/emulation`
-- [ ] `GET /api/recomps`
-- [ ] `GET /api/recomps/:id/release`
-- [ ] `GET /api/recomps/:id/file`
-- [ ] `POST /api/recomps`
-- [ ] `DELETE /api/recomps/:id`
-- [ ] `GET /api/emulation/ps2-browser`
-- [ ] `GET /api/games/:id/play`
-- [ ] `GET /api/emulation/bios`
-- [ ] `GET /api/emulation/bios/:name`
-- [ ] `PUT /api/emulation/bios/:name`
-- [ ] `DELETE /api/emulation/bios/:name`
-- [ ] `GET /api/emulation/dats`
-- [ ] `POST /api/emulation/dats`
-- [ ] `DELETE /api/emulation/dats/:id`
-- [ ] `POST /api/emulation/rom-check`
-- [ ] `GET /api/games/:id/rom-check`
-- [ ] `POST /api/games/:id/rom-check`
+- [x] `GET /api/emulation`
+- [x] `GET /api/recomps`
+- [x] `GET /api/recomps/:id/release`
+- [x] `GET /api/recomps/:id/file`
+- [x] `POST /api/recomps`
+- [x] `DELETE /api/recomps/:id`
+- [x] `GET /api/emulation/ps2-browser`
+- [~] `GET /api/games/:id/play` (EmulatorJS page and PS2 redirect done; play time limits wait for the family module, see `family_gate.rs`)
+- [x] `PUT /api/emulation/settings`
+- [x] `/emulators/ps2/*` (TabStationToo, cross-origin isolated) and the isolation headers on `/play/:id`
+- [x] `GET /api/emulation/bios`
+- [x] `GET /api/emulation/bios/:name`
+- [x] `PUT /api/emulation/bios/:name`
+- [x] `DELETE /api/emulation/bios/:name`
+- [x] `GET /api/emulation/dats`
+- [x] `POST /api/emulation/dats`
+- [x] `DELETE /api/emulation/dats/:id`
+- [x] `POST /api/emulation/rom-check`
+- [x] `GET /api/games/:id/rom-check`
+- [x] `POST /api/games/:id/rom-check`
 
 ### extras.ts
 
@@ -375,10 +377,10 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### licences.ts
 
-- [ ] `GET /api/games/:id/licences`
-- [ ] `GET /api/games/:id/licences/:name`
-- [ ] `PUT /api/games/:id/licences/:name`
-- [ ] `DELETE /api/games/:id/licences/:name`
+- [x] `GET /api/games/:id/licences`
+- [x] `GET /api/games/:id/licences/:name`
+- [x] `PUT /api/games/:id/licences/:name`
+- [x] `DELETE /api/games/:id/licences/:name`
 
 ### live.ts
 

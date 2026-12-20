@@ -40,6 +40,18 @@ pub struct Config {
     pub metadata_auto: bool,
     /// Trusted reverse-proxy login (TinyAuth, Authelia, Authentik forward auth).
     pub header_auth: HeaderAuth,
+    /// Playing in the browser.
+    pub emulation: EmulationConfig,
+}
+
+/// Where the in-browser emulators come from.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct EmulationConfig {
+    /// The built TabStationToo site for PS2 in the browser (`LOOTDEN_PS2_EMULATOR_DIR`), served
+    /// at /emulators/ps2/ when it holds an index.html.
+    pub ps2_dir: Option<PathBuf>,
+    /// EmulatorJS's data folder (`LOOTDEN_EMULATORJS_DATA`): a self-hosted copy instead of the CDN.
+    pub emulatorjs_data: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -151,6 +163,11 @@ impl Config {
                     .filter(|s| !s.is_empty())
                     .collect(),
                 admin_group: var("AUTH_HEADER_ADMIN_GROUP").unwrap_or_default(),
+            },
+            emulation: EmulationConfig {
+                ps2_dir: var("PS2_EMULATOR_DIR").map(PathBuf::from),
+                emulatorjs_data: var("EMULATORJS_DATA")
+                    .unwrap_or_else(|| "https://cdn.emulatorjs.org/stable/data/".into()),
             },
         }
     }

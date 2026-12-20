@@ -4148,6 +4148,7 @@ dependencies = [
  "anyhow",
  "axum",
  "base64 0.22.1",
+ "crc32fast",
  "ed25519-dalek",
  "fancy-regex",
  "flate2",
@@ -4186,6 +4187,7 @@ dependencies = [
  "icu_collator",
  "serde",
  "serde_json",
+ "unicode-normalization",
 ]
 
 [[package]]
