@@ -14,25 +14,34 @@ use crate::pages::library::Library;
 use crate::pages::not_yet::NotYet;
 use crate::pages::settings::{Settings, SettingsIndex};
 
-#[derive(Routable, Clone, PartialEq, Debug)]
-#[rustfmt::skip]
-#[allow(clippy::enum_variant_names)]
-pub enum Route {
-    #[layout(Shell)]
-        #[route("/")]
-        Home {},
-        #[route("/library?:..query")]
-        Library { query: Query },
-        #[route("/games/:id?:..query")]
-        GameDetail { id: String, query: Query },
-        #[route("/settings")]
-        SettingsIndex {},
-        #[route("/settings/:section")]
-        Settings { section: String },
-        /// Pages of the TS app that later phases port (Updates, Discover, Downloads...).
-        #[route("/:..segments")]
-        NotYet { segments: Vec<String> },
+// dioxus-router 0.7's `Routable` derive expands to code that rustc 1.100+ flags as unreachable.
+// Lint attributes on the enum don't reach the derived impls, so the allow sits on this module.
+mod route_enum {
+    #![allow(unreachable_code)]
+
+    use super::*;
+
+    #[derive(Routable, Clone, PartialEq, Debug)]
+    #[rustfmt::skip]
+    #[allow(clippy::enum_variant_names)]
+    pub enum Route {
+        #[layout(Shell)]
+            #[route("/")]
+            Home {},
+            #[route("/library?:..query")]
+            Library { query: Query },
+            #[route("/games/:id?:..query")]
+            GameDetail { id: String, query: Query },
+            #[route("/settings")]
+            SettingsIndex {},
+            #[route("/settings/:section")]
+            Settings { section: String },
+            /// Pages of the TS app that later phases port (Updates, Discover, Downloads...).
+            #[route("/:..segments")]
+            NotYet { segments: Vec<String> },
+    }
 }
+pub use route_enum::Route;
 
 impl Route {
     pub fn library(params: &[(&str, &str)]) -> Self {
