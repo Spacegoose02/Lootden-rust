@@ -23,7 +23,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 
 ### Web UI
 
-- [~] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), Profile, Updates, Downloads, Emulation, Requests, Wishlist, Game night, Family wall, Library Shelves, Family, Backlog and Stats tabs, Discover, the release calendar, News and videos, admins' alerts bell, store game pages (with journal, achievements, saves, Workshop, artwork), emulator and BIOS setup, in-browser play, Get the app, real URLs and keyboard/controller navigation, in the Rust web build. Not yet: tags and marks, the truck mod list and load order (they show "isn't in the new app yet"), favourites/hidden/tags, bulk edit, store games, the More menu's width fitting._
+- [~] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), Profile, Updates, Downloads, Emulation, Requests, Wishlist, Game night, Family wall, Library Shelves, Family, Backlog and Stats tabs, Discover, the release calendar, News and videos, admins' alerts bell, store game pages (with journal, achievements, saves, Workshop, artwork), emulator and BIOS setup, in-browser play, Get the app, real URLs and keyboard/controller navigation, in the Rust web build. Not yet: the truck mod list and load order (they show "isn't in the new app yet"), favourites/hidden/tags, bulk edit, store games, the More menu's width fitting._
 - [~] (Server done: `/api/games/:id/preview`; playing them is the UI's.) Video previews and attract mode: resting on a game in the library plays its trailer muted (from Steam, IGDB or RAWG), and its page shows the trailer.
 - [ ] Other languages: menus and the main pages in Spanish, French, German or Portuguese, picked per device under Settings, Appearance (the default follows the dev...
 - [ ] Install it as an app: on a phone or PC, Add to Home Screen or Install app in the browser menu.
@@ -418,12 +418,12 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### organize.ts
 
-- [ ] `GET /api/me/marks`
-- [ ] `GET /api/me/tags`
-- [ ] `PATCH /api/me/marks/:key`
-- [ ] `POST /api/me/marks/bulk`
-- [ ] `GET /api/me/export/library.json`
-- [ ] `GET /api/me/export/library.csv`
+- [x] `GET /api/me/marks`
+- [x] `GET /api/me/tags`
+- [x] `PATCH /api/me/marks/:key`
+- [x] `POST /api/me/marks/bulk`
+- [x] `GET /api/me/export/library.json`
+- [x] `GET /api/me/export/library.csv`
 - [x] `GET /api/backups`
 - [x] `PUT /api/backups/settings`
 - [x] `POST /api/backups`

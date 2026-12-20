@@ -108,6 +108,7 @@ pub fn is_admin(me: &Me) -> bool {
 /// The frame around every page.
 #[component]
 pub fn Shell() -> Element {
+    crate::marks::provide_marks();
     let me = use_me();
     let admin = is_admin(&me);
     let client = use_context::<Client>();

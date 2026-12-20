@@ -3,7 +3,7 @@
 //! downloads) and, for admins, Admin (what the entry is, metadata matching, overrides, artwork).
 //!
 //! The desktop app's Install button (download, unpack, install, play) comes in Phase 3. Not
-//! here yet: sessions, tags, manuals, trailers, store updates, saves, Send to PC,
+//! here yet: sessions, manuals, trailers, store updates, saves, Send to PC,
 //! streaming, deleting a game.
 
 use dioxus::prelude::*;
@@ -199,7 +199,10 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                     }
                     Badges { game: s.clone() }
                     if me.user.is_some() && !is_addon {
-                        crate::pages::shelves::ShelfButton { game_id: s.id.clone() }
+                        div { class: "inline wrap mark-row",
+                            crate::pages::shelves::ShelfButton { game_id: s.id.clone() }
+                            crate::marks::MarkButtons { game_key: s.id.clone() }
+                        }
                     }
                     if let Some(m) = &m {
                         if !m.age_ratings.is_empty() {
@@ -290,6 +293,7 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                             path: format!("/api/games/{}/achievements", encode_component(&s.id)),
                             journal_id: Some(s.id.clone()),
                         }
+                        crate::marks::TagsPanel { game_key: s.id.clone() }
                     }
                     if let Some(m) = m.filter(|m| !m.screenshots.is_empty()) {
                         section { class: "row",
