@@ -13,7 +13,7 @@ use lootden_shared::{GameDetail as Game, GameSummary, KindReason, SetupKind, TOG
 
 use crate::components::{Badges, Cover, EmptyState, LoadError, format_bytes};
 use crate::layout::{is_admin, use_me};
-use crate::{Nav, Query, Route};
+use crate::{Nav, Query, Route, Select};
 
 /// "v1.2 → v1.3", "v1.3" or "" for an update or DLC (UpdateActions.tsx `versionLabel`).
 pub(crate) fn package_version(g: &GameSummary) -> String {
@@ -166,7 +166,7 @@ pub fn GameDetail(id: String, query: Query) -> Element {
         article { class: "detail",
             div {
                 class: if g.background_url.is_some() { "detail-bg wide" } else { "detail-bg" },
-                style: art.map(|a| format!("background-image: url(\"{a}\")")),
+                style: art.map(|a| crate::components::art_style(&a)),
             }
             div { class: "detail-head",
                 Cover { id: s.id.clone(), title: s.title.clone(), cover_url: s.cover_url.clone(), background_url: g.background_url.clone(), hero: true }
@@ -460,32 +460,41 @@ fn PackageAdmin(game: Game, on_change: EventHandler<Game>) -> Element {
             div { class: "inline",
                 label {
                     "This is "
-                    select { onchange: move |e| save.call(serde_json::json!({ "kind": Some(e.value()).filter(|v| !v.is_empty()) })),
-                        option { value: "", selected: kind_value.is_empty(), "Automatic ({auto_kind})" }
-                        option { value: "game", selected: kind_value == "game", "A full game" }
-                        option { value: "update", selected: kind_value == "update", "An update" }
-                        option { value: "dlc", selected: kind_value == "dlc", "DLC" }
+                    Select {
+                        value: kind_value.to_string(),
+                        options: vec![
+                            (String::new(), format!("Automatic ({auto_kind})")),
+                            ("game".into(), "A full game".into()),
+                            ("update".into(), "An update".into()),
+                            ("dlc".into(), "DLC".into()),
+                        ],
+                        onchange: move |v: String| save.call(serde_json::json!({ "kind": Some(v).filter(|v| !v.is_empty()) })),
                     }
                 }
                 if is_addon {
                     label {
                         "for "
-                        select { onchange: move |e| save.call(serde_json::json!({ "baseGameId": Some(e.value()).filter(|v| !v.is_empty()) })),
-                            option { value: "", selected: base_value.is_empty(), "{auto_base}" }
-                            option { value: "none", selected: base_value == "none", "No game on the server" }
-                            for other in games.read().clone().unwrap_or_default() {
-                                option { key: "{other.id}", value: "{other.id}", selected: base_value == other.id, "{other.title}" }
-                            }
+                        Select {
+                            value: base_value.to_string(),
+                            options: [(String::new(), auto_base.to_string()), ("none".into(), "No game on the server".into())]
+                                .into_iter()
+                                .chain(games.read().clone().unwrap_or_default().into_iter().map(|o| (o.id, o.title)))
+                                .collect::<Vec<_>>(),
+                            onchange: move |v: String| save.call(serde_json::json!({ "baseGameId": Some(v).filter(|v| !v.is_empty()) })),
                         }
                     }
                 } else {
                     label {
                         "Files are "
-                        select { onchange: move |e| save.call(serde_json::json!({ "setup": Some(e.value()).filter(|v| !v.is_empty()) })),
-                            option { value: "", selected: setup_value.is_empty(), "Automatic ({auto_setup})" }
-                            option { value: "none", selected: setup_value == "none", "The game, ready to play" }
-                            option { value: "installer", selected: setup_value == "installer", "An installer" }
-                            option { value: "disc", selected: setup_value == "disc", "A disc image" }
+                        Select {
+                            value: setup_value.to_string(),
+                            options: vec![
+                                (String::new(), format!("Automatic ({auto_setup})")),
+                                ("none".into(), "The game, ready to play".into()),
+                                ("installer".into(), "An installer".into()),
+                                ("disc".into(), "A disc image".into()),
+                            ],
+                            onchange: move |v: String| save.call(serde_json::json!({ "setup": Some(v).filter(|v| !v.is_empty()) })),
                         }
                     }
                 }
@@ -695,28 +704,28 @@ fn AdminTools(game: Game, on_change: EventHandler<Game>) -> Element {
             div { class: "inline",
                 label {
                     "Kid-safe "
-                    select {
-                        onchange: move |e| {
-                            let v = e.value();
+                    Select {
+                        value: kid_value.to_string(),
+                        options: vec![(String::new(), format!("Automatic ({kid_auto})")), ("true".into(), "Yes".into()), ("false".into(), "No".into())],
+                        onchange: move |v: String| {
                             let kid = if v.is_empty() { serde_json::Value::Null } else { serde_json::Value::Bool(v == "true") };
                             run.call(("PATCH", String::new(), Some(serde_json::json!({ "kidSafe": kid }))))
                         },
-                        option { value: "", selected: kid_value.is_empty(), "Automatic ({kid_auto})" }
-                        option { value: "true", selected: kid_value == "true", "Yes" }
-                        option { value: "false", selected: kid_value == "false", "No" }
                     }
                 }
                 label {
                     "Controller "
-                    select {
-                        onchange: move |e| {
-                            let v = e.value();
+                    Select {
+                        value: ctl_value.to_string(),
+                        options: vec![
+                            (String::new(), format!("Automatic ({ctl_auto})")),
+                            ("full".into(), "Full".into()),
+                            ("partial".into(), "Partial".into()),
+                            ("none".into(), "None".into()),
+                        ],
+                        onchange: move |v: String| {
                             run.call(("PATCH", String::new(), Some(serde_json::json!({ "controllerSupport": if v.is_empty() { None } else { Some(v) } }))))
                         },
-                        option { value: "", selected: ctl_value.is_empty(), "Automatic ({ctl_auto})" }
-                        option { value: "full", selected: ctl_value == "full", "Full" }
-                        option { value: "partial", selected: ctl_value == "partial", "Partial" }
-                        option { value: "none", selected: ctl_value == "none", "None" }
                     }
                 }
             }

@@ -16,6 +16,7 @@ mod pages;
 mod passkeys;
 pub mod prefs;
 mod router;
+mod select;
 mod settings_ui;
 pub mod theme;
 
@@ -28,6 +29,7 @@ pub use login::{BrandLogo, Login, logo_svg};
 pub use nav::{Nav, NavKey, grid_columns_for_width, grid_columns_for_window};
 pub use prefs::{PrefStore, set_pref_store};
 pub use router::{Query, Route};
+pub use select::{Select, opts};
 pub use theme::Appearance;
 
 /// The web app's stylesheet, copied from packages/web/src (theme tokens, shell, cards, pages).

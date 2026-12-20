@@ -347,7 +347,7 @@ pub fn DiscoverGame(provider: String, id: String) -> Element {
     rsx! {
         article { class: "detail discover-game",
             if let Some(b) = bg {
-                div { class: "detail-bg wide", style: "background-image: url(\"{b}\")" }
+                div { class: "detail-bg wide", style: crate::components::art_style(&b) }
             }
             div { class: "detail-head",
                 match g["coverUrl"].as_str() {

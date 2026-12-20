@@ -12,6 +12,20 @@ use futures_util::StreamExt;
 use lootden_ui::{LootDen, Nav, NavKey};
 
 fn main() {
+    mark("main");
+    // A release build has no console, so a crash would leave no trace: keep the panic
+    // message beside the settings (`crash.log`) as well.
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        if let Some(file) = token_file().map(|f| f.with_file_name("crash.log")) {
+            if let Some(dir) = file.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let bt = std::backtrace::Backtrace::force_capture();
+            let _ = std::fs::write(&file, format!("{info}\n\n{bt}\n"));
+        }
+        default_hook(info);
+    }));
     let server = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "http://localhost:8080".into());
@@ -38,8 +52,29 @@ fn main() {
     let _guard = rt.enter();
     // The window title comes from here: the UI no longer sets one with `document::Title`
     // (the web CSP blocks it), and dioxus-native would otherwise call the window "Dioxus App".
-    let window = dioxus_native::WindowAttributes::default().with_title("LootDen");
+    // winit's default window (800x600) is below the web app's wide layout, and Settings'
+    // narrow layout draws badly in Blitz; start at a size the pages are made for.
+    let window = dioxus_native::WindowAttributes::default()
+        .with_title("LootDen")
+        .with_inner_size(dioxus_native::LogicalSize::new(1280.0, 820.0))
+        .with_min_inner_size(dioxus_native::LogicalSize::new(720.0, 480.0));
+    mark("launch");
     dioxus_native::launch_cfg(App, vec![], vec![Box::new(window)]);
+}
+
+/// Startup timing, for profiling: with `LOOTDEN_TIMING` set to a file, each step of the start
+/// (process start, launch, first render, each of the first frames) is appended to it with the
+/// milliseconds since `main`.
+fn mark(what: &str) {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    let start = *START.get_or_init(std::time::Instant::now);
+    if let Some(file) = std::env::var_os("LOOTDEN_TIMING") {
+        use std::io::Write;
+        let ms = start.elapsed().as_secs_f64() * 1000.0;
+        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
+            let _ = writeln!(f, "{ms:8.1} {what}");
+        }
+    }
 }
 
 static SERVER: std::sync::OnceLock<String> = std::sync::OnceLock::new();
@@ -133,11 +168,20 @@ const NATIVE_CSS: &str = include_str!("../assets/native.css");
 
 #[component]
 fn App() -> Element {
+    // The test driver can swap in another copy of native.css (`css <file>`) to try CSS fixes
+    // without a rebuild.
+    let css = use_context_provider(|| Signal::new(NATIVE_CSS.to_string()));
+    use_hook(|| mark("first render"));
     rsx! {
         LootDen {
-            style { {NATIVE_CSS} }
+            style { {css} }
             Gamepad {}
-            WindowWidth {}
+            if std::env::var_os("LOOTDEN_NO_PROBE").is_none() {
+                WindowWidth {}
+            }
+            if std::env::var_os("LOOTDEN_DRIVE").is_some() {
+                Driver {}
+            }
         }
     }
 }
@@ -188,6 +232,70 @@ fn Gamepad() -> Element {
     rsx! {}
 }
 
+/// A test driver for checking the app without a person at the PC: with `LOOTDEN_DRIVE` set
+/// to a file, the app reads commands from it every 200 ms and empties it. `go /library?view=list`
+/// opens a page; `css <file>` swaps in another native.css; `key down` (up, left, right, enter, back, lb, rb, lt, rt, y, r3, guide) presses
+/// as a controller would. Used by `scripts/drive-desktop.ps1`; off unless the variable is set.
+#[component]
+fn Driver() -> Element {
+    let nav = use_context::<Nav>();
+    let mut css = use_context::<Signal<String>>();
+    use_hook(move || {
+        let Some(file) = std::env::var_os("LOOTDEN_DRIVE").map(std::path::PathBuf::from) else {
+            return;
+        };
+        spawn(async move {
+            loop {
+                tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+                let Ok(text) = std::fs::read_to_string(&file) else {
+                    continue;
+                };
+                if text.trim().is_empty() {
+                    continue;
+                }
+                let _ = std::fs::write(&file, "");
+                for line in text.lines() {
+                    let (cmd, arg) = line.trim().split_once(' ').unwrap_or((line.trim(), ""));
+                    match cmd {
+                        "go" => nav.open(arg.trim()),
+                        "css" => {
+                            if let Ok(text) = std::fs::read_to_string(arg.trim()) {
+                                css.set(text);
+                            }
+                        }
+                        "key" => {
+                            if let Some(key) = drive_key(arg.trim()) {
+                                nav.press(key);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        });
+    });
+    rsx! {}
+}
+
+fn drive_key(name: &str) -> Option<NavKey> {
+    Some(match name {
+        "left" => NavKey::Left,
+        "right" => NavKey::Right,
+        "up" => NavKey::Up,
+        "down" => NavKey::Down,
+        "enter" | "a" => NavKey::Select,
+        "back" | "b" => NavKey::Back,
+        "y" => NavKey::SwitchZone,
+        "lb" => NavKey::PrevSection,
+        "rb" => NavKey::NextSection,
+        "lt" => NavKey::PrevTab,
+        "rt" => NavKey::NextTab,
+        "r3" => NavKey::Top,
+        "guide" => NavKey::Home,
+        _ => return None,
+    })
+}
+
 /// Reports the window's width to [`Nav`], because the native renderer doesn't send
 /// `onresize` (dioxus-native 0.7: "requires support in blitz"). A full-width, 1px-high
 /// `<canvas>` is drawn by a custom paint source, and Blitz tells that source the canvas's size
@@ -199,7 +307,11 @@ fn WindowWidth() -> Element {
         let (tx, rx) = futures_channel::mpsc::unbounded::<f64>();
         (tx, std::rc::Rc::new(std::cell::RefCell::new(Some(rx))))
     });
-    let source = dioxus_native::use_wgpu(move || WidthProbe { tx, last: 0.0 });
+    let source = dioxus_native::use_wgpu(move || WidthProbe {
+        tx,
+        last: 0.0,
+        frames: 0,
+    });
     use_hook(move || {
         let rx = rx.borrow_mut().take();
         if let Some(mut rx) = rx {
@@ -216,6 +328,7 @@ fn WindowWidth() -> Element {
 struct WidthProbe {
     tx: futures_channel::mpsc::UnboundedSender<f64>,
     last: f64,
+    frames: u32,
 }
 
 impl dioxus_native::CustomPaintSource for WidthProbe {
@@ -228,6 +341,10 @@ impl dioxus_native::CustomPaintSource for WidthProbe {
         _height: u32,
         scale: f64,
     ) -> Option<dioxus_native::TextureHandle> {
+        if self.frames < 60 {
+            self.frames += 1;
+            mark(&format!("frame {}", self.frames));
+        }
         let css_width = width as f64 / scale.max(0.01);
         if (css_width - self.last).abs() >= 1.0 {
             self.last = css_width;

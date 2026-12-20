@@ -13,7 +13,7 @@ use crate::components::format_bytes;
 use crate::layout::{is_admin, use_me};
 use crate::settings_ui::{Card, Field, Pill, Toggle};
 use crate::theme::{Appearance, AppearanceSettings};
-use crate::{Nav, Route};
+use crate::{Nav, Route, Select, opts};
 
 struct Section {
     id: &'static str,
@@ -600,14 +600,14 @@ fn Profiles(say: Say) -> Element {
                                 }
                                 "Kid"
                             }
-                            select {
+                            Select {
                                 aria_label: "Role",
+                                value: if u.role == Role::Admin { "admin" } else { "user" },
+                                options: opts([("user", "User"), ("admin", "Admin")]),
                                 onchange: {
                                     let update = update.clone();
-                                    move |e: FormEvent| update(u.id, json!({ "role": e.value() }), "Saved")
+                                    move |v: String| update(u.id, json!({ "role": v }), "Saved")
                                 },
-                                option { value: "user", selected: u.role == Role::User, "User" }
-                                option { value: "admin", selected: u.role == Role::Admin, "Admin" }
                             }
                             ConfirmButton {
                                 label: "Reset 2-step",
@@ -903,16 +903,17 @@ fn DownloadsSection(say: Say) -> Element {
             actions: rsx! { button { class: "primary", disabled: b, onclick: save_import, "Save" } },
             div { class: "field-grid",
                 Field { label: "When a download finishes",
-                    select { onchange: move |e| set("import.mode", Value::String(e.value())),
-                        for (val , label) in [("move", "Import it, then delete the download"), ("copy", "Copy it (keeps torrents seeding)"), ("off", "Leave it where it is")] {
-                            option { key: "{val}", value: "{val}", selected: s_at(&v, "import.mode") == val, "{label}" }
-                        }
+                    Select {
+                        value: s_at(&v, "import.mode").to_string(),
+                        options: opts([("move", "Import it, then delete the download"), ("copy", "Copy it (keeps torrents seeding)"), ("off", "Leave it where it is")]),
+                        onchange: move |x| set("import.mode", Value::String(x)),
                     }
                 }
                 Field { label: "Store the game as",
-                    select { onchange: move |e| set("import.tidy.repack", Value::String(e.value())),
-                        option { value: "zip", selected: s_at(&v, "import.tidy.repack") == "zip", "One zip, \"Title v1.2.zip\"" }
-                        option { value: "folder", selected: s_at(&v, "import.tidy.repack") == "folder", "A folder, \"Title v1.2\"" }
+                    Select {
+                        value: s_at(&v, "import.tidy.repack").to_string(),
+                        options: opts([("zip", "One zip, \"Title v1.2.zip\""), ("folder", "A folder, \"Title v1.2\"")]),
+                        onchange: move |x| set("import.tidy.repack", Value::String(x)),
                     }
                 }
             }

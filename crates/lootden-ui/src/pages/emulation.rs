@@ -9,7 +9,7 @@ use serde_json::Value;
 use crate::Route;
 use crate::components::{GameCard, format_bytes};
 use crate::layout::{is_admin, use_me};
-use crate::{Nav, Query};
+use crate::{Nav, Query, Select, opts};
 
 /// `GET /api/emulation` once per page.
 fn use_overview() -> Resource<Result<Value, String>> {
@@ -271,10 +271,11 @@ pub fn EmulationSystem(platform: String, query: Query) -> Element {
                     aria_label: "Search",
                     oninput: move |e| set("search", e.value()),
                 }
-                select { aria_label: "Sort", onchange: move |e| set2("sort", e.value()),
-                    for (v , label) in [("title", "Title"), ("added", "Recently added"), ("rating", "Rating")] {
-                        option { key: "{v}", value: "{v}", selected: sort == v, "{label}" }
-                    }
+                Select {
+                    aria_label: "Sort",
+                    value: sort.to_string(),
+                    options: opts([("title", "Title"), ("added", "Recently added"), ("rating", "Rating")]),
+                    onchange: move |v| set2("sort", v),
                 }
                 if admin {
                     button {

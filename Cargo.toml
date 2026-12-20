@@ -6,6 +6,10 @@ exclude = ["patches/*"]
 # Local fixes to upstream crates; see patches/README.md for why and when to drop each.
 [patch.crates-io]
 wgpu_context = { path = "patches/wgpu_context" }
+dioxus-native-dom = { path = "patches/dioxus-native-dom" }
+blitz-shell = { path = "patches/blitz-shell" }
+blitz-dom = { path = "patches/blitz-dom" }
+anyrender_vello = { path = "patches/anyrender_vello" }
 
 [workspace.package]
 version = "0.1.0"

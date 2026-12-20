@@ -11,6 +11,31 @@ use lootden_shared::{ControllerSupport, GameSummary, SetupKind, platform_info, t
 
 use crate::Route;
 
+/// The inline style of a page's art layer (`.hero-bg`, `.detail-bg`). The native renderer
+/// (Blitz) has no `filter` or `mask-image` and doesn't paint `::after` or an inset shadow
+/// over the image, so there the art is darkened and faded by a gradient drawn in the same
+/// background, above the picture (`--bg-35` and friends: the theme's background at that
+/// opacity, theme.rs).
+pub fn art_style(url: &str) -> String {
+    if crate::native_renderer() {
+        format!(
+            "background-image: linear-gradient(to bottom, var(--bg-35), var(--bg-60) 45%, var(--bg)), url(\"{url}\")"
+        )
+    } else {
+        format!("background-image: url(\"{url}\")")
+    }
+}
+
+/// The Featured banner's art: darkened the same on every theme, light ones included, as
+/// styles.css does with `brightness(0.55)`, because the banner's text is always white.
+pub fn banner_art_style(url: &str) -> String {
+    if crate::native_renderer() {
+        format!("background-image: linear-gradient(rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.5)), url(\"{url}\")")
+    } else {
+        format!("background-image: url(\"{url}\")")
+    }
+}
+
 /// "1.5 GB" (api.ts `formatBytes`).
 pub fn format_bytes(n: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];

@@ -10,9 +10,9 @@ use lootden_client::{Client, with_query};
 use lootden_shared::known_platforms;
 use serde_json::{Value, json};
 
-use crate::Route;
 use crate::components::{LoadError, RowSkeletons, format_bytes};
 use crate::layout::{is_admin, use_me};
+use crate::{Route, Select};
 
 fn s(v: &Value, k: &str) -> String {
     v[k].as_str().unwrap_or_default().to_string()
@@ -212,12 +212,13 @@ fn DownloadResults(results: Vec<Value>, busy: bool, act: Act) -> Element {
     rsx! {
         label { class: "inline small send-to",
             "Send to"
-            select { onchange: move |e| platform.set(e.value()),
-                for p in known_platforms() {
-                    option { key: "{p.id}", value: "{p.id}", selected: *platform.read() == p.id,
-                        if p.id == "pc" { "PC games" } else { "Emulation: {p.name}" }
-                    }
-                }
+            Select {
+                value: platform.read().clone(),
+                options: known_platforms()
+                    .iter()
+                    .map(|p| (p.id.to_string(), if p.id == "pc" { "PC games".to_string() } else { format!("Emulation: {}", p.name) }))
+                    .collect::<Vec<_>>(),
+                onchange: move |v| platform.set(v),
             }
         }
         if blocked > 0 {
@@ -595,14 +596,14 @@ fn DownloadsFolder(say: Signal<String>) -> Element {
                                     }
                                     if status != "imported" {
                                         span { class: "inline",
-                                            select {
+                                            Select {
                                                 aria_label: "Send to",
-                                                onchange: move |e| { choice.write().insert(n1.clone(), e.value()); },
-                                                for p in known_platforms() {
-                                                    option { key: "{p.id}", value: "{p.id}", selected: picked == p.id,
-                                                        if p.id == "pc" { "PC games" } else { "Emulation: {p.short}" }
-                                                    }
-                                                }
+                                                value: picked.to_string(),
+                                                options: known_platforms()
+                                                    .iter()
+                                                    .map(|p| (p.id.to_string(), if p.id == "pc" { "PC games".to_string() } else { format!("Emulation: {}", p.short) }))
+                                                    .collect::<Vec<_>>(),
+                                                onchange: move |v| { choice.write().insert(n1.clone(), v); },
                                             }
                                             button {
                                                 class: "primary",

@@ -16,6 +16,96 @@ below), the game page was made readable with desktop-only CSS, and startup is ~1
 [GPU test](#gpu-test-underwood-51-2026-12-19) below. The owner then tested the Xbox controller:
 it "works pretty good"; Down in a non-full-screen window moved diagonally, which is now fixed.
 
+## Workstream: Phase 4 desktop app (branch `phase-4-desktop`, Underwood-51)
+
+Native desktop app work on the GPU PC, in `C:\code\lootden-rust` (no other session uses this
+machine). Owns `crates/lootden-desktop`; touches `lootden-ui` only for native-renderer hooks
+(listed below, so the Phase 2 UI work knows about them).
+
+### Step 1 (2026-12-20): the desktop checks, fixes, startup and idle CPU
+
+Checked against `lootden-server --demo` on a scratch data folder (`C:\code\lootden-test`,
+port 8099, a test admin), release build, with the app's own test settings folder.
+
+**How to check the app without a person at the PC** (new):
+- `scripts/drive-desktop.ps1 -Token <api token> -Config <test folder>` starts the app with its
+  test driver on (`LOOTDEN_DRIVE`): write `go /library`, `key down` / `enter` / `back` / `lb` /
+  `rb` / `lt` / `rt` / `r3` / `guide`, or `css <file>` (swap native.css live, no rebuild) to the
+  drive file. Off unless the variable is set.
+- `scripts/click-desktop.ps1 -X -Y` posts a click to the window (client pixels) without moving
+  the mouse or taking the keyboard.
+- `scripts/measure-start.ps1` times the start (window, first content, page drawn) by
+  screenshots of the window only; `LOOTDEN_TIMING=<file>` makes the app log its own start
+  steps (main, first render, surface/renderer creation, the first 60 frames).
+- A release build has no console, so the app now writes panics to `crash.log` beside
+  `desktop.json`.
+
+Results of HANDOFF's checklist (Phase 2 UI, "To check on Underwood-51"):
+
+| Check | Result |
+| --- | --- |
+| 1. Home, Library, game page, Settings | Pass after fixes. **Selects**: Blitz has no `<select>` (drew every option's text in a row, never opened) → new `lootden_ui::Select` (select.rs): a plain `<select>` on the web, a button + list on the desktop; all 22 selects use it. Featured banner showed only its art → fixed. Logo drawn huge over the page → fixed. Game page art too bright → fixed. |
+| 2. Themes | Pass after fix: a light theme (Daylight) left the page dark navy with grey text, because `body` kept the default theme's variables; `.ld-root` now paints the page. Choice kept after a restart. Laser Grid, Terminal Green, C64 not clicked through yet. |
+| 3. Links, Back | Pass (top bar, section row, cards, Back through memory history). Note: `go /settings/appearance` while on Settings didn't switch the section (clicking the tab does). |
+| 4. Controller and keys | Pass via the driver: d-pad moves the `pad-focus` ring, A opens, B back, LT/RT tabs, LB/RB sections, R3 top. The page doesn't scroll to a selected card below the fold (Blitz gives no element positions; Step 4). Real controller not re-tested in this step. |
+| 5. Images | Pass: covers, backgrounds and screenshots load with `?token=`. |
+| 6. What Blitz draws wrongly | Added to native.css with a reason for each (below). |
+
+Fixes (native.css unless said):
+- **Crash 1**: opening a game page straight from Home crashed ("invalid key", dioxus-native-dom
+  `assign_node_id` dropping a node that had just been created under a reused id): patched
+  copy in `patches/dioxus-native-dom`.
+- **Crash 2**: with anything reading the accessibility tree (screen readers, UI Automation),
+  a click crashed accesskit ("Focused id is not in the node list"): `patches/blitz-shell`.
+- **Idle CPU ~70% of a core** (on `main` too): Blitz redrew every frame forever, because a
+  `<canvas>` (our width probe) counts as an animation and because the CSS animations of removed
+  elements (loading skeletons) were never forgotten: `patches/blitz-dom`. The Featured
+  banner's endless scan line is off on the desktop. Now ~0 ms CPU over 5 s idle on Home,
+  Library, a game page and Settings; working set ~350 MB (was ~535).
+- **Startup**: first frame ~0.72 s (was ~1.15 s), see the table below. `patches/wgpu_context`
+  now creates the wgpu instance with Vulkan alone on Windows when there is a Vulkan adapter.
+- **Window**: opens at 1280x820 (was winit's 800x600, below the pages' wide layout).
+- Featured banner: art drawn over the slide and tiled → kept under it, not tiled, darkened
+  black (`components::banner_art_style`, white text on every theme); only the current slide.
+- Art layers (`components::art_style`, game/store/discover pages): darkened and faded with a
+  gradient layered over the picture (Blitz has no `filter`/`mask-image`, doesn't paint
+  `::after` there).
+- The section row (Games, Emulation...) stays above the game page's art.
+- Logo: `BrandLogo` writes its size into the SVG on the desktop (Blitz sized `100%` from the
+  top bar).
+- A row's subtitle ran into its title (flex gap missing); symbols (▾, ▦, ☰) were empty boxes
+  (no symbol-font fallback): those elements get "Segoe UI Symbol" / Noto / DejaVu.
+- Drop-down lists are lifted above what follows (`.ld-select.open`, `.filters`).
+
+Start-up, Underwood-51 (release, `LOOTDEN_TIMING`, 3 runs each):
+
+| Step | Before | After |
+| --- | --- | --- |
+| `main` → first render | ~430 ms | ~380 ms |
+| GPU surface + device | ~700 ms | ~320 ms |
+| vello renderer (shaders) | ~10 ms | ~10 ms |
+| First frame | ~1.15 s | ~0.72 s |
+| Home drawn with covers (measure-start.ps1) | – | ~1.8 s |
+
+What's left in the start: Vulkan instance creation (~280 ms, loader and the PC's implicit
+layers), device creation (~320 ms), then the first `/api/me` + `/api/home` and the covers. With
+DX12 instead, vello's shaders take ~4.4 s to compile, so don't force it.
+
+`lootden-ui` changes (for the Phase 2 thread): `select.rs` (`Select`, `opts`) replacing every
+`select {}`; `components::art_style` / `banner_art_style`; `BrandLogo` size on native;
+`Nav::open(path)`. Web output is unchanged.
+
+Known problems left:
+- Settings at narrow widths (< ~1000 px): the section heading overlaps the tabs. The window now
+  opens wider.
+- `<details>` is always open and its marker is an empty box; inputs show no placeholder.
+- A drop-down doesn't close on a click outside it; it has no controller support yet (Step 4).
+- The Featured banner's blurb can contain `&quot;` from Steam's text (server side, web too).
+- Laser Grid, Terminal Green and C64 themes not clicked through yet.
+
+Next: Step 2, Install / Play / Uninstall / Update / Verify on game pages through
+`lootden-client::engine`, with the download queue and progress, play time, saves sync and kid
+time limits.
 ## Workstream: server-library (library management and leftovers, branch `server-library`)
 
 Workstream D of the parallel plan, worked in a cloud container (Linux). TS read from
@@ -1377,8 +1467,8 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 
 ## Known problems
 
-- Desktop start is ~1.8 s against a ~1 s target. Not profiled yet: the window itself takes ~1.5 s
-  to appear (wgpu device setup and parsing the full 127 KB stylesheet are the suspects).
+- Desktop start: profiled in Phase 4 step 1 (see that section): first frame ~0.72 s, Home with
+  covers ~1.8 s. Most of what is left is Vulkan instance and device creation.
 - Desktop game page: no blur and no soft fade at the bottom of the art; the art layer and
   `.detail::before` end in hard edges. Thin stray horizontal lines under "9 games", under each
   card's meta line and near the bottom of the page are still there (cause not found).
