@@ -212,6 +212,9 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                             p { class: "summary", "{sum}" }
                         }
                     }
+                    if crate::pages::play::plays_in_browser(&g) {
+                        crate::pages::play::PlayInBrowserButton { game: g.clone() }
+                    }
                     InstallPanel { game: g.clone() }
                 }
             }

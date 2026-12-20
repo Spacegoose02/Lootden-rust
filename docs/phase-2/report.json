@@ -92,7 +92,7 @@
   {
     "name": "web-theme-laser-grid",
     "path": "/",
-    "title": "Terraria",
+    "title": "Celeste",
     "errors": []
   },
   {
@@ -135,6 +135,24 @@
     "name": "web-emulation",
     "path": "/emulation",
     "title": "Emulation",
+    "errors": []
+  },
+  {
+    "name": "web-emulator-setup",
+    "path": "/emulation/setup",
+    "title": "Emulators and BIOS",
+    "errors": []
+  },
+  {
+    "name": "web-play-in-browser",
+    "path": "/play/ROM",
+    "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-store-game",
+    "path": "/store/gog/demo?title=Portal%202",
+    "title": "Portal 2",
     "errors": []
   },
   {

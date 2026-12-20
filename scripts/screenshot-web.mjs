@@ -52,6 +52,9 @@ const SHOTS = [
   { name: "web-updates", path: "/updates" },
   { name: "web-downloads", path: "/downloads" },
   { name: "web-emulation", path: "/emulation" },
+  { name: "web-emulator-setup", path: "/emulation/setup" },
+  { name: "web-play-in-browser", path: "/play/ROM" },
+  { name: "web-store-game", path: "/store/gog/demo?title=Portal%202" },
   { name: "web-requests", path: "/requests" },
   { name: "web-wishlist", path: "/wishlist" },
   { name: "web-game-night", path: "/game-night" },
@@ -142,6 +145,8 @@ async function main() {
   const login = await cdp.eval(`fetch('/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: ${JSON.stringify(user)}, password: ${JSON.stringify(password)} }) }).then(r => r.status)`);
   if (login !== 200) throw new Error(`sign-in answered ${login}`);
   const first = await cdp.eval(`fetch('/api/games?sort=rating&order=desc').then(r => r.json()).then(g => g[0]?.id ?? '')`);
+  // An emulated game, for the in-browser player.
+  const rom = await cdp.eval(`fetch('/api/games?platform=snes').then(r => r.json()).then(g => g[0]?.id ?? '')`);
   const me = await cdp.eval(`fetch('/api/me').then(r => r.json()).then(m => m.user?.id ?? m.role)`);
 
   const report = [];
@@ -153,7 +158,7 @@ async function main() {
       localStorage.setItem('gm-theme', ${JSON.stringify(shot.theme ?? "wavelength")});
       ${shot.view ? `localStorage.setItem('lootden.view.${me}.library', ${JSON.stringify(JSON.stringify(shot.view))});` : `localStorage.removeItem('lootden.view.${me}.library');`}
     })()`);
-    await go(base + shot.path.replace("FIRST", first));
+    await go(base + shot.path.replace("FIRST", first).replace("ROM", rom));
     await settle();
     for (const key of shot.keys ?? []) {
       const code = { ArrowDown: 40, ArrowUp: 38, ArrowLeft: 37, ArrowRight: 39 }[key] ?? 0;

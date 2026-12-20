@@ -8,6 +8,7 @@ use std::fmt;
 use dioxus::prelude::*;
 
 use crate::layout::Shell;
+use crate::pages::device::{Handheld, WebBrowser};
 use crate::pages::discover::{Calendar, Discover, DiscoverGame};
 use crate::pages::downloads::Downloads;
 use crate::pages::emulation::{Emulation, EmulationSystem};
@@ -17,9 +18,12 @@ use crate::pages::home::Home;
 use crate::pages::library::Library;
 use crate::pages::news::News;
 use crate::pages::not_yet::NotYet;
+use crate::pages::play::PlayInBrowser;
 use crate::pages::profile::Profile;
 use crate::pages::requests::Requests;
 use crate::pages::settings::{Settings, SettingsIndex};
+use crate::pages::setup::EmulatorSetup;
+use crate::pages::store::StoreGame;
 use crate::pages::updates::Updates;
 use crate::pages::wall::FamilyWall;
 use crate::pages::wishlist::Wishlist;
@@ -44,6 +48,8 @@ mod route_enum {
             GameDetail { id: String, query: Query },
             #[route("/emulation")]
             Emulation {},
+            #[route("/emulation/setup")]
+            EmulatorSetup {},
             #[route("/emulation/:platform?:..query")]
             EmulationSystem { platform: String, query: Query },
             #[route("/game-night")]
@@ -62,8 +68,16 @@ mod route_enum {
             DiscoverGame { provider: String, id: String },
             #[route("/calendar")]
             Calendar {},
+            #[route("/play/:id")]
+            PlayInBrowser { id: String },
+            #[route("/handheld")]
+            Handheld {},
+            #[route("/browser")]
+            WebBrowser {},
             #[route("/news")]
             News {},
+            #[route("/store/:addon/:id?:..query")]
+            StoreGame { addon: String, id: String, query: Query },
             #[route("/updates")]
             Updates {},
             #[route("/profile")]
@@ -227,6 +241,12 @@ mod tests {
         );
         assert_eq!(Route::from_path("/library?tab=all"), Route::library(&[("tab", "all")]));
         assert!(matches!(Route::from_path("/apps"), Route::NotYet { .. }));
+        assert_eq!(Route::from_path("/emulation/setup"), Route::EmulatorSetup {});
+        assert!(matches!(
+            Route::from_path("/emulation/snes"),
+            Route::EmulationSystem { .. }
+        ));
+        assert!(matches!(Route::from_path("/store/steam/620"), Route::StoreGame { .. }));
         assert_eq!(
             Route::library(&[("tab", "all"), ("sort", "added")]).to_string(),
             "/library?sort=added&tab=all"
