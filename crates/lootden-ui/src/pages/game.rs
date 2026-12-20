@@ -94,6 +94,11 @@ pub fn GameDetail(id: String, query: Query) -> Element {
         }
     }));
     let mut tab = use_signal(|| query.get("tab").unwrap_or("overview").to_string());
+    crate::bandit::use_helper_game(
+        game.read()
+            .as_ref()
+            .map(|g| crate::bandit::HelperGame::library(&g.summary.id, &g.summary.title)),
+    );
     let nav = use_context::<Nav>();
     use_effect(move || nav.set_rows(Vec::new()));
 

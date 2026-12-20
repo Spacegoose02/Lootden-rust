@@ -116,6 +116,7 @@ pub fn Profile() -> Element {
                     Link { class: "button secondary", to: Route::Settings { section: "controller".into() }, "Controller & handheld" }
                 }
             }
+            crate::bandit::BanditProfileCard {}
             section { class: "panel profile-card",
                 img { src: client.url(&avatar_url(&user.avatar)), alt: "", width: 112, height: 112, class: "avatar" }
                 div {

@@ -9,7 +9,9 @@ repository.workspace = true
 
 [dependencies]
 lootden-shared.workspace = true
-reqwest.workspace = true
+# stream: Bandit's answers arrive piece by piece.
+reqwest = { workspace = true, features = ["stream"] }
+futures-util = "0.3"
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -25,7 +27,6 @@ axum.workspace = true
 base64 = "0.22"
 hmac = "0.12"
 sha2 = "0.10"
-futures-util = "0.3"
 jiff = "0.2"
 
 [dev-dependencies]

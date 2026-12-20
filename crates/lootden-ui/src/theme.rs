@@ -392,14 +392,15 @@ pub fn native_stylesheet(css: &str) -> String {
         .replace("html[data-", ".ld-root[data-")
 }
 
-/// Settings, You, Appearance (ControllerSettings.tsx `AppearanceSettings`): the banner size and
-/// the theme picker, and video previews. Language comes with i18n.
+/// Settings, You, Appearance (ControllerSettings.tsx `AppearanceSettings`): the language, video
+/// previews, the banner size and the theme picker.
 #[component]
 pub fn AppearanceSettings() -> Element {
     let look = use_context::<Appearance>();
     let poster = look.poster.read().clone();
     let current = theme(&look.theme.read()).name;
     rsx! {
+        LanguageCard {}
         crate::preview::MediaSettings {}
         crate::settings_ui::Card {
             title: "Banner and poster size",
@@ -418,6 +419,34 @@ pub fn AppearanceSettings() -> Element {
             }
         }
         ThemePicker {}
+    }
+}
+
+/// The language for this device (ControllerSettings.tsx, the Language card).
+#[component]
+fn LanguageCard() -> Element {
+    use crate::i18n::{LANGUAGES, language, set_language, t};
+    let lang = language();
+    let device = LANGUAGES
+        .iter()
+        .find(|(c, _)| *c == lang.current)
+        .map(|(_, n)| *n)
+        .unwrap_or("English");
+    let same = t("Same as this device");
+    rsx! {
+        crate::settings_ui::Card {
+            title: t("Language"),
+            description: t("Menus and buttons in this language, on this device. Game descriptions stay as the stores write them."),
+            select {
+                aria_label: t("Language"),
+                value: lang.picked,
+                onchange: move |e| set_language(&e.value()),
+                option { value: "", selected: lang.picked.is_empty(), "{same} ({device})" }
+                for (code , name) in LANGUAGES.iter().copied() {
+                    option { key: "{code}", value: code, selected: lang.picked == code, "{name}" }
+                }
+            }
+        }
     }
 }
 
