@@ -93,7 +93,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 ### Bandit (AI helper)
 
-- [~] _(Server done, branch `bandit`: settings, per-person switches and limits, budget, usage, streaming chat, web search, actions, and his answers in the Dendrop chat channel. Web panel done too: corner chat, Profile switch, Settings and usage. Left: a browser check, compare-servers on ai-base, and controller X.)_ Bandit, an AI gaming helper (a raccoon, of course) in the corner of every page: tips and hints for the game you're looking at, with kid-safe answers on kid p...
+- [x] _(Rust: server and web panel. Browser-checked against a stand-in API (`ANTHROPIC_BASE_URL`, screenshots `docs/phase-2/web-bandit-*.png`); compare-servers matches the TS server on every GET route. Controller X belongs to the desktop thread.)_ Bandit, an AI gaming helper (a raccoon, of course) in the corner of every page: tips and hints for the game you're looking at, with kid-safe answers on kid p...
 
 ### Chat, smart home and alerts
 

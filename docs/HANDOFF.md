@@ -852,6 +852,16 @@ For the server routes the emulation and family workstreams merged into main:
   input. Settings, Appearance has the Video previews toggle and the attract mode choice
   (`gm-media-prefs`, as TS). Off when the system asks for reduced motion, and off on the
   desktop renderer (no video or frames in Blitz).
+- **Bandit checks** (after PRs #31/#32): the server now reads `ANTHROPIC_BASE_URL`, as the TS
+  server's Anthropic SDK does, so a stand-in API can answer for screenshots. Screenshots:
+  `docs/phase-2/web-bandit-settings-no-key.png` ("Needs a key", no corner button:
+  `web-bandit-hidden-no-key.png`), `web-bandit-settings.png` and `web-bandit-chat.png` (with a
+  key, answering). Fixed: sending a typed question panicked (`text.peek()` in `send.call(...)`'s
+  argument stayed borrowed while `send` emptied `text`), which killed the page and let the form
+  reload it. The web build now prints panics to the console (`main.rs`). compare-servers has
+  Bandit's GET routes (`/api/me/helper`, `/api/helper/settings`, `/api/helper/usage`,
+  `/api/users/:id/helper`, a missing user): 240 requests, no problems. `screenshot-web.mjs`
+  shots can now click, type and wait (`steps`).
 
 To check on Underwood-51 (native desktop, needs the GPU):
 

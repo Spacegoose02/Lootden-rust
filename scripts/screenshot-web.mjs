@@ -69,6 +69,10 @@ const SHOTS = [
   { name: "web-discover", path: "/discover" },
   { name: "web-calendar", path: "/calendar" },
   // Keyboard: three presses of the right arrow and two down from the library, with the selection box.
+  // Bandit: Settings without a key (and with one, run against ANTHROPIC_BASE_URL pointing at a
+  // stand-in API), and the corner chat answering on a game's page.
+  { name: "web-bandit-settings", path: "/settings/helper" },
+  { name: "web-bandit-chat", path: "/games/FIRST", steps: [{ click: ".bandit-fab" }, { wait: 600 }, { click: ".bandit-form textarea" }, { text: "How do I beat the Mantis Lords?" }, { click: ".bandit-form button.primary" }, { wait: 3000 }] },
   { name: "web-keyboard-nav", path: "/library", view: { mode: "grid", group: "none" }, keys: ["ArrowDown", "ArrowDown", "ArrowDown", "ArrowRight", "ArrowRight", "ArrowDown"] },
 ];
 
@@ -170,6 +174,12 @@ async function main() {
       await sleep(250);
     }
     if (shot.keys) await sleep(600);
+    // Steps: click an element (by selector), type text into the focused one, or wait.
+    for (const step of shot.steps ?? []) {
+      if (step.click) await cdp.eval(`document.querySelector(${JSON.stringify(step.click)})?.click(), document.querySelector(${JSON.stringify(step.click)})?.focus()`);
+      if (step.text) await cdp.send("Input.insertText", { text: step.text });
+      await sleep(step.wait ?? 250);
+    }
     const { data } = await cdp.send("Page.captureScreenshot", { format: "png" });
     writeFileSync(path.join(out, `${shot.name}.png`), Buffer.from(data, "base64"));
     const errors = cdp.events

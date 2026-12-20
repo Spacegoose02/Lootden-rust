@@ -8,6 +8,8 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use dioxus::prelude::*;
+
+use crate::i18n::{t, t_with};
 use lootden_client::Client;
 #[cfg(feature = "web")]
 use lootden_shared::{GameSummary, PackageKind};
@@ -394,7 +396,7 @@ fn Attract() -> Element {
         });
     });
     rsx! {
-        div { class: "attract", role: "dialog", aria_label: "Attract mode",
+        div { class: "attract", role: "dialog", aria_label: t("Attract mode"),
             if let Some(g) = game {
                 {
                     let cover = g.cover_url.as_deref().map(|u| client.url(u)).unwrap_or_default();
@@ -434,7 +436,7 @@ fn Attract() -> Element {
                     }
                 }
             }
-            p { class: "attract-hint", "Press any button" }
+            p { class: "attract-hint", {t("Press any button")} }
         }
     }
 }
@@ -451,22 +453,22 @@ pub fn MediaSettings() -> Element {
     let p = *prefs.read();
     rsx! {
         Card {
-            title: "Video previews",
-            description: "Play a game's trailer, muted, when you rest on it in the library.",
+            title: t("Video previews"),
+            description: t("Play a game's trailer, muted, when you rest on it in the library."),
             Toggle {
                 checked: p.previews,
-                label: "Video previews",
+                label: t("Video previews"),
                 onchange: move |v| save(MediaPrefs { previews: v, ..p }),
             }
             Field {
-                label: "Attract mode",
-                hint: "When the app sits idle with a controller, show trailers from the library until someone presses a button.",
+                label: t("Attract mode"),
+                hint: t("When the app sits idle with a controller, show trailers from the library until someone presses a button."),
                 select {
                     value: "{p.attract_minutes}",
                     onchange: move |e| save(MediaPrefs { attract_minutes: e.value().parse().unwrap_or(5), ..p }),
                     for n in ATTRACT_CHOICES {
                         option { key: "{n}", value: "{n}", selected: n == p.attract_minutes,
-                            if n == 0 { "Off" } else { "After {n} minutes" }
+                            if n == 0 { {t("Off")} } else { {t_with("After {n} minutes", &[("n", &n)])} }
                         }
                     }
                 }
