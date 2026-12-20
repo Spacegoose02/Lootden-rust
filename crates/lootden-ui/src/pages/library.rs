@@ -17,7 +17,7 @@ use crate::components::{
     format_playtime,
 };
 use crate::layout::use_me;
-use crate::{Nav, Query, Route, prefs};
+use crate::{Nav, Query, Route, Select, opts, prefs};
 
 const SORTS: &[(&str, &str)] = &[
     ("title", "Title"),
@@ -111,13 +111,11 @@ pub fn ViewPicker(prefs: ViewPrefs, onchange: Callback<(Option<String>, Option<S
                     }
                 }
             }
-            select {
+            Select {
                 aria_label: "Group",
-                value: "{prefs.group}",
-                onchange: move |e| onchange.call((None, Some(e.value()))),
-                for (g , label) in GROUPS.iter().copied() {
-                    option { key: "{g}", value: "{g}", selected: prefs.group == g, "{label}" }
-                }
+                value: prefs.group.to_string(),
+                options: opts(GROUPS.iter().copied()),
+                onchange: move |v| onchange.call((None, Some(v))),
             }
         }
     }
@@ -539,43 +537,56 @@ fn AllGames(query: Query) -> Element {
                 oninput: move |e| set("search")(e.value()),
             }
             if platforms.len() > 1 {
-                select {
+                Select {
                     aria_label: "System",
-                    onchange: move |e| { let v = e.value(); set("system")(if v == "pc" { String::new() } else { v }) },
-                    option { value: "pc", selected: system == "pc", "PC" }
-                    option { value: "all", selected: system == "all", "All systems" }
-                    for p in platforms.iter().filter(|p| p.id != "pc") {
-                        option { key: "{p.id}", value: "{p.id}", selected: system == p.id, "{platform_info(&p.id).name} ({p.count})" }
-                    }
+                    value: system.to_string(),
+                    options: opts([("pc", "PC"), ("all", "All systems")])
+                        .into_iter()
+                        .chain(
+                            platforms
+                                .iter()
+                                .filter(|p| p.id != "pc")
+                                .map(|p| (p.id.clone(), format!("{} ({})", platform_info(&p.id).name, p.count))),
+                        )
+                        .collect::<Vec<_>>(),
+                    onchange: move |v: String| set("system")(if v == "pc" { String::new() } else { v }),
                 }
             }
-            select { aria_label: "Genre", onchange: move |e| set("genre")(e.value()),
-                option { value: "", selected: q.str("genre").is_empty(), "All genres" }
-                for g in genres.iter() {
-                    option { key: "{g.name}", value: "{g.name}", selected: q.str("genre") == g.name, "{g.name} ({g.count})" }
-                }
+            Select {
+                aria_label: "Genre",
+                value: q.str("genre").to_string(),
+                options: opts([("", "All genres")])
+                    .into_iter()
+                    .chain(genres.iter().map(|g| (g.name.clone(), format!("{} ({})", g.name, g.count))))
+                    .collect::<Vec<_>>(),
+                onchange: move |v| set("genre")(v),
             }
-            select { aria_label: "Controller support", onchange: move |e| set("controller")(e.value()),
-                for (v , label) in [("", "Any input"), ("any", "Full or partial controller support"), ("full", "Full controller support"), ("partial", "Partial controller support")] {
-                    option { key: "{v}", value: "{v}", selected: q.str("controller") == v, "{label}" }
-                }
+            Select {
+                aria_label: "Controller support",
+                value: q.str("controller").to_string(),
+                options: opts([("", "Any input"), ("any", "Full or partial controller support"), ("full", "Full controller support"), ("partial", "Partial controller support")]),
+                onchange: move |v| set("controller")(v),
             }
-            select { aria_label: "Format", onchange: move |e| set("format")(e.value()),
-                for (v , label) in [("", "Any format"), ("setup", "Installers and disc images"), ("folder", "Ready game folders"), ("packed", "Archives")] {
-                    option { key: "{v}", value: "{v}", selected: q.str("format") == v, "{label}" }
-                }
+            Select {
+                aria_label: "Format",
+                value: q.str("format").to_string(),
+                options: opts([("", "Any format"), ("setup", "Installers and disc images"), ("folder", "Ready game folders"), ("packed", "Archives")]),
+                onchange: move |v| set("format")(v),
             }
-            select { aria_label: "Play together", onchange: move |e| set("together")(e.value()),
-                option { value: "", selected: q.str("together").is_empty(), "Any players" }
-                option { value: "any", selected: q.str("together") == "any", "👥 Play together" }
-                for t in TOGETHER_TAGS.iter().copied() {
-                    option { key: "{t}", value: "{t}", selected: q.str("together") == t, "👥 {together_label(t)}" }
-                }
+            Select {
+                aria_label: "Play together",
+                value: q.str("together").to_string(),
+                options: opts([("", "Any players"), ("any", "👥 Play together")])
+                    .into_iter()
+                    .chain(TOGETHER_TAGS.iter().map(|t| (t.to_string(), format!("👥 {}", together_label(t)))))
+                    .collect::<Vec<_>>(),
+                onchange: move |v| set("together")(v),
             }
-            select { aria_label: "Sort", onchange: move |e| set("sort")(e.value()),
-                for (v , label) in SORTS.iter().copied() {
-                    option { key: "{v}", value: "{v}", selected: sort == v, "{label}" }
-                }
+            Select {
+                aria_label: "Sort",
+                value: sort.to_string(),
+                options: opts(SORTS.iter().copied()),
+                onchange: move |v| set("sort")(v),
             }
             if !tags.is_empty() {
                 select { aria_label: "Tag", onchange: move |e| set("tag")(e.value()),
@@ -743,17 +754,21 @@ fn InstalledGames() -> Element {
         div { class: "filters panel",
             input { r#type: "search", placeholder: "Search installed games", value: "{search}", aria_label: "Search", oninput: move |e| search.set(e.value()) }
             if platforms.len() > 1 {
-                select { aria_label: "System", onchange: move |e| platform.set(e.value()),
-                    option { value: "", "All systems" }
-                    for p in platforms.iter() {
-                        option { key: "{p}", value: "{p}", "{platform_info(p).name}" }
-                    }
+                Select {
+                    aria_label: "System",
+                    value: platform.read().clone(),
+                    options: opts([("", "All systems")])
+                        .into_iter()
+                        .chain(platforms.iter().map(|p| (p.to_string(), platform_info(p).name.to_string())))
+                        .collect::<Vec<_>>(),
+                    onchange: move |v| platform.set(v),
                 }
             }
-            select { aria_label: "Sort", onchange: move |e| sort.set(e.value()),
-                for (v , label) in [("played", "Recently played"), ("installed", "Recently installed"), ("title", "Title"), ("playtime", "Most played"), ("size", "Size")] {
-                    option { key: "{v}", value: "{v}", selected: *sort.read() == v, "{label}" }
-                }
+            Select {
+                aria_label: "Sort",
+                value: sort.read().clone(),
+                options: opts([("played", "Recently played"), ("installed", "Recently installed"), ("title", "Title"), ("playtime", "Most played"), ("size", "Size")]),
+                onchange: move |v| sort.set(v),
             }
             div { class: "segmented", role: "radiogroup", aria_label: "Layout",
                 for (m , label) in [("grid", "▦ Tiles"), ("list", "☰ List")] {
