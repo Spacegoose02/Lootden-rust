@@ -55,8 +55,28 @@ integrations.ts; D takes the import virus scan (`/api/scans*`, the import hold) 
   `shareDlc` is now there.
 - Not ported: live page updates when a job moves on (TS `onChange`, no live.ts yet).
 
-Next: milestone 2 (HowLongToBeat, release calendar, store details, Steam update notes),
-milestone 3 (Download Manager for file-host links, virus scan before import).
+### Milestone 2: release calendar, Discover, HowLongToBeat, Steam update notes
+
+- `src/discover/calendar.rs` (news/calendar.ts): upcoming and recent releases from IGDB, then
+  RAWG, then Steam's store search (no keys needed), six-hour caches (`reset()` when settings
+  change), game pages via `metadata::details::game_info`, library games marked by title.
+- `src/discover/hltb.rs` (metadata/hltb.ts): HowLongToBeat finds its search endpoint in the
+  site's scripts (falls back to the known ones), sends the init token and honeypot pair, caches a
+  day; IGDB's `game_time_to_beats` is the fallback. `Hours` serializes like a JS number.
+- `src/discover/mod.rs`: `/api/calendar`, `/api/calendar/entries` (POST, DELETE `:id`),
+  `/api/discover`, `/api/discover/game/:provider/:id`, `/api/discover/search`,
+  `/api/games/:id/time-to-beat` (HowLongToBeat unless connectors `hltb.enabled` is false) and
+  `/api/games/:id/updates` (workstream C's `news::GameUpdates`).
+- `metadata::metadata_search_all` also returns the sources that failed (Discover search says
+  "No game source answered: ...").
+- Tests: `tests/discover.rs` ports hltb.test.ts, discover.test.ts (minus the YouTube rows) and
+  the calendar half of wishlist.test.ts.
+- Known difference: TS's cached calendar answers carry a stray `at` field (the cache time);
+  Rust leaves it out. Nothing reads it.
+
+Next: milestone 3 (gaming videos `/api/videos*` and free games `/api/discover/free*`, which
+workstream B handed over), milestone 4 (Download Manager for file-host links, virus scan before
+import).
 
 ## Workstream: server-family (family and social server routes)
 
