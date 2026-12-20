@@ -333,25 +333,34 @@ async fn approve(
     state.approve_request(num_id(&id)).await.map(Json)
 }
 
+impl AppState {
+    /// Declines a request, with an optional reason (from the Requests page or a chat button).
+    pub async fn decline_request(&self, id: i64, reason: Option<Value>) -> Result<GameRequest, AppError> {
+        let done = self
+            .with_db(move |c, lib| {
+                raw(c, id)?;
+                c.execute(
+                    "UPDATE game_requests SET state = 'declined', reason = ?, decided_at = ? WHERE id = ?",
+                    params![clip(reason.as_ref(), 300), now(), id],
+                )?;
+                Ok(get_one(c, lib, id)?.expect("listed"))
+            })
+            .await?;
+        self.request_decided(&done);
+        Ok(done)
+    }
+}
+
 async fn decline(
     State(state): State<AppState>,
     _: Admin,
     Path(id): Path<String>,
     Body(b): Body,
 ) -> Result<Json<GameRequest>, AppError> {
-    let id = num_id(&id);
-    let done = state
-        .with_db(move |c, lib| {
-            raw(c, id)?;
-            c.execute(
-                "UPDATE game_requests SET state = 'declined', reason = ?, decided_at = ? WHERE id = ?",
-                params![clip(b.get("reason"), 300), now(), id],
-            )?;
-            Ok(get_one(c, lib, id)?.expect("listed"))
-        })
-        .await?;
-    state.request_decided(&done);
-    Ok(Json(done))
+    state
+        .decline_request(num_id(&id), b.get("reason").cloned())
+        .await
+        .map(Json)
 }
 
 async fn remove_route(

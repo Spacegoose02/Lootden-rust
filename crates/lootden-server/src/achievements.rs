@@ -204,7 +204,33 @@ pub fn connected(c: &Connection, vault: &crate::mfa::Vault, user_id: i64) -> rus
     Ok(out)
 }
 
-fn store(c: &Connection, user_id: i64, a: &GameAchievements, link: Option<&str>) -> rusqlite::Result<()> {
+/// Caches a lookup. Answers the achievements that weren't unlocked the last time this game was
+/// looked up (none on the first look, so connecting an account doesn't announce old unlocks).
+fn store(
+    c: &Connection,
+    user_id: i64,
+    a: &GameAchievements,
+    link: Option<&str>,
+) -> rusqlite::Result<Vec<GameAchievement>> {
+    let fresh = match cached(c, user_id, &a.source, &a.source_id)? {
+        Some(before) => {
+            let had: std::collections::HashSet<String> = serde_json::from_str::<GameAchievements>(&before.data)
+                .map(|b| {
+                    b.items
+                        .into_iter()
+                        .filter(|i| i.unlocked_at.is_some())
+                        .map(|i| i.id)
+                        .collect()
+                })
+                .unwrap_or_default();
+            a.items
+                .iter()
+                .filter(|i| i.unlocked_at.is_some() && !had.contains(&i.id))
+                .cloned()
+                .collect()
+        }
+        None => Vec::new(),
+    };
     let last = a.items.iter().filter_map(|i| i.unlocked_at.clone()).max();
     c.execute(
         "INSERT INTO achievement_cache (user_id, source, source_id, title, link, data, unlocked, total, last_unlocked_at, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -223,7 +249,7 @@ fn store(c: &Connection, user_id: i64, a: &GameAchievements, link: Option<&str>)
             a.fetched_at
         ],
     )?;
-    Ok(())
+    Ok(fresh)
 }
 
 type Loaded = Result<Option<GameAchievements>, String>;
@@ -270,9 +296,13 @@ impl AppState {
         match load.await {
             Ok(Some(a)) => {
                 let (a2, link) = (a.clone(), link.map(String::from));
-                let _ = self
+                let fresh = self
                     .with_db(move |c, _| Ok(store(c, user_id, &a2, link.as_deref())?))
-                    .await;
+                    .await
+                    .unwrap_or_default();
+                if !fresh.is_empty() {
+                    self.achievements_unlocked(user_id, &a, fresh).await;
+                }
                 Ok(Some(a))
             }
             Ok(None) => Ok(None),
@@ -281,6 +311,37 @@ impl AppState {
                 None => Err(e),
             },
         }
+    }
+
+    /// Achievements that weren't unlocked at the last look: the rare ones (10% of players or
+    /// fewer) go to the family chat.
+    async fn achievements_unlocked(&self, user_id: i64, game: &GameAchievements, fresh: Vec<GameAchievement>) {
+        let rare: Vec<(String, Option<f64>)> = fresh
+            .into_iter()
+            .filter(|a| a.rarity.is_some_and(|r| r <= 10.0))
+            .map(|a| (a.name, a.rarity))
+            .collect();
+        if rare.is_empty() {
+            return;
+        }
+        let title = game.title.to_lowercase();
+        let Ok(Some((user, kid_safe))) = self
+            .with_db(move |c, lib| {
+                let Some(user) = users::by_id(c, user_id)? else {
+                    return Ok(None);
+                };
+                let kid_safe = lib
+                    .list(c, &Default::default())?
+                    .iter()
+                    .any(|g| g.title.to_lowercase() == title && g.kid_safe == Some(true));
+                Ok(Some((user, kid_safe)))
+            })
+            .await
+        else {
+            return;
+        };
+        self.chat_achievements(&user.display_name, user.kid_mode, &game.title, &rare, kid_safe)
+            .await;
     }
 
     // ---- Steam --------------------------------------------------------------------------

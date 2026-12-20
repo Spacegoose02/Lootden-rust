@@ -63,6 +63,8 @@ async fn main() -> anyhow::Result<()> {
     });
 
     spawn_family_timers(state.clone());
+    let chat = state.clone();
+    tokio::spawn(async move { chat.chat_restart().await });
 
     let router = app(state, config.web_dir.as_deref());
     let addr = format!("{}:{}", config.host, config.port);

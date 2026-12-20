@@ -8,6 +8,7 @@ pub mod auth;
 mod auth_routes;
 pub mod avatars;
 pub mod backups;
+pub mod chat;
 pub mod config;
 pub mod db;
 pub mod demo;
@@ -102,6 +103,8 @@ pub struct AppState {
     pub presence: Arc<presence::Presence>,
     /// The Den Duty link's sync state (its last answer lives in a TEMP table, see `denduty`).
     pub denduty: Arc<denduty::DenDuty>,
+    /// The Dendrop chat link: its gateway connection and open invites.
+    pub chat: Arc<chat::ChatLink>,
     /// Emulation: recomp downloads, ROM check progress, arcade races.
     pub emulation: Arc<emulation::Emulation>,
     /// Ludusavi's list of where PC games keep their saves.
@@ -121,7 +124,7 @@ impl AppState {
         let live = settings::Live::load(&conn, config)?;
         let meta = metadata::MetadataService::new(fetch.clone(), &live.get(), &config.data_dir);
         emulation::bios::refile(&conn);
-        Ok(Self {
+        let state = Self {
             ludusavi: Arc::new(saves::ludusavi::LudusaviManifest::new(&config.data_dir, fetch.clone())),
             emulation: Arc::new(emulation::Emulation::new(config, fetch)),
             metadata: Arc::new(meta),
@@ -142,8 +145,11 @@ impl AppState {
             wishlist: Default::default(),
             presence: Default::default(),
             denduty: Default::default(),
+            chat: Default::default(),
             scan_lock: Arc::new(tokio::sync::Mutex::new(())),
-        })
+        };
+        state.alerts.listen(|st, a| st.chat_on_alert(a));
+        Ok(state)
     }
 
     /// Runs CPU-heavy work (password hashing) on a blocking thread, without the database.
@@ -206,6 +212,7 @@ impl AppState {
         if self.config.metadata_auto {
             self.queue_missing(self.library.all_scanned(), false).await?;
         }
+        self.chat_scanned().await;
         Ok(())
     }
 }
@@ -232,6 +239,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(denduty::routes())
         .merge(gamenight::routes())
         .merge(achievements::routes())
+        .merge(chat::routes())
         .merge(emulation::routes())
         .merge(saves::routes())
         .merge(workshop::routes())
