@@ -8,6 +8,7 @@
 
 mod alerts;
 mod components;
+pub mod i18n;
 mod layout;
 mod live;
 mod login;
@@ -26,6 +27,7 @@ use std::sync::OnceLock;
 use dioxus::prelude::*;
 use lootden_client::{Client, Me};
 
+pub use i18n::{t, t_with};
 pub use login::{BrandLogo, Login, logo_svg};
 pub use nav::{Nav, NavKey, grid_columns_for_width, grid_columns_for_window};
 pub use prefs::{PrefStore, set_pref_store};
@@ -158,6 +160,7 @@ fn stylesheets() -> &'static [String; 4] {
 /// The whole interface. `children` render alongside it (the desktop app's controller bridge).
 #[component]
 pub fn LootDen(children: Element) -> Element {
+    use_hook(i18n::init);
     let client = use_context_provider(client);
     let look = use_context_provider(Appearance::load);
     let nav = use_context_provider(Nav::new);
