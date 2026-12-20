@@ -9,8 +9,11 @@ pub mod exeversion;
 pub mod extractor;
 pub mod installed;
 pub mod installer;
+pub mod launchactions;
+pub mod launcher;
 pub mod queue;
 pub mod rate;
+pub mod saves;
 pub mod throttle;
 pub mod verify;
 

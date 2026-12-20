@@ -11,6 +11,4 @@ repository.workspace = true
 fancy-regex = "0.14"
 icu_collator = "2.4.1"
 serde.workspace = true
-
-[dev-dependencies]
 serde_json.workspace = true

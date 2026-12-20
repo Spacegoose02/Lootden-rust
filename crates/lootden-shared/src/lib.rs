@@ -7,6 +7,7 @@
 
 pub mod archives;
 pub mod collate;
+pub mod launch;
 pub mod links;
 pub mod packages;
 pub mod platforms;

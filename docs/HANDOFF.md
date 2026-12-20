@@ -565,10 +565,29 @@ Milestone 1 (2026-12-20): install, verify, repair, uninstall.
 - Not yet: PS3 licence download after install (emulation workstream), `stats`/`rescan` CLI
   commands (Phase 2 is adding `library_stats`; reuse it).
 
-Next (milestones 2 and 3): launcher (find the exe, launch and track, process tree), launch
-actions, play time and offline allowance, saves and save slots (server save routes are workstream
-C's), `lootden play`, `backup`, `restore`; then updates/DLC (`apply`, `undo-update`), prepare
-(installers, disc images), peer copy between PCs, and the end-to-end demo game run on Windows.
+Milestone 2 (2026-12-20): play and saves.
+
+- `lootden-shared::launch` ports shared/launch.ts (launch steps, actions, profiles, checks,
+  `split_args`, the same JSON). `engine::launcher` (find the exe as TS scores it, remember it,
+  list processes: PowerShell `Get-Process` on Windows, `/proc` elsewhere; `processes_in`;
+  `launch_and_track`: Wine/Proton runner hook off Windows, keeps timing while anything runs
+  from the game's folders, a `Signal` closes it all), `engine::launchactions` (run steps,
+  wait, close by name, track an action with a grace period for slow launchers, suspend and
+  resume processes), `engine::saves` (expand `%VARS%`, `{game}`, `~` and `*`; zip and upload,
+  download and restore keeping the old folder; save slots for people sharing one Windows
+  account). Paths in launch steps are handled as text for the target system (`Os`), so the
+  TS tests with Linux paths run on Windows too.
+- CLI: `play [--exe] [--dir]` (reports play time), `saves`, `backup`, `restore [--id]`.
+- Checked on ai-base against `lootden-server --demo`: login, install Celeste, `play --exe
+  play.cmd` (a stand-in program; demo games are 4-byte placeholders), verify, `GET
+  /api/me/games` shows the install and 5 s of play time, uninstall.
+- Waiting on other workstreams: the server's save routes (workstream C) for `backup`/`restore`
+  end to end, and the family types (`Allowance`, `PlayLimits`, workstream B) for play-time
+  limits (`playtime.ts`: offline allowance and the watcher that warns and closes the game).
+  Emulated games (`play` refuses them) come with emulation.
+
+Next (milestone 3): updates/DLC (`apply`, `undo-update`), prepare (installers, disc images,
+Inno Setup), peer copy between PCs, then play time limits once the family types land.
 
 ## Owner decisions
 
