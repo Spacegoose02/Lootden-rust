@@ -75,6 +75,16 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
+    // Update checks 10 minutes after start, then daily.
+    let versions = state.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(10 * 60)).await;
+        loop {
+            lootden_server::versions::run(&versions, 24).await;
+            tokio::time::sleep(Duration::from_secs(24 * 3600)).await;
+        }
+    });
+
     let router = app(state, config.web_dir.as_deref());
     let addr = format!("{}:{}", config.host, config.port);
     let listener = tokio::net::TcpListener::bind(&addr)

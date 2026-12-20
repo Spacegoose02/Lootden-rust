@@ -1,5 +1,5 @@
 //! News feeds: ported from the TS server's test/news.test.ts (the parser half is a unit test in
-//! `news.rs`).
+//! `newsfeeds.rs`).
 
 mod family_support;
 

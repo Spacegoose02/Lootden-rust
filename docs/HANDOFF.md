@@ -16,6 +16,48 @@ below), the game page was made readable with desktop-only CSS, and startup is ~1
 [GPU test](#gpu-test-underwood-51-2026-12-19) below. The owner then tested the Xbox controller:
 it "works pretty good"; Down in a non-full-screen window moved diagonally, which is now fixed.
 
+## Workstream: server-library (library management and leftovers, branch `server-library`)
+
+Workstream D of the parallel plan, worked in a cloud container (Linux). TS read from
+Spacegoose02/lootden `main` at 5957aa6. Split agreed with workstream C: C keeps the store version
+check (`/api/updates`, `/api/games/:id/version`, the "Updates available" Home row), NexusMods and
+integrations.ts; D takes the import virus scan (`/api/scans*`, the import hold) and
+`/api/games/:id/time-to-beat`, and reuses C's `news.rs` (Steam news) for `/api/games/:id/updates`.
+
+### Milestone 1 (2026-12-20): uploads from PCs, library refresh, DLC sharing, peeks, delete
+
+- `src/manage/mod.rs` (routes/games.ts): `PUT /api/games/:id/prepared` (one shot) and the parts
+  upload (`GET`/`PUT .../prepared/parts/:upload`, `POST .../finish`) into
+  `<games>/.lootden-upload-<id>.part` (409 on a gap, truncated back on a failed part, stale
+  parts removed after a day), `finish_prepared` (`<Title> v<version>.zip`, numbered when the
+  name is taken), `replace_game` (old copy to `.replaced/<ms>-<source>`, overrides, metadata,
+  play history, saves and shelves carried to the new id), `retire`, `delete_game`
+  (`DELETE /api/games/:id`, `.deleted/` or `?permanent=true`), `finish_dlc` (into the DLC
+  folder as `<Game> DLC - <names>.zip`, matched to its game). The ticket header is
+  `x-lootden-ticket`; a ticket lets any signed-in PC upload for that one job.
+- `src/manage/jobs.rs` (catalog/refresh.ts + dlcshare.ts): refresh candidates (PCs with a newer
+  copy, from `presence::copies_by_pc`), refresh jobs (the admin may give the version), DLC
+  candidates (`presence::dlc_by_pc`, `package_names_dlc`) and shares. Jobs are in memory
+  (`AppState::pc_uploads`), fail after a day waiting and are dropped after a week, as TS.
+  Commands go out through `Presence::send` (`ToPc::RefreshCopy` / `ToPc::ShareDlc`).
+- `Library::refresh_plan` (updates up to the PC's version and older full copies; needs the new
+  `Views::lookalikes`), `Library::mark_setup`.
+- `src/peek.rs` (catalog/peek.ts): after each scan, packed PC games' archives are listed with
+  7-Zip (`7z l -slt -ba -p`), three at a time, results in `archive_peeks`; `apply_peeks` reuses
+  them on the next scan. `AppState::archives_checked()` waits for it (tests). No 7-Zip: skipped.
+- Shared types in `lootden-shared::presence`: `RefreshCandidate`, `RefreshJob`, `DlcCandidate`,
+  `DlcShareJob`, `JobState`. `AppError::message()` gives an error's text.
+- Tests: `tests/manage.rs` ports prepare.test.ts (minus `setupKindOf`, already in shared),
+  refresh.test.ts and dlcshare.test.ts. The peek test needs 7-Zip on the PATH (CI's runners
+  have it) and builds its zips with `harness::make_zip`.
+- Save paths (`PUT /api/games/:id/save-path`) were already ported by workstream C.
+- For the client workstream: the server side of `prepareGame` / `uploadInstalledFolder` and
+  `shareDlc` is now there.
+- Not ported: live page updates when a job moves on (TS `onChange`, no live.ts yet).
+
+Next: milestone 2 (HowLongToBeat, release calendar, store details, Steam update notes),
+milestone 3 (Download Manager for file-host links, virus scan before import).
+
 ## Workstream: server-family (family and social server routes)
 
 Branch `server-family`, worked in a cloud container (Linux), not on ai-base. Ports the TS routes
@@ -145,11 +187,11 @@ Discord integration.
   subscriptions in `push_subscriptions`, devices dropped on 404/410. Admins get wanted alerts
   (an `alerts.listen` hook); `request_decided` and `time_decided` now push to the person who
   asked.
-- `news.rs` (news/service.ts + routes/news.ts): feeds in the `news_feeds` setting, RSS 2.0 and
+- `newsfeeds.rs` (news/service.ts + routes/news.ts): feeds in the `news_feeds` setting, RSS 2.0 and
   Atom (reusing the wishlist feed helpers), RFC 822 dates through `jiff::fmt::rfc2822`, a
   30-minute cache per AppState, feed errors listed beside the items.
 - Tests: `tests/push.rs` (push.test.ts, plus a declined request reaching the kid's phone),
-  `tests/news.rs`, and the parser test in `news.rs`.
+  `tests/news.rs`, and the parser test in `newsfeeds.rs` (`news.rs` is the Steam news of `news/updates.ts`, from workstream C).
 
 All section B routes are now `[x]` in PARITY.md.
 
@@ -283,10 +325,28 @@ commit. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
   live events yet, so they don't. `sync_all` runs from main.rs 10 minutes after start, then every
   12 hours, as the TS index.ts does.
 
-**Next:** milestone 3, part 3, now that workstream B's wishlist, presence and alerts are on
-main: wishlist prices (`/api/wishlist/prices*`, `/api/wishlist/:id/target`), Home
-Assistant/MQTT, power, Discord, `/api/alerts`, the save-failed alert through `alerts.rs`, and
-the remaining extras.ts routes.
+### Milestone 3, part 3a (alerts, journal, update checks, mods): done
+
+- `src/extras.rs`: `/api/alerts`, `/read`, `/test` (Apprise), the journal (`/api/games/:id/journal`,
+  entries; store games as `store:<addon>:<id>`), `/api/backlog`, `/api/backlog/roulette`,
+  `/api/stats/library`. Port of `users/journal.ts` and those parts of `routes/extras.ts`.
+- Saves: a failed backup now sends the "saveFailed" alert (`state.notify`).
+- `src/news.rs`: Steam's news feed (`GameUpdates::for_steam_app`, 3-hour cache at
+  `AppState::news`, `steam_markup_to_text`). Workstream D reuses it for `/api/games/:id/updates`.
+- `src/versions.rs`: the update check (`news/version-check.ts`): itch.io upload notes, GOG's
+  installer version, Steam patch notes; `/api/updates`, `GET`/`POST /api/games/:id/version`;
+  "updates" alert when a game newly falls behind; daily pass from main.rs (10 minutes after
+  start, then every 24 hours). Home's "Updates available" row is back for admins.
+- `src/nexus.rs`: NexusMods trending mods and the key test (`news/nexus.ts`).
+- Tests: `tests/extras.rs`, `tests/versions.rs`, `tests/nexus.rs`, unit tests in each module.
+- Known gap: the journal's onStatus hook (posting "finished" to chat and Discord when a game
+  becomes done or completed) waits for the chat/Discord port.
+- Split agreed with workstream D: D takes virus scans (`/api/scans*`, the import hold) and
+  time to beat; C keeps the rest of extras.ts and integrations.ts.
+
+**Next:** milestone 3, part 3b: integrations.ts (wishlist prices through ITAD
+`/api/wishlist/prices*` and `/api/wishlist/:id/target`, Home Assistant/MQTT and power,
+Discord), then the journal's "finished" hook.
 
 ## Workstream: Phase 2 UI
 

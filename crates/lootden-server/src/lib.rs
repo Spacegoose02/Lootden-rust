@@ -16,6 +16,7 @@ pub mod denduty;
 pub mod disk;
 pub mod downloads;
 pub mod emulation;
+pub mod extras;
 pub mod family;
 pub mod family_gate;
 pub mod files;
@@ -25,11 +26,15 @@ pub mod http;
 pub mod images;
 pub mod integrations;
 pub mod library;
+pub mod manage;
 pub mod media;
 pub mod metadata;
 pub mod mfa;
 pub mod news;
+pub mod newsfeeds;
+pub mod nexus;
 pub mod oidc;
+pub mod peek;
 pub mod presence;
 pub mod push;
 pub mod requests;
@@ -46,6 +51,7 @@ pub mod truckmods;
 pub mod upload;
 mod user_routes;
 pub mod users;
+pub mod versions;
 pub mod webauthn;
 pub mod wishlist;
 pub mod workshop;
@@ -113,20 +119,32 @@ pub struct AppState {
     /// Web Push: the VAPID keys.
     pub push: Arc<push::Push>,
     /// News feeds' last downloads.
-    pub news: Arc<news::News>,
+    pub news_feeds: Arc<newsfeeds::News>,
     /// Emulation: recomp downloads, ROM check progress, arcade races.
     pub emulation: Arc<emulation::Emulation>,
     /// Ludusavi's list of where PC games keep their saves.
     pub ludusavi: Arc<saves::ludusavi::LudusaviManifest>,
+    /// Library refreshes and DLC shares that PCs were asked to upload.
+    pub pc_uploads: Arc<manage::jobs::PcUploads>,
     pub previews: Arc<media::Previews>,
     pub compat: Arc<integrations::compat::Compat>,
     /// Library add-ons in use, syncs in flight, Steam sign-ins and store game matches.
     pub addons: Arc<addons::accounts::Addons>,
     /// Roblox posters, made once per game.
     pub roblox: Arc<roblox::poster::Posters>,
+    /// Steam news, cached per game.
+    pub news: Arc<news::GameUpdates>,
+    /// NexusMods' game list and trending mods, cached.
+    pub nexus: Arc<nexus::Nexus>,
+    /// One update-check pass at a time.
+    pub version_run: Arc<tokio::sync::Mutex<()>>,
     /// One scan at a time; callers that arrive during a scan wait for the next one.
     scan_lock: Arc<tokio::sync::Mutex<()>>,
+    /// The look inside packed games' archives after the last scan (see `peek`).
+    peeking: Arc<Mutex<Option<Peeking>>>,
 }
+
+type Peeking = futures_util::future::Shared<futures_util::future::BoxFuture<'static, ()>>;
 
 impl AppState {
     /// Fails only when the secret key file can't be read or made in the data folder.
@@ -148,6 +166,9 @@ impl AppState {
             compat: Default::default(),
             addons: Default::default(),
             roblox: Default::default(),
+            news: Default::default(),
+            nexus: Default::default(),
+            version_run: Default::default(),
             emulation: Arc::new(emulation::Emulation::new(config, fetch)),
             metadata: Arc::new(meta),
             downloads: Default::default(),
@@ -169,8 +190,10 @@ impl AppState {
             denduty: Default::default(),
             chat: Default::default(),
             push: Default::default(),
-            news: Default::default(),
+            news_feeds: Default::default(),
+            pc_uploads: Default::default(),
             scan_lock: Arc::new(tokio::sync::Mutex::new(())),
+            peeking: Default::default(),
         };
         state.alerts.listen(|st, a| st.push_on_alert(a));
         state.alerts.listen(|st, a| st.chat_on_alert(a));
@@ -234,6 +257,7 @@ impl AppState {
             .map_err(|e| AppError::Internal(e.into()))?
             .map_err(|e| AppError::Internal(e.into()))?;
         self.with_db(move |c, lib| Ok(lib.apply(c, games, ms)?)).await?;
+        self.peek_archives();
         if self.config.metadata_auto {
             self.queue_missing(self.library.all_scanned(), false).await?;
         }
@@ -261,7 +285,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(wishlist::routes())
         .merge(presence::routes())
         .merge(push::routes())
-        .merge(news::routes())
+        .merge(newsfeeds::routes())
         .merge(screenshots::routes())
         .merge(denduty::routes())
         .merge(gamenight::routes())
@@ -275,10 +299,17 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(integrations::routes())
         .merge(addons::routes::routes())
         .merge(roblox::routes())
+        .merge(versions::routes())
+        .merge(nexus::routes())
+        .merge(extras::routes())
         .merge(truckmods::routes())
+        .merge(manage::routes())
         .route("/api/games", get(list_games))
         .route("/api/home", get(home::home))
-        .route("/api/games/{id}", get(get_game).patch(patch_game))
+        .route(
+            "/api/games/{id}",
+            get(get_game).patch(patch_game).delete(manage::delete_game),
+        )
         .route("/api/games/{id}/package", put(put_package))
         .route("/api/games/{id}/cover", get(|s, w, p| image(s, w, p, "cover")))
         .route(
