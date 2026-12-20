@@ -87,7 +87,26 @@ commit. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
 - Known differences: the harness capitalises display names ("Wife", not "wife"), so tests
   check those; `PATCH /api/truck-mods/:id` with a bad id answers 400 "Mod not found" as TS does.
 
-**Next:** milestone 3: add-ons and store games (full registry, Steam sign-in), Roblox,
+**Milestone 3, part 1 (media and compat), done:**
+
+- `src/media.rs`: manuals (PDFs among a game's files, not inside archives, plus one an admin
+  uploads to `<data>/manuals/<id>.pdf`), served inline; `GET /api/games/:id/preview` with the
+  trailer remembered a day per game (`AppState::previews`, failures too, 2000 at most).
+- `src/metadata/details.rs`: `game_info(sources, fetch, provider, id)`, the TS `gameInfo` for
+  IGDB, RAWG and Steam (shared `gameinfo.rs`: `GameListing`, `GameInfo`, `Trailer`,
+  `GameManual`). Discover and store-game pages can use it. `Igdb::post` and `Rawg::get` are
+  now `pub(crate)` for it.
+- `src/integrations/compat.rs`: ProtonDB and Steam Deck badges cached a week in
+  `compat_cache`, one lookup per app at a time (`AppState::compat`); a source that fails keeps
+  the last answer.
+- Tests: `tests/media.rs`, `tests/integrations.rs` (the compat part).
+
+**Next:** milestone 3, part 2: add-ons and store games (the rest of `addons/registry.ts`:
+list/connect/sync/disconnect with the guarded fetch, the ten add-ons in `addons/*.ts`,
+`addons/details.ts` for store-game pages and artwork, Steam sign-in), then Roblox
+(`roblox/catalog.ts`, `poster.ts`). Port `addons.test.ts` and `store-games.test.ts` with them.
+Then part 3, once workstream B's wishlist, presence and alerts are on main: wishlist prices,
+Home Assistant/MQTT, Discord and the extras routes. Earlier plan, for reference: add-ons and store games (full registry, Steam sign-in), Roblox,
 integrations (compat/ProtonDB, prices, Home Assistant/MQTT, Discord), media (manuals,
 previews) and extras minus the wishlist routes. `/api/alerts` and the save-failed alert go on
 workstream B's `alerts.rs` once it is on main.
