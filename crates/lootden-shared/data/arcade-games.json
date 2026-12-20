@@ -1,0 +1,32 @@
+[
+  {
+    "profile": "Daytona3NSE",
+    "title": "Daytona Championship USA New Season Edition",
+    "match": "daytona.*(championship|usa|3).*(nse|new season)|daytona\\s*3\\s*nse",
+    "wheel": true,
+    "link": {
+      "maxCabinets": 8,
+      "testMenu": [
+        "Press Test to open the test menu.",
+        "Go to NETWORK SETTINGS and set CABINET ID to this PC's number.",
+        "Set TOTAL LINKED CABINETS to the number of PCs racing.",
+        "Confirm and let the game restart. Do this once on each PC."
+      ]
+    }
+  },
+  {
+    "profile": "Daytona3",
+    "title": "Daytona Championship USA",
+    "match": "daytona.*championship|daytona\\s*(usa\\s*)?3\\b|^daytona3$",
+    "wheel": true,
+    "link": {
+      "maxCabinets": 8,
+      "testMenu": [
+        "Press Test to open the test menu.",
+        "Go to NETWORK SETTINGS and set CABINET ID to this PC's number.",
+        "Set TOTAL LINKED CABINETS to the number of PCs racing.",
+        "Confirm and let the game restart. Do this once on each PC."
+      ]
+    }
+  }
+]

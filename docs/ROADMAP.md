@@ -43,9 +43,9 @@ this file tracks phases.
 
 ## Phase 3. Client and CLI (4 to 6 weeks)
 
-- [ ] Downloads with resume, unpack zip/7z/rar, installers and disc images
-- [ ] Install, update, verify and repair, launch, play time, saves
-- [ ] CLI parity with the TS `lootden` CLI
+- [~] Downloads with resume, unpack zip/7z/rar, installers and disc images (resume, unpack, queue, speed limit done; installers and disc images next)
+- [~] Install, update, verify and repair, launch, play time, saves (install, verify, repair, uninstall done)
+- [~] CLI parity with the TS `lootden` CLI
 
 ## Phase 4. Desktop app (3 to 5 weeks)
 
@@ -55,6 +55,7 @@ this file tracks phases.
 ## Phase 5. Parity (2 to 4 months)
 
 - [ ] Emulation, family features, requests, mods, achievements, integrations, Bandit, and the rest of the TS FEATURES.md (see PARITY.md)
+- [~] Server parity, workstream C (emulation, saves, add-ons; branch `server-emulation`): milestone 1 done (emulation, arcade, recomps, ROM checks, BIOS, PS2 in the browser, PS3 licences); milestone 2 done (save sync with Ludusavi and PCGamingWiki paths, Steam Workshop, Stardew mods, truck mods and the truck mod list)
 
 ## Switch-over
 

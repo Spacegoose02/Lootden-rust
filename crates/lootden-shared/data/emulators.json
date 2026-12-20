@@ -1,0 +1,217 @@
+[
+  {
+    "id": "retroarch",
+    "name": "RetroArch",
+    "homepage": "https://www.retroarch.com/",
+    "platforms": [
+      "nes",
+      "snes",
+      "n64",
+      "gb",
+      "gbc",
+      "gba",
+      "nds",
+      "psp",
+      "gamecube",
+      "wii",
+      "genesis",
+      "saturn",
+      "dreamcast"
+    ],
+    "saveSync": true,
+    "bios": [
+      {
+        "id": "saturn",
+        "label": "Sega Saturn BIOS",
+        "match": "^(sega_101|mpr-17933)\\.bin$",
+        "examples": [
+          "sega_101.bin",
+          "mpr-17933.bin"
+        ],
+        "required": true,
+        "folder": "system",
+        "platform": "saturn"
+      },
+      {
+        "id": "dreamcast",
+        "label": "Dreamcast boot ROM (optional, improves compatibility)",
+        "match": "^dc_(boot|flash)\\.bin$",
+        "examples": [
+          "dc_boot.bin",
+          "dc_flash.bin"
+        ],
+        "required": false,
+        "folder": "system/dc",
+        "platform": "dreamcast"
+      },
+      {
+        "id": "nds",
+        "label": "Nintendo DS BIOS and firmware (optional)",
+        "match": "^(bios7|bios9|firmware)\\.bin$",
+        "examples": [
+          "bios7.bin",
+          "bios9.bin",
+          "firmware.bin"
+        ],
+        "required": false,
+        "folder": "system",
+        "platform": "nds"
+      }
+    ],
+    "note": "Each system uses a RetroArch core, downloaded from the libretro buildbot the first time you play it."
+  },
+  {
+    "id": "duckstation",
+    "name": "DuckStation",
+    "homepage": "https://www.duckstation.org/",
+    "platforms": [
+      "ps1"
+    ],
+    "saveSync": true,
+    "bios": [
+      {
+        "id": "ps1",
+        "label": "PlayStation BIOS",
+        "match": "^(scph-?\\d{3,4}[a-z]?|ps-?\\d{2}[a-z]?|psxonpsp660|ps1_rom)\\.bin$",
+        "examples": [
+          "scph5501.bin",
+          "scph1001.bin",
+          "scph7502.bin"
+        ],
+        "required": true,
+        "folder": "bios"
+      }
+    ]
+  },
+  {
+    "id": "pcsx2",
+    "name": "PCSX2",
+    "homepage": "https://pcsx2.net/",
+    "platforms": [
+      "ps2"
+    ],
+    "saveSync": true,
+    "bios": [
+      {
+        "id": "ps2",
+        "label": "PlayStation 2 BIOS",
+        "match": "^(?!xbox|mcpx|complex|evox)(scph|ps2|dtl|.*bios).*\\.(bin|rom0)$",
+        "examples": [
+          "SCPH-70012_BIOS_V12_USA_200.BIN",
+          "ps2-0230a-20080220.bin"
+        ],
+        "required": true,
+        "folder": "bios"
+      }
+    ],
+    "note": "PCSX2 keeps every game on one memory card, so the newest card wins when you switch PCs."
+  },
+  {
+    "id": "rpcs3",
+    "name": "RPCS3",
+    "homepage": "https://rpcs3.net/",
+    "platforms": [
+      "ps3"
+    ],
+    "saveSync": true,
+    "bios": [
+      {
+        "id": "ps3fw",
+        "label": "PS3 system software (firmware)",
+        "match": "^ps3updat\\.pup$",
+        "examples": [
+          "PS3UPDAT.PUP"
+        ],
+        "required": true,
+        "folder": "firmware",
+        "officialUrl": "https://www.playstation.com/en-us/support/hardware/ps3/system-software/"
+      }
+    ],
+    "note": "PS3 games need to be decrypted folders (with PS3_GAME/USRDIR/EBOOT.BIN) or ISOs."
+  },
+  {
+    "id": "xemu",
+    "name": "xemu",
+    "homepage": "https://xemu.app/",
+    "platforms": [
+      "xbox"
+    ],
+    "saveSync": false,
+    "bios": [
+      {
+        "id": "mcpx",
+        "label": "Xbox MCPX boot ROM",
+        "match": "^mcpx_?1\\.0\\.bin$",
+        "examples": [
+          "mcpx_1.0.bin"
+        ],
+        "required": true,
+        "folder": "bios"
+      },
+      {
+        "id": "flash",
+        "label": "Xbox flash BIOS",
+        "match": "^(complex|xbox_?bios|evox|4627|5838|5713).*\\.bin$",
+        "examples": [
+          "Complex_4627.bin"
+        ],
+        "required": true,
+        "folder": "bios"
+      },
+      {
+        "id": "hdd",
+        "label": "Xbox hard drive image",
+        "match": "^xbox_hdd\\.qcow2$",
+        "examples": [
+          "xbox_hdd.qcow2"
+        ],
+        "required": true,
+        "folder": "bios",
+        "autoFetch": true
+      }
+    ],
+    "note": "Xbox saves live inside the hard drive image, so they stay on each PC for now."
+  },
+  {
+    "id": "eden",
+    "name": "Eden",
+    "homepage": "https://eden-emu.dev/",
+    "platforms": [
+      "switch"
+    ],
+    "saveSync": true,
+    "bios": [
+      {
+        "id": "prodkeys",
+        "label": "Switch keys (prod.keys)",
+        "match": "^prod\\.keys$",
+        "examples": [
+          "prod.keys"
+        ],
+        "required": true,
+        "folder": "keys"
+      },
+      {
+        "id": "titlekeys",
+        "label": "Switch title keys (title.keys, optional)",
+        "match": "^title\\.keys$",
+        "examples": [
+          "title.keys"
+        ],
+        "required": false,
+        "folder": "keys"
+      },
+      {
+        "id": "switchfw",
+        "label": "Switch firmware (most games need it)",
+        "match": "^(?!.*(ps3|xbox)).*firmware.*\\.zip$",
+        "examples": [
+          "Firmware 20.1.0.zip"
+        ],
+        "required": false,
+        "folder": "firmware"
+      }
+    ],
+    "note": "Keys and firmware come from your own Switch (Lockpick and TegraExplorer dump them). Updates and DLC that came with a game install from Eden's File menu, Install files to NAND."
+  }
+]

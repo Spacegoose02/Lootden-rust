@@ -311,6 +311,55 @@ pub fn compare_version(a: &str, b: &str) -> std::cmp::Ordering {
     std::cmp::Ordering::Equal
 }
 
+/// Whether an exe's version is numbered like another version: the first two numbers have to
+/// match ("1.0.141.13368" against "1.0.141.3207"). Many games stamp something unrelated on
+/// their exe ("1.0.0.0" on a game the library calls v2.3).
+fn same_scheme(exe: &str, other: &str) -> bool {
+    fn head(v: &str) -> Vec<i64> {
+        let v = if v.len() >= 5 && v[..5].eq_ignore_ascii_case("build") {
+            v[5..].trim_start()
+        } else {
+            v
+        };
+        v.split(['.', '_', '-']).take(2).map(parse_int).collect()
+    }
+    head(exe) == head(other)
+}
+
+/// The version a copy of a game is really at, for checking an update against it (TS
+/// `effectiveVersion`): what LootDen recorded (or, when the manifest lost it, the newest
+/// version an applied update recorded), or the executable's own version when that's newer than
+/// both what LootDen knows and what the update expects, and numbered the same way. Answers
+/// (version, whether it came from the exe).
+pub fn effective_version(
+    version: Option<&str>,
+    exe_version: Option<&str>,
+    applied: &[Option<&str>],
+    update: Option<(Option<&str>, Option<&str>)>,
+) -> (Option<String>, bool) {
+    let recorded = version
+        .filter(|v| !v.is_empty())
+        .or_else(|| applied.iter().rev().flatten().find(|v| !v.is_empty()).copied());
+    let (u_version, u_from) = update.unwrap_or((None, None));
+    let keep = (recorded.map(String::from), false);
+    let Some(exe) = exe_version.filter(|v| !v.is_empty()) else {
+        return keep;
+    };
+    let Some(known) = recorded.or(u_from).or(u_version) else {
+        return keep;
+    };
+    if !same_scheme(exe, known) {
+        return keep;
+    }
+    if recorded.is_some_and(|r| compare_version(exe, r).is_le()) {
+        return keep;
+    }
+    if u_from.is_some_and(|f| compare_version(exe, f).is_lt()) {
+        return keep;
+    }
+    (Some(exe.to_string()), true)
+}
+
 /// JavaScript's parseInt: leading digits, or 0 when there are none.
 fn parse_int(s: &str) -> i64 {
     let s = s.trim_start();

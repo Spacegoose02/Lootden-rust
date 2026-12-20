@@ -16,6 +16,82 @@ below), the game page was made readable with desktop-only CSS, and startup is ~1
 [GPU test](#gpu-test-underwood-51-2026-12-19) below. The owner then tested the Xbox controller:
 it "works pretty good"; Down in a non-full-screen window moved diagonally, which is now fixed.
 
+## Workstream: server emulation, saves and add-ons (branch `server-emulation`)
+
+Workstream C of the parallel plan: port the TS routes emulation, arcade, saves, workshop,
+stardewmods, truckmods, truckmodlist, addons, roblox, licences, integrations, media and extras
+(minus the extras.ts wishlist routes and `POST /api/wanted/run`, which workstream B takes with
+its wishlist service). Worked in a cloud container, one PR per milestone, merged with a merge
+commit. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
+
+**Milestone 1 (emulation), done:**
+
+- Shared tables: `scripts/export-shared-data.mjs` bundles the TS `packages/shared/src` with
+  esbuild (via npx, into a temp folder) and writes `crates/lootden-shared/data/*.json`
+  (PLATFORMS, EMULATORS, RECOMPS, ARCADE_GAMES, RETROARCH_CORES). `GET /api/emulation` and
+  `GET /api/recomps` send that JSON as is, so whole numbers like `coverAspect: 1` stay `1`. Re-run
+  the script when the TS tables change. New shared modules: `emulation.rs` (full `PlatformInfo`,
+  `platform_info`, `browser_rom_file`, `shared_save_path`, emulators and `bios_requirement_for`,
+  `ArcadeLobby`, `arcade_max_cabinets`), `recomps.rs` (`clean_custom_recomp`, `pick_recomp_asset`,
+  `sha256_from_digest`, `squash`), `licences.rs`, `romcheck.rs` (types).
+- Server `src/emulation/`: `bios.rs` (upload streamed to `<data>/bios`, SHA-1, the refile of
+  wrongly filed BIOS rows at start), `romcheck.rs` (Logiqx DAT parser, CRC-32/SHA-1 with
+  headerless hashes for iNES/Lynx/7800/SNES copier headers, zip central directories, results
+  in `rom_checks` with the TS stamp; hashing runs off the database lock; "check all" runs in the
+  background with progress), `recomp_cache.rs` (GitHub releases list cached an hour, one shared
+  download per file, SHA-256 checked, older versions removed, `?prepare=1` progress),
+  `play.rs` (the EmulatorJS page byte for byte with the TS save-sync script in `play-sync.js`,
+  PS2 status and the TabStationToo URL), `licences.rs` (PS3 .rap files, content id from the
+  name or the game's one PKG), `arcade.rs` (in-memory race lobbies, 10-minute timeout).
+- `/emulators/ps2/*` is served from `LOOTDEN_PS2_EMULATOR_DIR` when it holds an index.html, with
+  the isolation headers and no web-UI CSP, and 404 when an admin turned it off; `/play/:id` of a
+  PS2 game gets COOP/COEP credentialless. `LOOTDEN_EMULATORJS_DATA` points EmulatorJS at a
+  self-hosted copy. The Dockerfile doesn't build TabStationToo yet (the TS image runs
+  scripts/build-tabstationtoo.sh); until then PS2 in the browser says the server doesn't include it.
+- `Fetch::open` (metadata/http.rs): streamed responses for big downloads; `Network` streams with
+  reqwest, fakes get a one-piece default.
+- `family_gate::play_block` is a stub (always may play). Workstream B agreed to make it call its
+  allowance and game-lock checks when the family module lands.
+- `settings_row.rs`: load/save a JSON value in the `settings` table by key.
+- Tests: `tests/emulation.rs` ports romcheck, arcade, recomps, ps2-browser and licences tests (plus
+  a recomp download through a fake GitHub and the EmulatorJS page); bios.test.ts is in
+  `emulation/bios.rs` and `lootden-shared::emulation`. `tests/harness/mod.rs` is a reusable
+  `makeApp(makeLibrary())` with people signed in by API tokens.
+
+**Milestone 2 (saves and mods), done:**
+
+- `src/saves/`: backups per player under `<data>/saves/<user>/<game>/` (streamed through a
+  `.part`, 2 GB cap, 10 kept per game and runner), browser save states (`runner=state:browser`)
+  and recomp saves kept apart, save paths per game with suggestions from PCGamingWiki
+  (`metadata::sources::pcgw_save_paths`) and Ludusavi (`saves/ludusavi.rs`: the manifest is
+  kept in `<data>/ludusavi/manifest.yaml` and indexed by Steam id, GOG id and title
+  without a YAML crate). Store games' backups go under `/api/store-games/:addon/:id/...`.
+  `POST .../saves/failed` only logs for now: the admin alert comes when workstream B's
+  `alerts.rs` (Notifier) is on main.
+- `src/addons/registry.rs`: the read side of the add-on settings (switches, shared and per-person
+  config, decrypted with the vault) and `steam_key`, which the Workshop browse needs. The full
+  add-on registry and its routes are milestone 3.
+- `src/workshop.rs`: Workshop settings per game (admins), item lookup by pasted links or ids
+  (no key), browsing with a Steam Web API key; kid profiles get 403.
+- `src/stardewmods/`: the Stardew mod set (`zip.rs` reads manifest.json files out of a zip
+  without unpacking), PC reports and the differences. Shared `stardewmods.rs` holds the SMAPI
+  manifest parser (comments, trailing commas, any key case), version compare, problems and diffs.
+- `src/truckmods/`: truck mod files per game (`mod.rs`) and the mod list and load orders
+  (`list.rs`), with Workshop checks through `workshop::details`. Shared `truckmods.rs` has the
+  file-name cleaning, `clean_mod_url` (the `url` crate, WHATWG like JS `URL`), `mod_key`,
+  `mod_file_key`. The page checks and profile.sii parts of the TS shared files are the desktop
+  app's and were not ported.
+- `src/upload.rs`: the streamed `.part` upload with a size cap, `clean_source`, `stored_name`.
+- Tests: `tests/saves.rs`, `tests/workshop.rs`, `tests/stardewmods.rs`, `tests/truckmods.rs`
+  (the TS tests; the shared parts as unit tests). `tests/harness` gained `kid()` and `make_zip()`.
+- Known differences: the harness capitalises display names ("Wife", not "wife"), so tests
+  check those; `PATCH /api/truck-mods/:id` with a bad id answers 400 "Mod not found" as TS does.
+
+**Next:** milestone 3: add-ons and store games (full registry, Steam sign-in), Roblox,
+integrations (compat/ProtonDB, prices, Home Assistant/MQTT, Discord), media (manuals,
+previews) and extras minus the wishlist routes. `/api/alerts` and the save-failed alert go on
+workstream B's `alerts.rs` once it is on main.
+
 ## Workstream: Phase 2 UI
 
 Branch `phase-2` (ai-base, `C:\Code\lootden-rust`). Other workstreams run in their own worktrees
@@ -550,6 +626,48 @@ Left out of milestone 1 (pick up later):
   redirects to its source.
 - Sorting follows ICU `localeCompare` through `collate::locale_compare` (ICU4X root collation,
   any script; since milestone 12).
+
+## Workstream: Phase 3 client engine (branch `phase-3-client`, ai-base)
+
+Owns `crates/lootden-client` (the `engine` module, native only; the API client part stays
+wasm-friendly) and `crates/lootden-cli`. Ported from the TS `packages/client/src` at 5957aa6.
+
+Milestone 1 (2026-12-20): install, verify, repair, uninstall.
+
+- `engine/` modules, each a port of the TS file of the same name: `config` (the TS
+  `config.json` in `%APPDATA%\lootden` or the legacy `game-manager` folder, same keys, so the
+  TS and Rust CLIs share it; `LOOTDEN_*`/`GM_*` overrides), `throttle` (shared speed limit,
+  download window), `queue` (download queue: order, move, pause/resume, cancel, max at once,
+  overnight window; jobs get a `Signal` and are re-run after `Abort::Hold`), `downloader`
+  (`.part` files resumed with `Range`, 416 restarts, size check), `extractor` (7-Zip found as TS
+  does; `-pgm-no-password`), `installer` (`pick_game`, unsafe-path check, free space, unpack
+  split sets once, delete volumes, hoist a lone wrapper folder with locked-file retries,
+  manifest `.lootden.json`, install report to `POST /api/me/activity`), `installed` (list by
+  manifest incl. legacy `.game-manager.json`, setup/version backfill, exe stamp, find copies
+  and relink by source/title, adopt a folder, uninstall only folders with a manifest, with
+  progress), `verify` (`.lootden-files.json` with head/tail SHA-1 samples, settings files only
+  checked to exist, repair by re-download or unpack-to-one-side), `exeversion` (PE version
+  resource), `rate` (speed/ETA/status line), `activity` (background job board), `drives`.
+  `effective_version` was added to `lootden-shared::packages`.
+- `Signal`/`Abort` replace the TS `AbortSignal`; `engine::Error` keeps the TS messages.
+- CLI (`lootden`): `health`, `login` (now also saves the token to the config file), `whoami`
+  (`me`), `list` (`games`), `info` (`game`), `download`, `install [--dest] [--keep-archives]`,
+  `installed`, `verify [--repair]`, `uninstall`, `drives`, `config [show|path|set]`. Server
+  and token come from the config file, then env, then `--server`/`--token`.
+- Tests: unit tests per module (queue, speed limit and window, rate, config, copies, legacy
+  manifests, uninstall progress, exe version) and `crates/lootden-client/tests/install.rs`
+  against the Rust server on a socket (install.test.ts, verify/repair from
+  downloads-control.test.ts, copies.test.ts's zipped installer). The 7-Zip tests skip when
+  7-Zip is missing.
+- Checked by hand on ai-base: `lootden-server --demo` on port 8097, then `lootden list`,
+  `info`, `install`, `installed`, `verify`, `uninstall`, `drives`, `config`.
+- Not yet: PS3 licence download after install (emulation workstream), `stats`/`rescan` CLI
+  commands (Phase 2 is adding `library_stats`; reuse it).
+
+Next (milestones 2 and 3): launcher (find the exe, launch and track, process tree), launch
+actions, play time and offline allowance, saves and save slots (server save routes are workstream
+C's), `lootden play`, `backup`, `restore`; then updates/DLC (`apply`, `undo-update`), prepare
+(installers, disc images), peer copy between PCs, and the end-to-end demo game run on Windows.
 
 ## Owner decisions
 
