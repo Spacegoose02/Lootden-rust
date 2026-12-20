@@ -7,7 +7,9 @@
 
 pub mod archives;
 pub mod collate;
+pub mod family;
 pub mod links;
+pub mod organize;
 pub mod packages;
 pub mod platforms;
 pub mod raccoon;

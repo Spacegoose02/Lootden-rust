@@ -1,7 +1,6 @@
 //! People: my account, tokens and game tracking, and the admin's user list. Port of
 //! packages/server/src/routes/users.ts. Not ported yet: the desktop browser policy
-//! (`/api/me/browser`, `/api/users/{id}/browser`), merging profiles, the Yamtrack export, and
-//! the family side of activity (play sessions, install alerts).
+//! (`/api/me/browser`, `/api/users/{id}/browser`), merging profiles and the Yamtrack export.
 
 use axum::{
     Json, Router,
@@ -52,12 +51,6 @@ async fn me(p: Principal) -> Json<Value> {
     Json(json!({ "user": p.user.as_ref().map(UserRecord::public), "role": p.role, "via": p.via }))
 }
 
-/// The family level that unlocks raccoon parts. Levels come from achievements, which are not
-/// ported yet, so everyone counts as level 1: built raccoons with unlocked parts are refused.
-fn family_level(_user: &UserRecord) -> u32 {
-    1
-}
-
 async fn patch_me(State(state): State<AppState>, Person(me): Person, body: Body) -> Result<Json<User>, AppError> {
     let avatar = match body.str("avatar") {
         Some("random") => Some(avatars::random_seed()),
@@ -76,8 +69,14 @@ async fn patch_me(State(state): State<AppState>, Person(me): Person, body: Body)
         if a.starts_with("b-") && built.is_none() {
             return Err(AppError::BadRequest("That raccoon has parts that don't exist".into()));
         }
-        if let Some((name, level)) = built.and_then(|b| locked_part(&b, family_level(&me))) {
-            return Err(AppError::status(403, format!("The {name} unlocks at level {level}")));
+        if let Some(b) = built {
+            let id = me.id;
+            let level = state
+                .with_db(move |c, lib| Ok(crate::family::level(c, lib, id)?.level))
+                .await?;
+            if let Some((name, level)) = locked_part(&b, u32::try_from(level).unwrap_or(1)) {
+                return Err(AppError::status(403, format!("The {name} unlocks at level {level}")));
+            }
         }
     }
     let patch = UserPatch {
@@ -283,19 +282,35 @@ async fn activity(State(state): State<AppState>, Person(me): Person, body: Body)
     };
     let path = body.str("installPath").map(String::from);
     let seconds = body.get("seconds").and_then(Value::as_f64).unwrap_or(0.0);
-    state
-        .with_db(move |c, _| {
-            Ok(users::record_activity(
-                c,
-                me.id,
-                &game_id,
-                &device,
-                event,
-                path.as_deref(),
-                seconds,
-            )?)
+    let ended_at = body.str("endedAt").map(String::from);
+    let (g, d) = (game_id.clone(), device.clone());
+    let installed = state
+        .with_db(move |c, lib| {
+            users::record_activity(c, me.id, &g, &d, event, path.as_deref(), seconds)?;
+            if event == ActivityEvent::Played {
+                crate::family::record_session(c, me.id, &g, &d, seconds, ended_at.as_deref())?;
+            }
+            Ok(if event == ActivityEvent::Installed {
+                lib.get(c, &g)?.map(|x| x.summary)
+            } else {
+                None
+            })
         })
         .await?;
+    if let Some(game) = installed {
+        let s = state.clone();
+        let by = format!("By {}", me.display_name);
+        tokio::spawn(async move {
+            s.notify(
+                "installed",
+                &format!("{} was installed on {device}", game.title),
+                Some(&by),
+                Some(&format!("/games/{}", game.id)),
+                Default::default(),
+            )
+            .await;
+        });
+    }
     Ok(Json(json!({ "ok": true })))
 }
 

@@ -1,6 +1,7 @@
 //! The LootDen server: the TypeScript server's HTTP API over the same SQLite database
 //! and games folder.
 
+pub mod alerts;
 pub mod auth;
 mod auth_routes;
 pub mod avatars;
@@ -10,6 +11,7 @@ pub mod db;
 pub mod demo;
 pub mod disk;
 pub mod downloads;
+pub mod family;
 pub mod files;
 pub mod http;
 pub mod images;
@@ -17,12 +19,15 @@ pub mod library;
 pub mod metadata;
 pub mod mfa;
 pub mod oidc;
+pub mod requests;
 pub mod scanner;
 pub mod settings;
+pub mod shelves;
 pub mod titles;
 mod user_routes;
 pub mod users;
 pub mod webauthn;
+pub mod wishlist;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -74,6 +79,10 @@ pub struct AppState {
     pub metadata: Arc<metadata::MetadataService>,
     /// Imports in flight from the download clients and the downloads folder.
     pub downloads: Arc<downloads::DownloadManager>,
+    /// Alerts: who hears about them besides the bell and Apprise.
+    pub alerts: Arc<alerts::Notifier>,
+    /// Wishlist syncs and wanted-list passes in flight, and cover lookups that found nothing.
+    pub wishlist: Arc<wishlist::WishlistState>,
     /// One scan at a time; callers that arrive during a scan wait for the next one.
     scan_lock: Arc<tokio::sync::Mutex<()>>,
 }
@@ -103,6 +112,8 @@ impl AppState {
             challenges: Default::default(),
             oidc: Default::default(),
             pairing: Default::default(),
+            alerts: Default::default(),
+            wishlist: Default::default(),
             scan_lock: Arc::new(tokio::sync::Mutex::new(())),
         })
     }
@@ -184,6 +195,10 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(metadata::routes::routes())
         .merge(backups::routes())
         .merge(downloads::routes())
+        .merge(family::routes())
+        .merge(shelves::routes())
+        .merge(requests::routes())
+        .merge(wishlist::routes())
         .route("/api/games", get(list_games))
         .route("/api/games/{id}", get(get_game).patch(patch_game))
         .route("/api/games/{id}/package", put(put_package))

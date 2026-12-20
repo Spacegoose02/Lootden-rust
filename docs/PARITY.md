@@ -68,7 +68,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 - [ ] PCs: which PCs are on, free space per drive, and Wake-on-LAN to switch one on.
 - [ ] Game night: pick who's playing and get games you can all play together (co-op, kid-safe when kids play, installed for most of you first), a "Surprise us" spi...
 - [ ] Family wall: press Ctrl+Shift+S while playing to share a screenshot with the family (or upload one from a phone), with emoji reactions.
-- [ ] Game requests: anyone can ask for a game, and an admin approves it onto the wanted list.
+- [x] Game requests: anyone can ask for a game, and an admin approves it onto the wanted list.
 
 ### Saves, achievements and play history
 
@@ -255,11 +255,11 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [ ] `GET /api/scans`
 - [ ] `POST /api/scans/:id`
 - [ ] `POST /api/scans/test`
-- [ ] `POST /api/wanted/run`
-- [ ] `PUT /api/wishlist/:id`
-- [ ] `POST /api/wishlist/:id/search`
-- [ ] `POST /api/wishlist/:id/grab`
-- [ ] `PUT /api/wishlist/steam/auto`
+- [x] `POST /api/wanted/run`
+- [x] `PUT /api/wishlist/:id`
+- [x] `POST /api/wishlist/:id/search`
+- [x] `POST /api/wishlist/:id/grab`
+- [x] `PUT /api/wishlist/steam/auto`
 - [ ] `GET /api/updates`
 - [ ] `GET /api/games/:id/version` (the daily store version check behind `storeVersion`; until it is ported, `storeVersion` only changes when the TS server writes `game_updates`)
 - [ ] `POST /api/games/:id/version`
@@ -276,33 +276,33 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### family.ts
 
-- [ ] `GET /api/family/settings`
-- [ ] `GET /api/me/allowance`
-- [ ] `GET /api/users/:id/limits`
-- [ ] `PUT /api/users/:id/limits`
-- [ ] `POST /api/users/:id/bonus`
-- [ ] `PUT /api/users/:id/paused`
-- [ ] `GET /api/family/paused`
-- [ ] `GET /api/games/:id/earners`
-- [ ] `PUT /api/games/:id/earners`
-- [ ] `GET /api/games/:id/lock`
-- [ ] `GET /api/time-requests`
-- [ ] `POST /api/time-requests`
-- [ ] `POST /api/time-requests/:id/approve`
-- [ ] `POST /api/time-requests/:id/decline`
-- [ ] `GET /api/me/progress`
-- [ ] `GET /api/users/:id/card`
-- [ ] `GET /api/me/celebrations`
-- [ ] `POST /api/me/celebrations/seen`
-- [ ] `POST /api/me/roulette`
-- [ ] `GET /api/family/recap`
-- [ ] `GET /api/shelves`
-- [ ] `POST /api/shelves`
-- [ ] `PATCH /api/shelves/:id`
-- [ ] `DELETE /api/shelves/:id`
-- [ ] `PUT /api/shelves/:id/games/:gameId`
-- [ ] `DELETE /api/shelves/:id/games/:gameId`
-- [ ] `GET /api/games/:id/shelves`
+- [x] `GET /api/family/settings`, `PUT /api/family/settings`
+- [x] `GET /api/me/allowance`
+- [x] `GET /api/users/:id/limits`
+- [x] `PUT /api/users/:id/limits`
+- [x] `POST /api/users/:id/bonus`
+- [~] `PUT /api/users/:id/paused` (pauses; closing the games running right now comes with presence, milestone 2 of server-family)
+- [x] `GET /api/family/paused`
+- [x] `GET /api/games/:id/earners`
+- [x] `PUT /api/games/:id/earners`
+- [x] `GET /api/games/:id/lock`
+- [x] `GET /api/time-requests`
+- [x] `POST /api/time-requests`
+- [x] `POST /api/time-requests/:id/approve`
+- [x] `POST /api/time-requests/:id/decline`
+- [x] `GET /api/me/progress`
+- [x] `GET /api/users/:id/card`
+- [x] `GET /api/me/celebrations`
+- [x] `POST /api/me/celebrations/seen`
+- [x] `POST /api/me/roulette`
+- [x] `GET /api/family/recap`
+- [x] `GET /api/shelves`
+- [x] `POST /api/shelves`
+- [x] `PATCH /api/shelves/:id`
+- [x] `DELETE /api/shelves/:id`
+- [x] `PUT /api/shelves/:id/games/:gameId`
+- [x] `DELETE /api/shelves/:id/games/:gameId`
+- [x] `GET /api/games/:id/shelves`
 
 ### gamenight.ts
 
@@ -443,11 +443,11 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### requests.ts
 
-- [ ] `GET /api/requests`
-- [ ] `POST /api/requests`
-- [ ] `POST /api/requests/:id/approve`
-- [ ] `POST /api/requests/:id/decline`
-- [ ] `DELETE /api/requests/:id`
+- [x] `GET /api/requests`
+- [x] `POST /api/requests`
+- [x] `POST /api/requests/:id/approve`
+- [x] `POST /api/requests/:id/decline`
+- [x] `DELETE /api/requests/:id`
 
 ### roblox.ts
 
@@ -532,7 +532,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 - [x] `GET /api/avatars/:seed`
 - [x] `GET /api/me`
-- [~] `PATCH /api/me` (built raccoons with parts past level 1 are refused: family levels are not ported)
+- [x] `PATCH /api/me`
 - [x] `POST /api/me/password`
 - [x] `GET /api/me/sso`
 - [x] `POST /api/me/sso/header`
@@ -542,7 +542,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `POST /api/me/tokens`
 - [x] `DELETE /api/me/tokens/:id`
 - [x] `GET /api/me/games`
-- [~] `POST /api/me/activity` (installs and play time per device; play sessions, family limits and the "installed" alert not yet)
+- [x] `POST /api/me/activity`
 - [x] `POST /api/users`
 - [x] `PATCH /api/users/:id`
 - [ ] `PUT /api/users/:id/browser`
@@ -555,13 +555,13 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### wishlist.ts
 
-- [ ] `GET /api/wishlist`
-- [ ] `POST /api/wishlist`
-- [ ] `DELETE /api/wishlist/:id`
-- [ ] `POST /api/wishlist/sync`
-- [ ] `PUT /api/wishlist/steam`
-- [ ] `POST /api/wishlist/feeds`
-- [ ] `DELETE /api/wishlist/feeds/:id`
+- [x] `GET /api/wishlist`
+- [x] `POST /api/wishlist`
+- [x] `DELETE /api/wishlist/:id`
+- [x] `POST /api/wishlist/sync`
+- [x] `PUT /api/wishlist/steam`
+- [x] `POST /api/wishlist/feeds`
+- [x] `DELETE /api/wishlist/feeds/:id`
 
 ### workshop.ts
 

@@ -36,6 +36,8 @@ reqwest = { workspace = true, features = ["rustls-tls"] }
 md-5 = "0.10"
 flate2 = "1"
 futures-util = "0.3"
+jiff = "0.2"
+roxmltree = "0.21"
 
 [dev-dependencies]
 lootden-client.workspace = true

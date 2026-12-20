@@ -54,7 +54,7 @@ this file tracks phases.
 
 ## Phase 5. Parity (2 to 4 months)
 
-- [ ] Emulation, family features, requests, mods, achievements, integrations, Bandit, and the rest of the TS FEATURES.md (see PARITY.md)
+- [~] Emulation, family features, requests, mods, achievements, integrations, Bandit, and the rest of the TS FEATURES.md (see PARITY.md). Server side, branch `server-family`: milestone 1 (play time limits, bonus time, levels, celebrations, recap, shelves, requests, wishlist and wanted list, alerts) done
 
 ## Switch-over
 
