@@ -2,10 +2,10 @@
 # The LootDen server with its web UI (the Dioxus web build), served from /web.
 
 FROM rust:1-bookworm AS build
+# The two build stages run at the same time; sharing=locked stops them unpacking crates into the
+# shared registry cache at once ("failed to unpack package ... File exists").
 WORKDIR /src
 COPY . .
-# The two stages build at the same time; `sharing=locked` makes the second wait for the cache,
-# so they don't unpack the same crate at once ("failed to unpack package ... File exists").
 RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=locked \
     --mount=type=cache,target=/src/target,sharing=locked \
     cargo build --release --locked -p lootden-server -p lootden-cli \

@@ -818,10 +818,61 @@ Milestone 1 (2026-12-20): install, verify, repair, uninstall.
 - Not yet: PS3 licence download after install (emulation workstream), `stats`/`rescan` CLI
   commands (Phase 2 is adding `library_stats`; reuse it).
 
-Next (milestones 2 and 3): launcher (find the exe, launch and track, process tree), launch
-actions, play time and offline allowance, saves and save slots (server save routes are workstream
-C's), `lootden play`, `backup`, `restore`; then updates/DLC (`apply`, `undo-update`), prepare
-(installers, disc images), peer copy between PCs, and the end-to-end demo game run on Windows.
+Milestone 2 (2026-12-20): play and saves.
+
+- `lootden-shared::launch` ports shared/launch.ts (launch steps, actions, profiles, checks,
+  `split_args`, the same JSON). `engine::launcher` (find the exe as TS scores it, remember it,
+  list processes: PowerShell `Get-Process` on Windows, `/proc` elsewhere; `processes_in`;
+  `launch_and_track`: Wine/Proton runner hook off Windows, keeps timing while anything runs
+  from the game's folders, a `Signal` closes it all), `engine::launchactions` (run steps,
+  wait, close by name, track an action with a grace period for slow launchers, suspend and
+  resume processes), `engine::saves` (expand `%VARS%`, `{game}`, `~` and `*`; zip and upload,
+  download and restore keeping the old folder; save slots for people sharing one Windows
+  account). Paths in launch steps are handled as text for the target system (`Os`), so the
+  TS tests with Linux paths run on Windows too.
+- CLI: `play [--exe] [--dir]` (reports play time), `saves`, `backup`, `restore [--id]`.
+- Checked on ai-base against `lootden-server --demo`: login, install Celeste, `play --exe
+  play.cmd` (a stand-in program; demo games are 4-byte placeholders), verify, `GET
+  /api/me/games` shows the install and 5 s of play time, uninstall.
+- `tests/saves.rs` ports saves.test.ts's backup and restore against the server's save routes
+  (on main since workstream C); play time limits landed later in this milestone (below).
+  Emulated games (`play` refuses them) come with emulation.
+
+Milestone 3, part 1 (2026-12-20): updates, DLC and installers.
+
+- `engine::updates` (apply over the game with a backup and `changes.json` written as it goes,
+  skip wrapper folders that aren't in the game, unpack updates that are still only archives,
+  run setup programs and lone patchers through a caller's `run_installer`, record the version,
+  undo the latest), `engine::prepare` (find the setup program incl. autorun.inf, Inno/NSIS
+  silent arguments, `run_local_setup` with ISO mount on Windows, `zip_folder` with progress and
+  `parse_seven_zip_progress`). Uploading a prepared game (`prepareGame`, `uploadInstalledFolder`)
+  waits for the server's `/api/games/:id/prepared` routes, which no workstream owns yet.
+- CLI: `updates [game]`, `apply <update> [--force]`, `undo-update <update>`.
+- Tests: `tests/updates.rs` ports updates.test.ts (both tests), prepare/progress unit tests.
+
+Milestone 3, part 2: peer copy. `engine::peer` ports peer.ts: `PeerShare` (an axum server on
+port 47631 that shares installed games' recorded files with a server-signed ticket, ranges,
+the PC's speed limit), `check_ticket` (HMAC-SHA256, base64url, game and expiry),
+`install_from_peer` (copies, then `finish_install`; no half copy left when the PC can't be
+reached), `peer_source` (`POST /api/games/:id/peer-source`), `lan_addresses`. `tests/peer.rs`
+ports peer.test.ts against the server's `POST /api/me/presence` (the PC's key) and
+`POST /api/games/:id/peer-source`, now on main.
+
+DLC found outside LootDen: `engine::dlc` (GOG `goggame-*.info` files, `local_dlc`, `dlc_report`,
+`dlc_files`, `dlc_to_add`) and `lootden-shared::dlc` (`package_names_dlc`). Uploading a PC's
+DLC (`shareDlc`) waits for the server's share-dlc and prepared-upload routes.
+
+Play time limits: `engine::playtime` ports playtime.ts (`offline_allowance`, the `PlayWatch`
+state machine with warnings at 10/5/1 min, time's up, hard stop after a minute's grace, bonus
+time resetting the heads-ups; `watch_play_time` runs it on a 20 s timer and asks the server
+every 2 min) on `lootden-shared::family`, with family.test.ts's watcher tests. `lootden play`
+refuses when today's time is gone and closes the game at a hard stop. Checked on ai-base: a
+user with a 1-minute limit got the warning, time's up, the game closed after ~2 min, and the
+next `play` was refused with the server's reason.
+
+Next: prepared uploads and DLC
+sharing once the server has their routes; then the desktop app's pages for downloads, updates,
+verify and launch options (Phase 4, with the UI crates).
 
 ## Owner decisions
 
