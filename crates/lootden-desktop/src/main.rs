@@ -11,6 +11,8 @@ use dioxus::prelude::*;
 use futures_util::StreamExt;
 use lootden_ui::{LootDen, Nav, NavKey};
 
+mod local;
+
 fn main() {
     mark("main");
     // A release build has no console, so a crash would leave no trace: keep the panic
@@ -34,6 +36,7 @@ fn main() {
     let token = std::env::var("LOOTDEN_TOKEN")
         .ok()
         .or_else(|| saved_tokens().remove(&server));
+    local::set_token(token.as_deref());
     if let Some(token) = token {
         lootden_ui::set_token(token);
     }
@@ -50,6 +53,8 @@ fn main() {
         .build()
         .expect("tokio runtime");
     let _guard = rt.enter();
+    // Installs, playing and the rest on this PC (lootden-client's engine), for the UI.
+    local::start(&rt, server.clone());
     // The window title comes from here: the UI no longer sets one with `document::Title`
     // (the web CSP blocks it), and dioxus-native would otherwise call the window "Dioxus App".
     // winit's default window (800x600) is below the web app's wide layout, and Settings'
@@ -104,6 +109,7 @@ fn saved_tokens() -> std::collections::BTreeMap<String, String> {
 
 /// Keeps (or with None, forgets) this server's token. Errors only cost a sign-in next start.
 fn save_token(token: Option<&str>) {
+    local::set_token(token);
     let Some(server) = SERVER.get() else { return };
     let mut v = settings_json();
     let mut tokens = saved_tokens();

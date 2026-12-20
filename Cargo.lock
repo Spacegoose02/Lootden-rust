@@ -4351,6 +4351,8 @@ dependencies = [
  "futures-channel",
  "futures-util",
  "gilrs",
+ "jiff",
+ "lootden-client",
  "lootden-ui",
  "serde_json",
  "tokio",

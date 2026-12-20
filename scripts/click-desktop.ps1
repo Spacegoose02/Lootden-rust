@@ -20,6 +20,12 @@ $p = if ($ProcessId) { Get-Process -Id $ProcessId } else {
 if (-not $p) { throw "lootden-desktop isn't running" }
 $h = $p.MainWindowHandle
 $lp = [IntPtr](($Y -shl 16) -bor ($X -band 0xFFFF))
+# Move next to the spot first: winit drops a move to where the pointer already is, and Blitz
+# only finds what is under the pointer again on a move (after a page change it would still
+# point at what was there before).
+$near = [IntPtr](($Y -shl 16) -bor (($X + 1) -band 0xFFFF))
+[ClickW]::PostMessage($h, 0x0200, [IntPtr]0, $near) | Out-Null
+Start-Sleep -Milliseconds 30
 [ClickW]::PostMessage($h, 0x0200, [IntPtr]0, $lp) | Out-Null   # WM_MOUSEMOVE
 Start-Sleep -Milliseconds 50
 [ClickW]::PostMessage($h, 0x0201, [IntPtr]1, $lp) | Out-Null   # WM_LBUTTONDOWN

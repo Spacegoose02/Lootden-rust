@@ -1,0 +1,827 @@
+//! The desktop app's side of [`lootden_ui::local`]: installs, the download queue, playing,
+//! checking, updating and removing games on this PC with `lootden-client::engine`, as the TS
+//! desktop app's main process does (packages/desktop/src/main.ts). The UI sends
+//! [`LocalCommand`]s and shows the [`LocalUpdate`]s this sends back.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::Instant;
+
+use futures_channel::mpsc::{UnboundedReceiver, UnboundedSender, unbounded};
+use futures_util::StreamExt;
+use lootden_client::engine::config::{ClientConfig, load_config};
+use lootden_client::engine::drives::list_drives;
+use lootden_client::engine::extractor::find_seven_zip;
+use lootden_client::engine::installed::{InstalledGame, list_installed, save_manifest, uninstall_game};
+use lootden_client::engine::installer::{InstallEvent, InstallOptions, install_game};
+use lootden_client::engine::launcher::{LaunchOptions, Os, find_executable, launch_and_track, save_executable};
+use lootden_client::engine::playtime::{PlayEvent, fetch_allowance, watch_play_time};
+use lootden_client::engine::prepare::{LocalSetup, installer_args, run_local_setup};
+use lootden_client::engine::queue::{DownloadQueue, Move, QueueItem, QueueOptions, QueueState};
+use lootden_client::engine::saves::{backup_saves, expand_save_path, list_saves, restore_saves};
+use lootden_client::engine::updates::{ApplyUpdateOptions, apply_update};
+use lootden_client::engine::verify::{RepairOptions, repair_game, verify_game};
+use lootden_client::engine::{Abort, Signal, hostname};
+use lootden_client::{Activity, Client};
+use lootden_ui::local::{Job, JobKind, JobState, LocalCommand, LocalGame, LocalUpdate, set_local_bridge};
+
+/// The token the app signs in with now (it changes on sign-in and sign-out).
+static TOKEN: Mutex<Option<String>> = Mutex::new(None);
+
+/// Keeps the current sign-in for the engine's requests.
+pub fn set_token(token: Option<&str>) {
+    *TOKEN.lock().unwrap_or_else(|e| e.into_inner()) = token.map(String::from);
+}
+
+/// Hands the UI its channels and starts the worker on the Tokio runtime.
+pub fn start(rt: &tokio::runtime::Runtime, server: String) {
+    let (commands, rx) = unbounded();
+    let (tx, updates) = unbounded();
+    set_local_bridge(commands, updates);
+    let worker = Worker::new(server, tx);
+    rt.spawn(worker.run(rx));
+}
+
+struct State {
+    jobs: Vec<Job>,
+    /// When each download last reported, for its speed: (time, bytes).
+    last: HashMap<String, (Instant, u64)>,
+    running: Option<(String, Signal)>,
+}
+
+#[derive(Clone)]
+struct Worker {
+    server: String,
+    tx: UnboundedSender<LocalUpdate>,
+    state: Arc<Mutex<State>>,
+    queue: DownloadQueue<PathBuf>,
+}
+
+impl Worker {
+    fn new(server: String, tx: UnboundedSender<LocalUpdate>) -> Self {
+        let state = Arc::new(Mutex::new(State {
+            jobs: Vec::new(),
+            last: HashMap::new(),
+            running: None,
+        }));
+        // The queue says when downloads start, wait and pause; progress comes from the installs.
+        let (qtx, qstate) = (tx.clone(), state.clone());
+        let mut opts = QueueOptions::new(|| 1);
+        opts.on_change = Some(Box::new(move |items: Vec<QueueItem>| {
+            let mut s = qstate.lock().unwrap_or_else(|e| e.into_inner());
+            for item in items {
+                if let Some(j) = s
+                    .jobs
+                    .iter_mut()
+                    .find(|j| j.game_id == item.id && j.kind == JobKind::Install)
+                {
+                    j.state = match item.state {
+                        QueueState::Queued => JobState::Queued,
+                        QueueState::Waiting => JobState::Waiting(item.note.unwrap_or_else(|| "Waiting".into())),
+                        QueueState::Running => JobState::Running,
+                        QueueState::Paused => JobState::Paused,
+                    };
+                }
+            }
+            let _ = qtx.unbounded_send(LocalUpdate::Jobs(s.jobs.clone()));
+        }));
+        Self {
+            server,
+            tx,
+            state,
+            queue: DownloadQueue::new(opts),
+        }
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn client(&self) -> Client {
+        let token = TOKEN.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let c = Client::new(&self.server);
+        match token {
+            Some(t) => c.with_token(t),
+            None => c,
+        }
+    }
+
+    /// The client config shared with the `lootden` command line (install folder, 7-Zip...).
+    fn config(&self) -> ClientConfig {
+        load_config().unwrap_or_default()
+    }
+
+    fn send(&self, u: LocalUpdate) {
+        let _ = self.tx.unbounded_send(u);
+    }
+
+    fn notice(&self, game_id: Option<&str>, text: impl Into<String>, error: bool) {
+        self.send(LocalUpdate::Notice {
+            game_id: game_id.map(String::from),
+            text: text.into(),
+            error,
+        });
+    }
+
+    fn publish_jobs(&self) {
+        let jobs = self.lock().jobs.clone();
+        self.send(LocalUpdate::Jobs(jobs));
+    }
+
+    /// Starts (or replaces) a game's job line.
+    fn begin(&self, id: &str, title: &str, kind: JobKind, state: JobState, step: &str) {
+        // The game's last message no longer applies.
+        self.notice(Some(id), "", false);
+        {
+            let mut s = self.lock();
+            s.jobs.retain(|j| j.game_id != id);
+            s.last.remove(id);
+            s.jobs.push(Job {
+                game_id: id.into(),
+                title: title.into(),
+                kind,
+                state,
+                step: step.into(),
+                done: 0,
+                total: 0,
+                speed: None,
+            });
+        }
+        self.publish_jobs();
+    }
+
+    fn update_job(&self, id: &str, f: impl FnOnce(&mut Job)) {
+        {
+            let mut s = self.lock();
+            if let Some(j) = s.jobs.iter_mut().find(|j| j.game_id == id) {
+                f(j);
+            }
+        }
+        self.publish_jobs();
+    }
+
+    fn busy(&self, id: &str) -> bool {
+        self.lock().jobs.iter().any(|j| j.game_id == id && j.active())
+    }
+
+    fn installed(&self) -> Vec<InstalledGame> {
+        list_installed(&self.config().search_dirs())
+    }
+
+    fn find(&self, id: &str) -> Option<InstalledGame> {
+        self.installed().into_iter().find(|g| g.game_id == id)
+    }
+
+    fn refresh(&self) {
+        let config = self.config();
+        let games = list_installed(&config.search_dirs());
+        let local = games
+            .iter()
+            .map(|g| LocalGame {
+                game_id: g.game_id.clone(),
+                title: g.title.clone(),
+                dir: g.dir.to_string_lossy().into_owned(),
+                platform: g.platform.clone(),
+                version: g.version.clone(),
+                needs_setup: g.needs_setup.flatten().is_some() && g.installed_dir.is_none(),
+                executable: g.executable.clone(),
+            })
+            .collect();
+        self.send(LocalUpdate::Installed(local));
+        let dir = std::path::absolute(&config.install_dir).unwrap_or_else(|_| PathBuf::from(&config.install_dir));
+        let dir_s = dir.to_string_lossy().to_lowercase();
+        let free = list_drives()
+            .into_iter()
+            .filter(|d| dir_s.starts_with(&d.path.to_lowercase()))
+            .max_by_key(|d| d.path.len())
+            .map(|d| d.free_bytes);
+        self.send(LocalUpdate::InstallDir {
+            dir: dir.to_string_lossy().into_owned(),
+            free,
+        });
+    }
+
+    async fn report(&self, game_id: &str, event: &str, seconds: Option<u64>) {
+        self.client()
+            .report_activity(&Activity {
+                game_id: game_id.into(),
+                device: hostname(),
+                event: event.into(),
+                install_path: None,
+                seconds,
+                ended_at: None,
+                moved: false,
+            })
+            .await;
+    }
+
+    async fn run(self, mut rx: UnboundedReceiver<LocalCommand>) {
+        while let Some(c) = rx.next().await {
+            let w = self.clone();
+            // Each command runs on its own: a long install mustn't hold up Play or Pause.
+            tokio::spawn(async move { w.handle(c).await });
+        }
+    }
+
+    async fn handle(&self, c: LocalCommand) {
+        match c {
+            LocalCommand::Refresh => self.refresh(),
+            LocalCommand::Install { game_id, title } => self.install(game_id, title).await,
+            LocalCommand::Pause(id) => {
+                if let Err(e) = self.queue.pause(&id) {
+                    self.notice(Some(&id), e.to_string(), true);
+                }
+            }
+            LocalCommand::Resume(id) => {
+                if let Err(e) = self.queue.resume(&id) {
+                    self.notice(Some(&id), e.to_string(), true);
+                }
+            }
+            LocalCommand::First(id) => {
+                let _ = self.queue.move_to(&id, Move::Top);
+            }
+            LocalCommand::Cancel(id) => self.queue.cancel(&id),
+            LocalCommand::Dismiss(id) => {
+                self.lock().jobs.retain(|j| j.game_id != id || j.active());
+                self.publish_jobs();
+            }
+            LocalCommand::Play(id) => self.play(id).await,
+            LocalCommand::Stop(id) => {
+                if let Some((running, stop)) = self.lock().running.clone()
+                    && running == id
+                {
+                    stop.abort(Abort::Stopped);
+                }
+            }
+            LocalCommand::Uninstall(id) => self.uninstall(id).await,
+            LocalCommand::Verify { game_id, repair } => self.verify(game_id, repair).await,
+            LocalCommand::RunSetup(id) => self.run_setup(id).await,
+            LocalCommand::Apply(id) => self.apply(id).await,
+            LocalCommand::OpenFolder(id) => match self.find(&id) {
+                Some(g) => open_folder(g.installed_dir.as_deref().map(Path::new).unwrap_or(&g.dir)),
+                None => self.notice(Some(&id), "It isn't installed on this PC", true),
+            },
+        }
+    }
+
+    async fn install(&self, id: String, title: String) {
+        if self.busy(&id) {
+            return;
+        }
+        let config = self.config();
+        let dir = PathBuf::from(&config.install_dir);
+        let mut opts = InstallOptions::new(std::path::absolute(&dir).unwrap_or(dir));
+        opts.keep_archives = config.keep_archives;
+        opts.seven_zip_path = config.seven_zip_path.clone();
+        let w = self.clone();
+        let pid = id.clone();
+        opts.on_event = Some(Arc::new(move |e: InstallEvent| w.install_event(&pid, e)));
+        self.begin(&id, &title, JobKind::Install, JobState::Queued, "Queued");
+        let client = self.client();
+        let run_id = id.clone();
+        let added = self.queue.add(&id, &title, move |signal| {
+            let mut opts = opts.clone();
+            opts.signal = Some(signal);
+            let client = client.clone();
+            let id = run_id.clone();
+            async move { install_game(&client, &id, &opts).await }
+        });
+        let done = match added {
+            Ok(f) => f.await,
+            Err(e) => Err(e),
+        };
+        match done {
+            Ok(dir) => {
+                self.update_job(&id, |j| {
+                    j.state = JobState::Done;
+                    j.step = format!("Installed in {}", dir.display());
+                    j.done = j.total;
+                    j.speed = None;
+                });
+                self.refresh();
+            }
+            Err(e) if e.abort() == Some(Abort::Cancelled) => {
+                self.lock().jobs.retain(|j| j.game_id != id);
+                self.publish_jobs();
+            }
+            Err(e) => self.update_job(&id, |j| {
+                j.state = JobState::Failed(e.to_string());
+                j.speed = None;
+            }),
+        }
+    }
+
+    fn install_event(&self, id: &str, e: InstallEvent) {
+        match e {
+            InstallEvent::Start { .. } => self.update_job(id, |j| j.step = "Starting".into()),
+            InstallEvent::Download {
+                file,
+                index,
+                count,
+                received,
+                total,
+            } => {
+                // At most a few updates a second: each one redraws the page.
+                let speed = {
+                    let mut s = self.lock();
+                    let now = Instant::now();
+                    match s.last.get(id).copied() {
+                        Some((t, _)) if now.duration_since(t).as_millis() < 250 && received < total => return,
+                        Some((t, before)) => {
+                            let secs = now.duration_since(t).as_secs_f64().max(0.001);
+                            s.last.insert(id.into(), (now, received));
+                            Some((received.saturating_sub(before) as f64 / secs) as u64)
+                        }
+                        None => {
+                            s.last.insert(id.into(), (now, received));
+                            None
+                        }
+                    }
+                };
+                let name = file.rsplit(['/', '\\']).next().unwrap_or(&file).to_string();
+                self.update_job(id, |j| {
+                    j.state = JobState::Running;
+                    j.step = if count > 1 {
+                        format!("Downloading {name} ({} of {count})", index + 1)
+                    } else {
+                        format!("Downloading {name}")
+                    };
+                    j.done = received;
+                    j.total = total;
+                    if speed.is_some() {
+                        j.speed = speed;
+                    }
+                });
+            }
+            InstallEvent::Downloaded { .. } => {}
+            InstallEvent::Extract { archive } => self.update_job(id, |j| {
+                j.step = format!("Unpacking {archive}");
+                j.speed = None;
+            }),
+            InstallEvent::Removed { .. } => self.update_job(id, |j| j.step = "Tidying up".into()),
+            InstallEvent::Warning { message } => self.notice(Some(id), message, false),
+            InstallEvent::Done { .. } => {}
+        }
+    }
+
+    async fn play(&self, id: String) {
+        if self.lock().running.is_some() {
+            self.notice(Some(&id), "Another game is running", true);
+            return;
+        }
+        let Some(g) = self.find(&id) else {
+            return self.notice(Some(&id), "It isn't installed on this PC", true);
+        };
+        if g.platform != "pc" {
+            return self.notice(
+                Some(&id),
+                format!(
+                    "{} is a {} game; emulated games can't be played from this app yet",
+                    g.title, g.platform
+                ),
+                true,
+            );
+        }
+        if g.needs_setup.flatten().is_some() && g.installed_dir.is_none() {
+            return self.notice(
+                Some(&id),
+                format!("{} is still an installer. Use Run installer first.", g.title),
+                true,
+            );
+        }
+        let home = g
+            .installed_dir
+            .as_deref()
+            .map(PathBuf::from)
+            .unwrap_or_else(|| g.dir.clone());
+        let exe = match g.executable.clone() {
+            Some(e) => e,
+            None => match find_executable(&home, &g.title, Os::current()) {
+                Some(found) => {
+                    let rel = relative_to(&g.dir, &home.join(&found));
+                    let _ = save_executable(&g.dir, &rel);
+                    rel
+                }
+                None => {
+                    return self.notice(
+                        Some(&id),
+                        format!("No program to start {} was found in its folder", g.title),
+                        true,
+                    );
+                }
+            },
+        };
+        let client = self.client();
+        // Play time limits: refuse when time's up, warn as it runs out, close it at a hard stop.
+        let allowance = fetch_allowance(&client).await.filter(|a| a.limited);
+        if let Some(a) = &allowance
+            && !a.can_play
+        {
+            return self.notice(
+                Some(&id),
+                a.reason.clone().unwrap_or_else(|| "No play time left today".into()),
+                true,
+            );
+        }
+        let stop = Signal::new();
+        self.lock().running = Some((id.clone(), stop.clone()));
+        self.send(LocalUpdate::Running(Some(id.clone())));
+        let saves = self.restore_newer_saves(&client, &g).await;
+        let watcher = allowance.map(|a| {
+            let (c, s, w, gid) = (client.clone(), stop.clone(), self.clone(), id.clone());
+            watch_play_time(
+                a,
+                Arc::new(move || {
+                    let c = c.clone();
+                    Box::pin(async move { fetch_allowance(&c).await })
+                }),
+                Arc::new(move |e| match e {
+                    PlayEvent::Warn(m) => w.notice(None, format!("{m} min of play time left"), false),
+                    PlayEvent::TimeUp(Some(g)) => w.notice(
+                        None,
+                        format!("Play time is up. The game closes in {g} s: save now!"),
+                        true,
+                    ),
+                    PlayEvent::TimeUp(None) => w.notice(None, "Play time is up.", true),
+                    PlayEvent::Stop => {
+                        let _ = &gid;
+                        s.abort(Abort::Stopped);
+                    }
+                }),
+            )
+        });
+        let result = launch_and_track(&g.dir, &exe, Some(&stop), &LaunchOptions::default()).await;
+        if let Some(w) = watcher {
+            w.abort();
+        }
+        self.lock().running = None;
+        self.send(LocalUpdate::Running(None));
+        match result {
+            Ok(seconds) => {
+                self.report(&id, "played", Some(seconds)).await;
+                let mins = (seconds as f64 / 60.0).round();
+                let backed = match saves {
+                    Some((seven, dir)) => match backup_saves(&client, &seven, &id, &dir, &hostname()).await {
+                        Ok(_) => " Saves backed up.",
+                        Err(e) => {
+                            self.notice(None, format!("Couldn't back up {}'s saves: {e}", g.title), true);
+                            ""
+                        }
+                    },
+                    None => "",
+                };
+                self.notice(Some(&id), format!("Played for {mins} min.{backed}"), false);
+            }
+            Err(e) => self.notice(Some(&id), format!("Couldn't start {}: {e}", g.title), true),
+        }
+    }
+
+    /// Before playing: when the newest save backup on the server came from another PC, put it
+    /// in place (the old saves are kept beside it). Answers what's needed to back up after
+    /// playing, when the game has a save location.
+    async fn restore_newer_saves(
+        &self,
+        client: &Client,
+        g: &InstalledGame,
+    ) -> Option<(lootden_client::engine::extractor::SevenZip, PathBuf)> {
+        let detail = client.game(&g.game_id).await.ok()?;
+        let template = detail.save_path?;
+        let dir = expand_save_path(&template, &g.dir).ok()?;
+        let seven = find_seven_zip(&self.config().seven_zip_path).ok().flatten()?;
+        if let Ok(backups) = list_saves(client, &g.game_id).await
+            && let Some(newest) = backups.first()
+            && newest.device.as_deref().is_some_and(|d| d != hostname())
+            && newer_than_folder(&newest.created_at, &dir)
+        {
+            match restore_saves(client, &seven, &g.game_id, newest.id, &dir).await {
+                Ok(_) => self.notice(
+                    Some(&g.game_id),
+                    format!(
+                        "Restored your saves from {}",
+                        newest.device.clone().unwrap_or_else(|| "another PC".into())
+                    ),
+                    false,
+                ),
+                Err(e) => self.notice(Some(&g.game_id), format!("Couldn't restore saves: {e}"), true),
+            }
+        }
+        Some((seven, dir))
+    }
+
+    async fn uninstall(&self, id: String) {
+        if self.busy(&id) || self.lock().running.as_ref().is_some_and(|(r, _)| *r == id) {
+            return;
+        }
+        let Some(g) = self.find(&id) else { return };
+        self.begin(&id, &g.title, JobKind::Uninstall, JobState::Running, "Removing");
+        let w = self.clone();
+        let pid = id.clone();
+        let progress = Arc::new(move |p: lootden_client::engine::installed::DeleteProgress| {
+            w.update_job(&pid, |j| {
+                j.done = p.done;
+                j.total = p.total;
+            })
+        });
+        match uninstall_game(&g.dir, Some(progress)).await {
+            Ok(_) => {
+                self.report(&id, "uninstalled", None).await;
+                self.lock().jobs.retain(|j| j.game_id != id);
+                self.publish_jobs();
+                self.notice(Some(&id), format!("Removed {}", g.title), false);
+            }
+            Err(e) => self.update_job(&id, |j| j.state = JobState::Failed(e.to_string())),
+        }
+        self.refresh();
+    }
+
+    async fn verify(&self, id: String, repair: bool) {
+        if self.busy(&id) {
+            return;
+        }
+        let Some(g) = self.find(&id) else { return };
+        let client = self.client();
+        self.begin(&id, &g.title, JobKind::Verify, JobState::Running, "Checking files");
+        let w = self.clone();
+        let pid = id.clone();
+        let mut last = Instant::now();
+        let mut on_progress = move |done: usize, total: usize| {
+            if last.elapsed().as_millis() > 250 || done == total {
+                last = Instant::now();
+                w.update_job(&pid, |j| {
+                    j.done = done as u64;
+                    j.total = total as u64;
+                });
+            }
+        };
+        let r = match verify_game(Some(&client), &id, &g.dir, &mut on_progress).await {
+            Ok(r) => r,
+            Err(e) => return self.update_job(&id, |j| j.state = JobState::Failed(e.to_string())),
+        };
+        let broken: Vec<String> = r.missing.iter().chain(&r.changed).cloned().collect();
+        if broken.is_empty() {
+            self.update_job(&id, |j| {
+                j.state = JobState::Done;
+                j.step = format!("All {} files are fine", r.checked);
+            });
+            return;
+        }
+        if !repair {
+            self.lock().jobs.retain(|j| j.game_id != id);
+            self.publish_jobs();
+            self.notice(
+                Some(&id),
+                format!(
+                    "{} missing and {} changed of {} files. Repair downloads them again.",
+                    r.missing.len(),
+                    r.changed.len(),
+                    r.checked
+                ),
+                true,
+            );
+            return;
+        }
+        let opts = RepairOptions {
+            seven_zip_path: self.config().seven_zip_path,
+            ..Default::default()
+        };
+        let w = self.clone();
+        let pid = id.clone();
+        let mut on_repair = move |step: &str, done: Option<u64>, total: Option<u64>| {
+            let step = step.to_string();
+            w.update_job(&pid, |j| {
+                j.step = step;
+                j.done = done.unwrap_or(0);
+                j.total = total.unwrap_or(0);
+            })
+        };
+        match repair_game(&client, &id, &g.dir, &broken, &opts, &mut on_repair).await {
+            Ok(n) => self.update_job(&id, |j| {
+                j.state = JobState::Done;
+                j.step = format!("Repaired {n} file(s)");
+            }),
+            Err(e) => self.update_job(&id, |j| j.state = JobState::Failed(e.to_string())),
+        }
+    }
+
+    async fn run_setup(&self, id: String) {
+        if self.busy(&id) {
+            return;
+        }
+        let Some(g) = self.find(&id) else { return };
+        if !cfg!(windows) {
+            return self.notice(
+                Some(&id),
+                "Running installers needs Windows. On Linux, run it with Wine yourself from Open folder.",
+                true,
+            );
+        }
+        let Some(seven) = find_seven_zip(&self.config().seven_zip_path).ok().flatten() else {
+            return self.notice(Some(&id), "7-Zip is needed to run disc images; install it first", true);
+        };
+        self.begin(
+            &id,
+            &g.title,
+            JobKind::Setup,
+            JobState::Running,
+            "Starting the installer",
+        );
+        let target = g.dir.join("Installed");
+        let run: lootden_client::engine::prepare::RunInstaller = Arc::new(|setup, target, args| {
+            Box::pin(async move {
+                let dir = setup.parent().map(Path::to_path_buf).unwrap_or_default();
+                let args = if args.is_empty() {
+                    installer_args(&setup, &target)
+                } else {
+                    args
+                };
+                tokio::process::Command::new(&setup)
+                    .args(&args)
+                    .current_dir(dir)
+                    .status()
+                    .await?;
+                Ok(())
+            })
+        });
+        let w = self.clone();
+        let pid = id.clone();
+        let on_step = move |s: &str| {
+            let s = s.to_string();
+            w.update_job(&pid, |j| j.step = s)
+        };
+        let how = run_local_setup(&g.dir, &target, &seven, run, &on_step).await;
+        let result = how.and_then(|how| {
+            let folder = target.clone();
+            let empty = std::fs::read_dir(&folder)
+                .map(|mut d| d.next().is_none())
+                .unwrap_or(true);
+            if empty {
+                return Err(lootden_client::engine::Error::failed(format!(
+                    "{} is empty; the installer didn't finish (or installed somewhere else)",
+                    folder.display()
+                )));
+            }
+            let exe = find_executable(&folder, &g.title, Os::current()).map(|x| relative_to(&g.dir, &folder.join(x)));
+            save_manifest(
+                &g.dir,
+                serde_json::json!({
+                    "installedDir": folder.to_string_lossy(),
+                    "executable": exe,
+                    "exeStamp": null,
+                    "setupAt": lootden_client::engine::now_iso(),
+                }),
+            )?;
+            Ok((how, folder))
+        });
+        match result {
+            Ok((how, folder)) => self.update_job(&id, |j| {
+                j.state = JobState::Done;
+                j.step = match how {
+                    LocalSetup::Copied => format!("Copied the game into {}. Press Play to start it.", folder.display()),
+                    LocalSetup::Installed => format!("Installed in {}. Press Play to start it.", folder.display()),
+                };
+            }),
+            Err(e) => self.update_job(&id, |j| j.state = JobState::Failed(e.to_string())),
+        }
+        self.refresh();
+    }
+
+    async fn apply(&self, update_id: String) {
+        if self.busy(&update_id) {
+            return;
+        }
+        let client = self.client();
+        let detail = match client.game(&update_id).await {
+            Ok(d) => d,
+            Err(e) => return self.notice(Some(&update_id), e.message(), true),
+        };
+        let Some(base) = detail.summary.base_game_id.clone() else {
+            return self.notice(Some(&update_id), "Its game isn't on the server", true);
+        };
+        let Some(local) = self.find(&base) else {
+            return self.notice(Some(&update_id), "Install the game first", true);
+        };
+        self.begin(
+            &update_id,
+            &detail.summary.title,
+            JobKind::Update,
+            JobState::Running,
+            "Starting",
+        );
+        let config = self.config();
+        let mut opts = ApplyUpdateOptions::new(std::env::temp_dir().join("lootden-updates"));
+        opts.seven_zip_path = config.seven_zip_path.clone();
+        let (w, pid) = (self.clone(), update_id.clone());
+        opts.on_event = Some(Arc::new(move |e: InstallEvent| w.install_event(&pid, e)));
+        opts.run_installer = Some(Arc::new(|setup, _target, args| {
+            Box::pin(async move {
+                let dir = setup.parent().map(Path::to_path_buf).unwrap_or_default();
+                tokio::process::Command::new(&setup)
+                    .args(&args)
+                    .current_dir(dir)
+                    .status()
+                    .await?;
+                Ok(())
+            })
+        }));
+        match apply_update(&client, &update_id, &local, &opts).await {
+            Ok(r) => {
+                let v = r.version.map(|v| format!("; now v{v}")).unwrap_or_default();
+                let what = if r.mode == "files" {
+                    format!("{} file(s) replaced, {} added{v}", r.replaced, r.added)
+                } else {
+                    format!("ran its setup{v}")
+                };
+                self.update_job(&update_id, |j| {
+                    j.state = JobState::Done;
+                    j.step = format!("Applied to {}: {what}", local.title);
+                    j.speed = None;
+                });
+            }
+            Err(e) => self.update_job(&update_id, |j| {
+                j.state = JobState::Failed(e.to_string());
+                j.speed = None;
+            }),
+        }
+        self.refresh();
+    }
+}
+
+/// Whether a backup made at `iso` is newer than everything in the save folder (or the folder
+/// is missing): then it came from playing on another PC since.
+fn newer_than_folder(iso: &str, dir: &Path) -> bool {
+    let Ok(made) = iso.parse::<jiff::Timestamp>() else {
+        return false;
+    };
+    let mut newest: Option<std::time::SystemTime> = None;
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        for e in rd.flatten() {
+            let Ok(m) = e.metadata() else { continue };
+            if m.is_dir() {
+                stack.push(e.path());
+            } else if let Ok(t) = m.modified() {
+                newest = Some(newest.map_or(t, |n| n.max(t)));
+            }
+        }
+    }
+    match newest {
+        None => true,
+        Some(t) => {
+            let ms = t
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+            made.as_millisecond() > ms
+        }
+    }
+}
+
+/// `path` relative to `base`, with forward slashes as the manifest keeps it.
+fn relative_to(base: &Path, path: &Path) -> String {
+    path.strip_prefix(base)
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_else(|_| path.to_string_lossy().into_owned())
+}
+
+fn open_folder(dir: &Path) {
+    let program = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    let _ = std::process::Command::new(program).arg(dir).spawn();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paths_inside_the_game_folder_are_relative() {
+        let base = Path::new("C:/Games/Portal 2");
+        assert_eq!(
+            relative_to(base, &base.join("Installed").join("portal2.exe")),
+            "Installed/portal2.exe"
+        );
+        assert_eq!(relative_to(base, Path::new("D:/x.exe")), "D:/x.exe");
+    }
+
+    #[test]
+    fn a_backup_is_newer_than_a_missing_folder() {
+        assert!(newer_than_folder(
+            "2026-01-01T00:00:00.000Z",
+            Path::new("Z:/does/not/exist")
+        ));
+        assert!(!newer_than_folder("not a time", Path::new("Z:/does/not/exist")));
+        let dir = std::env::temp_dir().join(format!("lootden-saves-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("slot1.sav"), b"x").unwrap();
+        assert!(!newer_than_folder("2000-01-01T00:00:00.000Z", &dir));
+        assert!(newer_than_folder("2999-01-01T00:00:00.000Z", &dir));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

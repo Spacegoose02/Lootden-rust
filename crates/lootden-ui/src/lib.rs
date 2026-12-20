@@ -12,6 +12,7 @@ mod components;
 pub mod i18n;
 mod layout;
 mod live;
+pub mod local;
 mod login;
 mod marks;
 pub mod nav;
@@ -168,6 +169,7 @@ pub fn LootDen(children: Element) -> Element {
     let client = use_context_provider(client);
     let look = use_context_provider(Appearance::load);
     let nav = use_context_provider(Nav::new);
+    local::provide_local();
     // Bumped to ask the server again who we are (after signing in or out).
     let mut recheck = use_signal(|| 0u32);
     let me = use_resource({
