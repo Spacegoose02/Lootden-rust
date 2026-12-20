@@ -13,7 +13,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 - [x] Scans and watches a games folder, one folder or archive per game.
 - [x] Pulls covers, descriptions, genres, age ratings and controller support from IGDB, RAWG, Steam, PCGamingWiki and SteamGridDB, and for console games ScreenScra...
 - [~] Installers and disc images: Inno Setup installers (most GOG games) are installed on the server while a download is imported.
-- [ ] Updates and DLC are kept on their own page and applied over an installed game with a backup, so they can be undone.
+- [~] Updates and DLC are kept on their own page and applied over an installed game with a backup, so they can be undone. _(Rust: client side in `engine::updates`, `lootden apply/undo-update`; no page yet.)_
 - [ ] Time to beat from HowLongToBeat, with IGDB's times as the fallback.
 - [ ] ProtonDB and Steam Deck badges on Steam games' pages.
 - [ ] Manuals: PDFs that come with a game show as "Read the manual" on its page and open full screen (B closes them).
@@ -50,7 +50,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 ### Android, command line and Playnite
 
 - [ ] Android app for handhelds like the Retroid Pocket: installs console games and plays them in RetroArch or standalone emulators, RetroArch saves shared with yo...
-- [~] `lootden` command-line client and a Playnite plugin. _(Rust CLI: login, whoami, list, info, install, installed, verify, uninstall, play, saves, backup, restore, drives, config; updates and emulators to come; no Playnite plugin.)_
+- [~] `lootden` command-line client and a Playnite plugin. _(Rust CLI: login, whoami, list, info, install, installed, verify, uninstall, play, saves, backup, restore, updates, apply, undo-update, drives, config; emulators to come; no Playnite plugin.)_
 
 ### Emulation
 

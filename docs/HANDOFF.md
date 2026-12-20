@@ -586,8 +586,20 @@ Milestone 2 (2026-12-20): play and saves.
   limits (`playtime.ts`: offline allowance and the watcher that warns and closes the game).
   Emulated games (`play` refuses them) come with emulation.
 
-Next (milestone 3): updates/DLC (`apply`, `undo-update`), prepare (installers, disc images,
-Inno Setup), peer copy between PCs, then play time limits once the family types land.
+Milestone 3, part 1 (2026-12-20): updates, DLC and installers.
+
+- `engine::updates` (apply over the game with a backup and `changes.json` written as it goes,
+  skip wrapper folders that aren't in the game, unpack updates that are still only archives,
+  run setup programs and lone patchers through a caller's `run_installer`, record the version,
+  undo the latest), `engine::prepare` (find the setup program incl. autorun.inf, Inno/NSIS
+  silent arguments, `run_local_setup` with ISO mount on Windows, `zip_folder` with progress and
+  `parse_seven_zip_progress`). Uploading a prepared game (`prepareGame`, `uploadInstalledFolder`)
+  waits for the server's `/api/games/:id/prepared` routes, which no workstream owns yet.
+- CLI: `updates [game]`, `apply <update> [--force]`, `undo-update <update>`.
+- Tests: `tests/updates.rs` ports updates.test.ts (both tests), prepare/progress unit tests.
+
+Next: peer copy between PCs (peer.ts; needs the server's `peer-source` route), DLC helpers
+(dlc.ts), play time limits once the family types land, prepared uploads once the server has them.
 
 ## Owner decisions
 

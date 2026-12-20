@@ -4102,6 +4102,7 @@ dependencies = [
  "anyhow",
  "clap",
  "lootden-client",
+ "lootden-shared",
  "serde_json",
  "tokio",
 ]

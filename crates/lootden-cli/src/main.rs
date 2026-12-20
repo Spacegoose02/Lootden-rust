@@ -13,6 +13,7 @@ use lootden_client::engine::installer::{InstallEvent, InstallOptions, install_ga
 use lootden_client::engine::launcher::{LaunchOptions, Os, find_executable, launch_and_track, save_executable};
 use lootden_client::engine::rate::format_size;
 use lootden_client::engine::saves::{backup_saves, expand_save_path, list_saves, restore_saves};
+use lootden_client::engine::updates::{ApplyUpdateOptions, apply_update, undo_update, update_problem};
 use lootden_client::engine::verify::{RepairOptions, repair_game, verify_game};
 use lootden_client::{Activity, Client};
 
@@ -111,6 +112,17 @@ enum Command {
         #[arg(long)]
         id: Option<i64>,
     },
+    /// Updates and DLC on the server, and which fit your installs.
+    Updates { game: Vec<String> },
+    /// Apply an update or DLC to its installed game (keeps a backup).
+    Apply {
+        update: Vec<String>,
+        /// Apply even when the versions don't line up.
+        #[arg(long)]
+        force: bool,
+    },
+    /// Undo the most recent update applied to a game.
+    UndoUpdate { update: Vec<String> },
     /// Delete an installed game from this computer.
     Uninstall { game: Vec<String> },
     /// Drives you can install to, with free space.
@@ -521,6 +533,123 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                 .map(|p| format!("; your old saves are in {}", p.display()))
                 .unwrap_or_default();
             println!("Restored the {} backup to {}{kept}", chosen.created_at, dir.display());
+        }
+        Command::Updates { game } => {
+            let addons = client.games_where(&[("kind", "addon")]).await?;
+            let installed = list_installed(&[&config.install_dir]);
+            let q = join(&game).to_lowercase();
+            let titles: std::collections::HashMap<String, String> =
+                client.games().await?.into_iter().map(|g| (g.id, g.title)).collect();
+            let base_title =
+                |a: &lootden_shared::GameSummary| a.base_game_id.as_ref().and_then(|b| titles.get(b)).cloned();
+            let shown: Vec<_> = addons
+                .iter()
+                .filter(|a| {
+                    q.is_empty()
+                        || a.title.to_lowercase().contains(&q)
+                        || base_title(a).is_some_and(|t| t.to_lowercase().contains(&q))
+                })
+                .collect();
+            for a in &shown {
+                let local = installed.iter().find(|g| Some(&g.game_id) == a.base_game_id.as_ref());
+                let versions = match (&a.from_version, &a.version) {
+                    (Some(f), Some(v)) => format!("  v{f} -> v{v}"),
+                    (None, Some(v)) => format!("  v{v}"),
+                    _ => String::new(),
+                };
+                let state = if a.base_game_id.is_none() {
+                    "update only: its game isn't on the server".to_string()
+                } else if let Some(l) = local {
+                    let detail = client.game(&a.id).await?;
+                    update_problem(&detail, l).unwrap_or_else(|| {
+                        format!(
+                            "ready to apply (installed v{})",
+                            l.version.clone().unwrap_or_else(|| "?".into())
+                        )
+                    })
+                } else {
+                    "game not installed here".into()
+                };
+                let kind = serde_json::to_value(a.kind)?.as_str().unwrap_or("").to_string();
+                println!(
+                    "{}  {kind:<6} {:>9}  {}{versions}\n      for {}: {state}",
+                    a.id,
+                    size(a.size_bytes),
+                    a.title,
+                    base_title(a).unwrap_or_else(|| "?".into())
+                );
+            }
+            println!("{} update(s) and DLC", shown.len());
+        }
+        Command::Apply { update, force } => {
+            if update.is_empty() {
+                bail!("Which update? Usage: lootden apply <update>");
+            }
+            let addons = client.games_where(&[("kind", "addon")]).await?;
+            let u = pick_game(&addons, &join(&update))?;
+            let Some(base) = &u.base_game_id else {
+                bail!(
+                    "{}'s game isn't on the server, so there's nothing to apply it to",
+                    u.title
+                );
+            };
+            let local = list_installed(&[&config.install_dir])
+                .into_iter()
+                .find(|g| &g.game_id == base)
+                .ok_or_else(|| anyhow!("Install the game first: lootden install {base}"))?;
+            let mut opts = ApplyUpdateOptions::new(std::env::temp_dir().join("lootden-updates"));
+            opts.seven_zip_path = config.seven_zip_path.clone();
+            opts.force = force;
+            opts.on_event = Some(progress_printer());
+            opts.on_apply = Some(Arc::new(|mode, target| {
+                if mode == "installer" {
+                    println!("Running the update's setup program for {}", target.display())
+                } else {
+                    println!("Copying into {}", target.display())
+                }
+            }));
+            opts.run_installer = Some(Arc::new(|setup, target, args| {
+                Box::pin(async move {
+                    println!(
+                        "Starting {}; point it at {} if it asks",
+                        setup.file_name().unwrap_or_default().to_string_lossy(),
+                        target.display()
+                    );
+                    let dir = setup.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+                    tokio::process::Command::new(&setup)
+                        .args(&args)
+                        .current_dir(dir)
+                        .status()
+                        .await?;
+                    Ok(())
+                })
+            }));
+            let r = apply_update(&client, &u.id, &local, &opts).await?;
+            if r.mode == "files" {
+                let v = r.version.map(|v| format!("; now v{v}")).unwrap_or_default();
+                println!(
+                    "Applied {}: {} file(s) replaced (backed up), {} added{v}",
+                    r.title, r.replaced, r.added
+                );
+            } else {
+                let v = r.version.map(|v| format!("; recorded v{v}")).unwrap_or_default();
+                println!("Ran {}{v}", r.title);
+            }
+        }
+        Command::UndoUpdate { update } => {
+            let q = join(&update).to_lowercase();
+            let installed = list_installed(&[&config.install_dir]);
+            let (g, u) = installed
+                .iter()
+                .flat_map(|g| g.updates.iter().map(move |u| (g, u)))
+                .find(|(_, u)| u.id == q || u.title.to_lowercase() == q || u.title.to_lowercase().contains(&q))
+                .ok_or_else(|| anyhow!("No applied update matches \"{}\"", join(&update)))?;
+            let r = undo_update(g, &u.id).await?;
+            let v = r
+                .previous_version
+                .map(|v| format!("; back to v{v}"))
+                .unwrap_or_default();
+            println!("Undid {} on {}{v}", r.title, g.title);
         }
         Command::Uninstall { game } => {
             let installed = list_installed(&[&config.install_dir]);
