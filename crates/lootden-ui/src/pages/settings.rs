@@ -267,6 +267,7 @@ pub fn Settings(section: String) -> Element {
                     match section.as_str() {
                         "themes" => rsx! { AppearanceSettings {} },
                         "controller" => rsx! { ControllerSettings {} },
+                        "computer" => rsx! { crate::local::ThisPcSettings {} },
                         "library" => rsx! { LibrarySection { say } },
                         "downloads" => rsx! { DownloadsSection { say } },
                         "services" => rsx! { ServicesSection { say } },

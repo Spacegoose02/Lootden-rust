@@ -1,0 +1,59 @@
+name: Desktop app builds
+
+# Builds the native desktop app for Windows and Linux. Pushing a tag `desktop-v<version>`
+# (matching crates' version) publishes them on a GitHub release, where the server's
+# Settings, News & apps, "Get latest release" fetches them for every PC's auto-update.
+# Run it by hand to get the builds as artifacts only.
+on:
+  push:
+    tags: ["desktop-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            exe: target/release/lootden-desktop.exe
+            name: windows-x64-setup.exe
+          - os: ubuntu-latest
+            exe: target/release/lootden-desktop
+            name: linux-x86_64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # The native renderer's CSS engine (stylo) runs Python at build time.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Linux libraries for the desktop app (windowing, gamepads)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev libxkbcommon-dev libwayland-dev pkg-config
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p lootden-desktop
+      # The names auto-update looks for (lootden-desktop update.rs); the Windows build is its own
+      # setup program because its name has "setup" in it.
+      - name: Name the build
+        shell: bash
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          mkdir dist
+          cp "${{ matrix.exe }}" "dist/LootDen-native-$version-${{ matrix.name }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os }}
+          path: dist/*
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        with:
+          files: dist/*

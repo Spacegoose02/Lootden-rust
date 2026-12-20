@@ -108,6 +108,12 @@ pub enum LocalCommand {
     OpenFolder(String),
     /// Forget a finished or failed job's line.
     Dismiss(String),
+    /// Start the app when this person signs in to Windows (or not).
+    StartWithWindows(bool),
+    /// Look on the server for a newer build of the app now.
+    CheckForUpdate,
+    /// Put the downloaded build in place and start it.
+    RestartToUpdate,
 }
 
 /// What the desktop app tells the UI.
@@ -128,6 +134,22 @@ pub enum LocalUpdate {
         text: String,
         error: bool,
     },
+    /// The app itself: its version, how it was installed, start-up, and a newer build.
+    App(AppState),
+}
+
+/// The desktop app's own state, for Settings, This PC.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct AppState {
+    pub version: String,
+    /// Installed with the setup program (start-up and updates work), rather than run from a
+    /// copied or built exe.
+    pub installed: bool,
+    pub start_with_windows: bool,
+    /// A newer build: its version, and whether it's downloaded and ready.
+    pub update: Option<(String, bool)>,
+    /// What the last update check said.
+    pub update_note: Option<String>,
 }
 
 struct Bridge {
@@ -163,6 +185,7 @@ pub struct Local {
     pub running: Signal<Option<String>>,
     pub install_dir: Signal<(String, Option<u64>)>,
     pub notices: Signal<Vec<Notice>>,
+    pub app: Signal<AppState>,
 }
 
 impl Local {
@@ -195,6 +218,7 @@ pub(crate) fn provide_local() -> Option<Local> {
             running: Signal::new(None),
             install_dir: Signal::new((String::new(), None)),
             notices: Signal::new(Vec::new()),
+            app: Signal::new(AppState::default()),
         })
     });
     use_context_provider(|| local);
@@ -212,6 +236,7 @@ pub(crate) fn provide_local() -> Option<Local> {
                     LocalUpdate::Jobs(v) => l.jobs.set(v),
                     LocalUpdate::Running(r) => l.running.set(r),
                     LocalUpdate::InstallDir { dir, free } => l.install_dir.set((dir, free)),
+                    LocalUpdate::App(a) => l.app.set(a),
                     LocalUpdate::Notice { game_id, text, error } => {
                         next_key += 1;
                         let mut n = l.notices.write();
@@ -459,7 +484,8 @@ pub fn LocalDock() -> Element {
         .collect();
     let running = local.running.read().clone();
     let mut open = use_signal(|| true);
-    if jobs.is_empty() && notices.is_empty() && running.is_none() {
+    let update_ready = local.app.read().update.as_ref().is_some_and(|(_, ready)| *ready);
+    if jobs.is_empty() && notices.is_empty() && running.is_none() && !update_ready {
         return rsx! {};
     }
     let active = jobs.iter().filter(|j| j.active()).count();
@@ -473,6 +499,7 @@ pub fn LocalDock() -> Element {
                 button { class: "ghost small", onclick: move |_| open.toggle(), if open() { "Hide" } else { "Show" } }
             }
             if open() {
+                AppUpdateLine {}
                 for n in notices.iter().cloned() {
                     div { key: "n{n.key}", class: "local-notice",
                         span { class: if n.error { "error small" } else { "small" }, "{n.text}" }
@@ -486,6 +513,68 @@ pub fn LocalDock() -> Element {
                     }
                 }
             }
+        }
+    }
+}
+
+/// Settings, You, This PC (the desktop app): where games go, start-up and app updates.
+#[component]
+pub fn ThisPcSettings() -> Element {
+    let Some(local) = use_local() else {
+        return rsx! { p { class: "muted", "This section is for the LootDen desktop app." } };
+    };
+    let app = local.app.read().clone();
+    let (dir, free) = local.install_dir.read().clone();
+    let installed = local.installed.read().len();
+    rsx! {
+        crate::settings_ui::Card { title: "Games on this PC",
+            p {
+                "New games install to "
+                code { "{dir}" }
+                if let Some(f) = free { " ({format_bytes(f)} free)" }
+                "."
+            }
+            p { class: "muted small", "{installed} installed. The folder is the installDir of the lootden command line's settings (lootden config set installDir <folder>)." }
+        }
+        crate::settings_ui::Card { title: "Start-up",
+            if app.installed {
+                crate::settings_ui::Toggle {
+                    checked: app.start_with_windows,
+                    onchange: move |on| local.send(LocalCommand::StartWithWindows(on)),
+                    label: "Start LootDen when I sign in to this PC",
+                }
+            } else {
+                p { class: "muted small", "Install LootDen with its setup program to start it with this PC and keep it up to date." }
+            }
+        }
+        crate::settings_ui::Card { title: "App updates",
+            p { "LootDen {app.version}" }
+            match &app.update {
+                Some((v, true)) => rsx! {
+                    p { "LootDen {v} is downloaded." }
+                    button { class: "primary", onclick: move |_| local.send(LocalCommand::RestartToUpdate), "Restart to update" }
+                },
+                Some((v, false)) => rsx! { p { class: "muted", "Downloading LootDen {v}…" } },
+                None => rsx! {
+                    button { class: "secondary", disabled: !app.installed, onclick: move |_| local.send(LocalCommand::CheckForUpdate), "Check for app updates" }
+                },
+            }
+            if let Some(n) = &app.update_note { p { class: "muted small", "{n}" } }
+        }
+    }
+}
+
+/// The dock's line for a downloaded app update.
+#[component]
+fn AppUpdateLine() -> Element {
+    let Some(local) = use_local() else { return rsx! {} };
+    let Some((v, true)) = local.app.read().update.clone() else {
+        return rsx! {};
+    };
+    rsx! {
+        div { class: "local-notice",
+            span { class: "small", "LootDen {v} is ready." }
+            button { class: "secondary small", onclick: move |_| local.send(LocalCommand::RestartToUpdate), "Restart to update" }
         }
     }
 }

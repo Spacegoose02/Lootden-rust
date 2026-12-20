@@ -342,6 +342,11 @@ impl Nav {
         }
     }
 
+    /// Whether the router is up (signed in, the shell drawn), so [Nav::open] can go somewhere.
+    pub fn ready(&self) -> bool {
+        self.navigator.peek().is_some()
+    }
+
     /// Opens a page by its path (`/library?view=list`), from outside the router: the desktop
     /// app's test driver and, later, `lootden://` links.
     pub fn open(self, path: &str) {
