@@ -1,6 +1,7 @@
 //! The LootDen server: the TypeScript server's HTTP API over the same SQLite database
 //! and games folder.
 
+pub mod achievements;
 pub mod addons;
 pub mod alerts;
 pub mod auth;
@@ -230,6 +231,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(screenshots::routes())
         .merge(denduty::routes())
         .merge(gamenight::routes())
+        .merge(achievements::routes())
         .merge(emulation::routes())
         .merge(saves::routes())
         .merge(workshop::routes())
