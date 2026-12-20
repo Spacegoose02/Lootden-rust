@@ -29,7 +29,7 @@ this file tracks phases.
 - [x] Full `GameSummary` / `GameDetail` JSON shapes, identical to the TS server (needs the side-by-side check)
 - [x] Metadata sources (IGDB, RAWG...), covers and artwork serving, uploads (HowLongToBeat, the release calendar, Discover and store details: server side done in `src/discover/`)
 - [x] File downloads for clients (ranges, resume)
-- [~] Downloads (torrent and usenet clients), settings, backups and restore (all done except the Download Manager for file-host links and the virus scan before import)
+- [x] Downloads (torrent and usenet clients), the Download Manager for file-host links, the virus scan before import, settings, backups and restore
 - [x] Side-by-side check: same requests against TS and Rust servers on a copy of /data, compare responses (scripts/compare-servers.mjs; matches on a built test library and on a copy of the real /data with placeholder game files: 7,864 requests, no unexplained differences)
 
 ## Phase 2. UI core (6 to 8 weeks)
@@ -46,9 +46,11 @@ this file tracks phases.
 - [~] Downloads with resume, unpack zip/7z/rar, installers and disc images (resume, unpack, queue, speed limit, running installers and disc images done; uploading prepared games waits for the server)
 - [~] Install, update, verify and repair, launch, play time, saves (install, update/undo, verify, repair, uninstall, launch, play time tracking, save backup/restore done; play time limits next)
 - [~] CLI parity with the TS `lootden` CLI
+- [x] Move an installed game to another folder or drive (new in Rust: `engine::mover`, `lootden move`; desktop button comes with Phase 4)
 
 ## Phase 4. Desktop app (3 to 5 weeks)
 
+- [ ] Move button on an installed game's page (engine done: `engine::mover`)
 - [ ] Native window, tray, gamepad (gilrs), handheld mode, auto-update, offline library
 - [ ] Windows and Linux packages
 

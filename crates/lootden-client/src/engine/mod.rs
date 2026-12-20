@@ -12,6 +12,7 @@ pub mod installed;
 pub mod installer;
 pub mod launchactions;
 pub mod launcher;
+pub mod mover;
 pub mod peer;
 pub mod playtime;
 pub mod prepare;

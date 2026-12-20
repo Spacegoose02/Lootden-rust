@@ -1,5 +1,6 @@
 //! The app's pages.
 
+pub mod discover;
 pub mod downloads;
 pub mod emulation;
 pub mod family;
@@ -13,5 +14,6 @@ pub mod requests;
 pub mod settings;
 pub mod shelves;
 pub mod updates;
+pub mod views;
 pub mod wall;
 pub mod wishlist;

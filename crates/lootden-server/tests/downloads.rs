@@ -893,10 +893,12 @@ async fn links_from_the_desktop_browser_go_to_the_right_client() {
     );
     let (_, nzb) = send(json!({ "url": "https://indexer.example/get/123.nzb?apikey=x" })).await;
     assert_eq!(nzb["to"], "SABnzbd");
-    // The Download Manager (file hosts) isn't ported: such links are refused for now.
+    // File-host links go to the Download Manager.
     let (status, file) = send(json!({ "url": "https://pixeldrain.com/u/abc123" })).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
-    assert!(file["error"].as_str().unwrap().contains("Download Manager"));
+    assert_eq!(status, StatusCode::OK, "{file}");
+    assert_eq!(file["to"], "the Download Manager");
+    let listed = t.state.direct_list().await.unwrap();
+    assert_eq!(listed[0].files[0].url, "https://pixeldrain.com/u/abc123");
     assert_eq!(
         send(json!({ "url": "ftp://example.com/game.zip" })).await.0,
         StatusCode::BAD_REQUEST

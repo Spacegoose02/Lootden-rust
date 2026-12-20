@@ -8,6 +8,7 @@ use std::fmt;
 use dioxus::prelude::*;
 
 use crate::layout::Shell;
+use crate::pages::discover::{Calendar, Discover, DiscoverGame};
 use crate::pages::downloads::Downloads;
 use crate::pages::emulation::{Emulation, EmulationSystem};
 use crate::pages::game::GameDetail;
@@ -52,8 +53,14 @@ mod route_enum {
             Wishlist {},
             #[route("/requests")]
             Requests {},
-            #[route("/downloads")]
-            Downloads {},
+            #[route("/downloads?:..query")]
+            Downloads { query: Query },
+            #[route("/discover?:..query")]
+            Discover { query: Query },
+            #[route("/discover/:provider/:id")]
+            DiscoverGame { provider: String, id: String },
+            #[route("/calendar")]
+            Calendar {},
             #[route("/updates")]
             Updates {},
             #[route("/profile")]

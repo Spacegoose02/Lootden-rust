@@ -23,7 +23,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 
 ### Web UI
 
-- [~] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), Profile, Updates, Downloads, Emulation, Requests, Wishlist, Game night, Family wall, Library Shelves and Family tabs, real URLs and keyboard/controller navigation, in the Rust web build. Not yet: release calendar, news, videos, Discover and the other pages (they show "isn't in the new app yet"), favourites/hidden/tags, bulk edit, store games, the More menu's width fitting._
+- [~] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), Profile, Updates, Downloads, Emulation, Requests, Wishlist, Game night, Family wall, Library Shelves, Family, Backlog and Stats tabs, Discover, the release calendar, real URLs and keyboard/controller navigation, in the Rust web build. Not yet: news, videos and the other pages (they show "isn't in the new app yet"), favourites/hidden/tags, bulk edit, store games, the More menu's width fitting._
 - [~] (Server done: `/api/games/:id/preview`; playing them is the UI's.) Video previews and attract mode: resting on a game in the library plays its trailer muted (from Steam, IGDB or RAWG), and its page shows the trailer.
 - [ ] Other languages: menus and the main pages in Spanish, French, German or Portuguese, picked per device under Settings, Appearance (the default follows the dev...
 - [ ] Install it as an app: on a phone or PC, Add to Home Screen or Install app in the browser menu.
@@ -46,6 +46,8 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 - [ ] Discord status, launch splash and pause: show what you're playing on Discord, cover the screen with the game's art while it loads (handheld mode or always), ...
 - [ ] Philips Hue Sync while you play (Windows): LootDen opens the Hue Sync PC app when a game starts and closes it when the last game closes, so the lights sync o...
 - [ ] Screenshots on this PC: a game's Steam and Xbox Game Bar screenshots show on its page in the app, one click from the family wall.
+
+- [~] _(Rust only, not in TS)_ Move an installed game to another folder or drive. _(Rust: `engine::mover`, `lootden move <game> --to <folder>`; no desktop page yet.)_
 
 ### Android, command line and Playnite
 
@@ -204,23 +206,24 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### direct.ts
 
-- [ ] `GET /api/direct`
-- [ ] `POST /api/direct/check`
-- [ ] `POST /api/direct`
-- [ ] `POST /api/direct/:id`
+- [x] `GET /api/direct`
+- [x] `POST /api/direct/check`
+- [x] `POST /api/direct`
+- [x] `POST /api/direct/:id`
 
 ### discover.ts
 
 - [x] `GET /api/calendar`
 - [x] `POST /api/calendar/entries`
 - [x] `DELETE /api/calendar/entries/:id`
-- [ ] `GET /api/discover/free`
-- [ ] `POST /api/discover/free/itch`
+- [x] `GET /api/discover/free`
+- [x] `POST /api/discover/free/itch`
 - [x] `GET /api/discover`
 - [x] `GET /api/discover/game/:provider/:id`
 - [x] `GET /api/discover/search`
-- [ ] `GET /api/videos`
-- [ ] `GET /api/videos/groups`
+- [x] `GET /api/videos`
+- [x] `GET /api/videos/groups`
+- [x] `PUT /api/videos/groups`
 
 ### downloads.ts
 
@@ -228,7 +231,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `POST /api/connectors/:name/test`
 - [x] `GET /api/downloads/search`
 - [x] `POST /api/downloads`
-- [~] `POST /api/downloads/link` (torrents and NZBs; file-host links wait for the Download Manager)
+- [x] `POST /api/downloads/link` (torrents, NZBs, and file-host links to the Download Manager)
 - [x] `GET /api/downloads/folder`
 - [x] `POST /api/downloads/folder/import`
 - [x] `POST /api/downloads/folder/skip`
@@ -263,9 +266,9 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `GET /api/alerts`
 - [x] `POST /api/alerts/read`
 - [x] `POST /api/alerts/test`
-- [ ] `GET /api/scans`
-- [ ] `POST /api/scans/:id`
-- [ ] `POST /api/scans/test`
+- [x] `GET /api/scans`
+- [x] `POST /api/scans/:id`
+- [x] `POST /api/scans/test`
 - [x] `POST /api/wanted/run`
 - [x] `PUT /api/wishlist/:id`
 - [x] `POST /api/wishlist/:id/search`

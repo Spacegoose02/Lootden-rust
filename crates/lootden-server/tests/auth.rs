@@ -374,6 +374,13 @@ async fn tracks_installs_and_playtime_and_surfaces_them_on_the_home_page() {
     let states = t.get("/api/me/games", &h).await.json();
     assert_eq!(states[0]["playtimeSeconds"], 2400);
     assert_eq!(states[0]["installPath"], "D:\\Games\\The Sims 4");
+    // Moved to another drive: the path follows, the install date stays.
+    let r = post(json!({ "gameId": sims, "device": "Desktop", "event": "installed", "installPath": "E:\\Games\\The Sims 4", "moved": true })).await;
+    assert_eq!(r.status, StatusCode::OK);
+    let moved = t.get("/api/me/games", &h).await.json();
+    assert_eq!(moved[0]["installPath"], "E:\\Games\\The Sims 4");
+    assert_eq!(moved[0]["installedAt"], states[0]["installedAt"]);
+    assert_eq!(moved[0]["playtimeSeconds"], 2400);
     let home = t.get("/api/home", &h).await.json();
     let ids: Vec<&str> = home["sections"]
         .as_array()

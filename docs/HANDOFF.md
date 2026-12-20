@@ -74,9 +74,52 @@ integrations.ts; D takes the import virus scan (`/api/scans*`, the import hold) 
 - Known difference: TS's cached calendar answers carry a stray `at` field (the cache time);
   Rust leaves it out. Nothing reads it.
 
-Next: milestone 3 (gaming videos `/api/videos*` and free games `/api/discover/free*`, which
-workstream B handed over), milestone 4 (Download Manager for file-host links, virus scan before
-import).
+### Milestone 3: gaming videos and free games
+
+- `src/discover/videos.rs` (news/videos.ts): YouTube channel rows from the channels' Atom feeds,
+  groups in the `video_groups` setting (defaults until edited; "Reviews and Guides" offered once),
+  channels given as UC ids, @handles or links are looked up on save. Kids get 403 on the rows.
+- `src/discover/freegames.rs` (news/freegames.ts): Epic, Steam, GOG, itch.io and a Prime Gaming
+  link, cached three hours; `POST /api/discover/free/itch` downloads an itch.io game's Windows (or
+  Linux) build with the admin's itch.io key (`connectors.itch.apiKey`) into its own folder with
+  `.itch.json`. itch.io requests go one at a time with a gap (`GM_ITCH_GAP_MS`, 1 s; none for
+  test fakes) and retry 429s three times.
+- Tests: the video and free-games cases of discover.test.ts and freegames.test.ts, in
+  `tests/discover.rs` and unit tests beside the code.
+
+### Milestone 4: the Download Manager (file-host links)
+
+- `src/direct/hosts.rs` (direct/hosts.ts): MediaFire, Datanodes and other XFileSharing sites,
+  Pixeldrain, Buzzheavier, Google Drive and plain file links resolved to direct downloads;
+  Gofile, 1fichier, MEGA and Rapidgator refused with a clear message.
+- `src/direct/mod.rs` (direct/manager.ts + routes/direct.ts): packages in `direct_packages` /
+  `direct_files`, one game at a time (`AppState::direct`), files resumed from `.part` with a
+  Range request, archives checked (`tidy::archive_problem_as`) before the import, staging in
+  `<games>/.lootden-direct/<id>`, failures raise a "failed" alert. `main.rs` calls
+  `direct_resume_all()` at start. `POST /api/downloads/link` sends file-host links here.
+- `downloads::manager`: `AppState::import_downloaded` (TS `importDownloaded`, move + tidy +
+  rescan) and `import_progress(key)`.
+- Not ported: live page updates (TS `onChange`).
+- Tests: `tests/direct.rs` ports direct.test.ts; the downloads link test now expects the
+  Download Manager.
+
+### Milestone 5: virus scan before import
+
+- `src/scans.rs` (connectors/scan.ts + the `/api/scans` routes of routes/extras.ts): ClamAV
+  (clamd over TCP with `MULTISCAN`, or the `clamscan` command) and VirusTotal hash lookups of
+  the four biggest programs, from the connectors `scan` settings. Results in the `scans` table.
+- `AppState::after_import(target, name)` is TS `afterImport`: scans, moves a flagged import to
+  `<games>/.held/<ms>-<name>` when "hold" is on, sends the "flagged" or "imported" alert. It runs
+  in `import_from_folder`, the reconcile import of client downloads and `import_downloaded`
+  (Download Manager), each with the TS "Held for review" messages.
+- Tests: `tests/scans.rs` (a fake clamd on a local port), unit test for the output parser.
+
+`scripts/compare-servers.mjs` compares the offline ones (`LIBRARY_ROUTES`: refresh and DLC jobs, the
+Download Manager, scans, video groups); the rest ask the internet.
+
+All of workstream D's routes are ported. Still open for the UI workstreams: the pages for the
+Download Manager, held imports, videos, free games, calendar and Discover; live page updates
+(TS `onChange` for the Download Manager and PC upload jobs).
 
 ## Workstream: server-family (family and social server routes)
 
@@ -541,6 +584,20 @@ For the server routes the emulation and family workstreams merged into main:
 - **Family recap** (`pages/family.rs`): the Library's Family tab, the weekly leaderboard week by
   week. Not ported: the share picture, holo cards, the achievement board.
 
+### Milestone 5 (2026-12-20): Backlog, Stats, Discover, Calendar
+
+- **Library Backlog and Stats tabs** (`pages/views.rs`): statuses with counts and "Pick something
+  for me" (`/api/backlog`, `/api/backlog/roulette`); the library in numbers, columns and bars
+  (`/api/stats/library`). Not ported: play history charts, other stores' numbers.
+- **Discover** (`pages/discover.rs`, `/discover?q=`): search every game, recently released,
+  Request it (non-admins) or Find downloads (admins: opens `/downloads?q=`, which now searches
+  straight away, as TS). The Free games tab says not yet.
+- **A game outside the library** (`/discover/:provider/:id`): details, trailer (YouTube
+  no-cookie frame, allowed by the page policy, or a video file), screenshots, In your library,
+  Request it or Search for releases.
+- **Release calendar** (`/calendar`): PC or all platforms, past range, length, months and days,
+  "Date to be confirmed", custom dates (add, remove), Request it.
+
 To check on Underwood-51 (native desktop, needs the GPU):
 
 1. `cargo run -p lootden-desktop --release -- http://localhost:8099` against `--demo`: Home
@@ -957,6 +1014,39 @@ Left out of milestone 1 (pick up later):
   redirects to its source.
 - Sorting follows ICU `localeCompare` through `collate::locale_compare` (ICU4X root collation,
   any script; since milestone 12).
+
+## Feature: move installed games between drives (branch `move-installs`, 2026-12-20)
+
+New in Rust (the TS app has no move; the owner asked for it on 2026-12-20). Done:
+
+- `engine::mover::move_game(dir, dest_root, MoveOptions)`: moves an install into `dest_root`,
+  keeping its folder name. Same drive: a rename. Across drives (EXDEV / ERROR_NOT_SAME_DEVICE):
+  the folder is first renamed aside to `.lootden-moving-<name>` on its own drive (fails while the
+  game runs on Windows, giving "is in use; close the game..."), copied with progress and
+  modified times kept (Verify and the exe-changed check rely on them) into
+  `<dest_root>/.lootden-moving-<name>`, renamed into place, and only then is the old copy deleted.
+  A failure or cancel (`Signal`, checked between files) removes the half copy and puts the old
+  folder back. Free space is checked before copying. Refuses folders without a manifest, a taken
+  target, the same folder, and moving into itself. Absolute `installedDir` / `executable` in the
+  manifest that point inside the old folder are rewritten; everything else in the folder
+  (`.lootden-files.json`, `.lootden-backup`) is relative already.
+- `ClientConfig.library_dirs` (`libraryDirs` in config.json, like the TS desktop setting) and
+  `ClientConfig::search_dirs()` = installDir + libraryDirs + each drive's existing `Games`
+  folder (TS desktop `searchDirs`). `add_library_dir` remembers a destination. The CLI's
+  `installed`, `verify`, `play`, `uninstall` now search all of them.
+- CLI: `lootden move <game> --to D:\Games` (progress line, remembers the folder, reports to the server).
+- `Activity.moved` (new optional JSON field `moved: true` on `POST /api/me/activity` with
+  `event: "installed"`): the Rust server only updates `install_path` (keeps `installed_at`, no
+  "was installed on" alert); the TS server ignores the field and records a fresh install.
+- Tests: 6 in `engine::mover`, 1 in `engine::config`, and the move case in
+  `tests/auth.rs` (tracks_installs_and_playtime...). Checked by hand across filesystems
+  (/tmp to /dev/shm) with the CLI.
+
+Next: when the desktop app gets installed-game pages (Phase 4), add a **Move** button beside
+Uninstall on the game page: pick a drive from `engine::drives::list_drives()` (show free space,
+default folder `<drive>\Games`), run `move_game` with a progress bar and a Cancel that aborts
+the `Signal`, then `add_library_dir` the desktop's own settings equivalent and report with
+`moved: true`.
 
 ## Workstream: Phase 3 client engine (branch `phase-3-client`, ai-base)
 
