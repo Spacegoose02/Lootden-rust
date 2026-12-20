@@ -1,7 +1,8 @@
-//! ProtonDB and Steam Deck badges, wishlist prices (and, as they are ported, Home Assistant and
-//! Discord). Port of the TS `routes/integrations.ts`.
+//! ProtonDB and Steam Deck badges, wishlist prices, Discord (and, as it is ported, Home
+//! Assistant). Port of the TS `routes/integrations.ts`.
 
 pub mod compat;
+pub mod discord;
 pub mod prices;
 
 use axum::{
@@ -22,6 +23,8 @@ pub fn routes() -> Router<AppState> {
         .route("/api/wishlist/prices/settings", put(prices_settings))
         .route("/api/wishlist/prices/check", post(prices_check))
         .route("/api/wishlist/{id}/target", put(price_target))
+        .route("/api/discord", get(discord_get).put(discord_put))
+        .route("/api/discord/test", post(discord_test))
 }
 
 fn grown_up(p: &Principal) -> Result<(), AppError> {
@@ -89,4 +92,25 @@ async fn price_target(
         .with_db(move |c, lib| prices::set_target(c, lib, wish_id, target))
         .await?;
     price_state(&state, p.role == Role::Admin).await.map(Json)
+}
+
+// ---- Discord ---------------------------------------------------------------------------------
+
+async fn discord_view(state: &AppState) -> Result<Value, AppError> {
+    let s = state.with_db(|c, _| Ok(discord::settings(c)?)).await?;
+    Ok(state.discord.view(&s))
+}
+
+async fn discord_get(State(state): State<AppState>, _: Admin) -> Result<Json<Value>, AppError> {
+    discord_view(&state).await.map(Json)
+}
+
+async fn discord_put(State(state): State<AppState>, _: Admin, body: Body) -> Result<Json<Value>, AppError> {
+    let d = state.discord.clone();
+    state.with_db(move |c, _| d.save(c, &body.0)).await.map(Json)
+}
+
+async fn discord_test(State(state): State<AppState>, _: Admin) -> Result<Json<Value>, AppError> {
+    discord::test(&state).await.map_err(|e| AppError::status(502, e))?;
+    discord_view(&state).await.map(Json)
 }

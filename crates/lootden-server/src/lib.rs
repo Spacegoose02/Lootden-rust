@@ -122,6 +122,8 @@ pub struct AppState {
     pub news: Arc<news::GameUpdates>,
     /// NexusMods' game list and trending mods, cached.
     pub nexus: Arc<nexus::Nexus>,
+    /// The Discord webhook's last failure.
+    pub discord: Arc<integrations::discord::Discord>,
     /// One update-check pass at a time.
     pub version_run: Arc<tokio::sync::Mutex<()>>,
     /// One scan at a time; callers that arrive during a scan wait for the next one.
@@ -150,6 +152,7 @@ impl AppState {
             roblox: Default::default(),
             news: Default::default(),
             nexus: Default::default(),
+            discord: Default::default(),
             version_run: Default::default(),
             emulation: Arc::new(emulation::Emulation::new(config, fetch)),
             metadata: Arc::new(meta),
@@ -231,6 +234,7 @@ impl AppState {
             .map_err(|e| AppError::Internal(e.into()))?
             .map_err(|e| AppError::Internal(e.into()))?;
         self.with_db(move |c, lib| Ok(lib.apply(c, games, ms)?)).await?;
+        integrations::discord::scanned(self);
         if self.config.metadata_auto {
             self.queue_missing(self.library.all_scanned(), false).await?;
         }

@@ -268,12 +268,15 @@ async fn journal_put(
     body: JsonBody,
 ) -> Result<Json<Journal>, AppError> {
     let patch = body.0.as_object().cloned().unwrap_or_default();
-    let j = state
+    let (who, key) = (u.display_name.clone(), id.clone());
+    let (before, j) = state
         .with_db(move |c, lib| {
             journal_game(c, lib, u.kid_mode, &id)?;
-            set_journal(c, u.id, &id, &patch)
+            let before = journal(c, u.id, &id)?.status;
+            Ok((before, set_journal(c, u.id, &id, &patch)?))
         })
         .await?;
+    on_status(&state, &who, &key, before, j.status.clone());
     Ok(Json(j))
 }
 
@@ -284,13 +287,33 @@ async fn journal_add(
     body: JsonBody,
 ) -> Result<Json<Journal>, AppError> {
     let text = body.text("text");
-    let j = state
+    let (who, key) = (u.display_name.clone(), id.clone());
+    let (before, j) = state
         .with_db(move |c, lib| {
             journal_game(c, lib, u.kid_mode, &id)?;
-            add_entry(c, u.id, &id, &text)
+            let before = journal(c, u.id, &id)?.status;
+            Ok((before, add_entry(c, u.id, &id, &text)?))
         })
         .await?;
+    on_status(&state, &who, &key, before, j.status.clone());
     Ok(Json(j))
+}
+
+/// A game newly done or completed is posted to Discord (TS `journal.onStatus`). Store games
+/// (`store:` keys) aren't library games, so they aren't posted.
+fn on_status(state: &AppState, who: &str, game: &str, before: Option<String>, after: Option<String>) {
+    let Some(status) = after.filter(|a| Some(a) != before.as_ref() && (a == "done" || a == "completed")) else {
+        return;
+    };
+    let (state, who, game) = (state.clone(), who.to_string(), game.to_string());
+    tokio::spawn(async move {
+        let id = game.clone();
+        let Ok(Some(g)) = state.with_db(move |c, lib| Ok(lib.get(c, &id)?)).await else {
+            return;
+        };
+        crate::integrations::discord::finished(&state, &who, &game, &g.summary.title, g.summary.kid_safe, &status)
+            .await;
+    });
 }
 
 async fn journal_delete(
