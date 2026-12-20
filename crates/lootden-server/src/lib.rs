@@ -21,12 +21,15 @@ pub mod gamenight;
 pub mod home;
 pub mod http;
 pub mod images;
+pub mod integrations;
 pub mod library;
+pub mod media;
 pub mod metadata;
 pub mod mfa;
 pub mod oidc;
 pub mod presence;
 pub mod requests;
+pub mod roblox;
 pub mod saves;
 pub mod scanner;
 pub mod screenshots;
@@ -105,6 +108,12 @@ pub struct AppState {
     pub emulation: Arc<emulation::Emulation>,
     /// Ludusavi's list of where PC games keep their saves.
     pub ludusavi: Arc<saves::ludusavi::LudusaviManifest>,
+    pub previews: Arc<media::Previews>,
+    pub compat: Arc<integrations::compat::Compat>,
+    /// Library add-ons in use, syncs in flight, Steam sign-ins and store game matches.
+    pub addons: Arc<addons::accounts::Addons>,
+    /// Roblox posters, made once per game.
+    pub roblox: Arc<roblox::poster::Posters>,
     /// One scan at a time; callers that arrive during a scan wait for the next one.
     scan_lock: Arc<tokio::sync::Mutex<()>>,
 }
@@ -120,8 +129,15 @@ impl AppState {
         let live = settings::Live::load(&conn, config)?;
         let meta = metadata::MetadataService::new(fetch.clone(), &live.get(), &config.data_dir);
         emulation::bios::refile(&conn);
+        let vault = Arc::new(mfa::Vault::open(&config.data_dir, &config.secret_key)?);
+        // Store accounts saved before their settings were encrypted get encrypted once.
+        addons::accounts::encrypt_stored(&conn, &vault)?;
         Ok(Self {
             ludusavi: Arc::new(saves::ludusavi::LudusaviManifest::new(&config.data_dir, fetch.clone())),
+            previews: Default::default(),
+            compat: Default::default(),
+            addons: Default::default(),
+            roblox: Default::default(),
             emulation: Arc::new(emulation::Emulation::new(config, fetch)),
             metadata: Arc::new(meta),
             downloads: Default::default(),
@@ -130,7 +146,7 @@ impl AppState {
             db: Arc::new(Mutex::new(conn)),
             library: Arc::new(Library::new(config.games_dir.clone())),
             data_dir: Arc::new(config.data_dir.clone()),
-            vault: Arc::new(mfa::Vault::open(&config.data_dir, &config.secret_key)?),
+            vault,
             config: Arc::new(config.clone()),
             failures: Default::default(),
             tickets: Default::default(),
@@ -234,6 +250,10 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(saves::routes())
         .merge(workshop::routes())
         .merge(stardewmods::routes())
+        .merge(media::routes())
+        .merge(integrations::routes())
+        .merge(addons::routes::routes())
+        .merge(roblox::routes())
         .merge(truckmods::routes())
         .route("/api/games", get(list_games))
         .route("/api/home", get(home::home))
