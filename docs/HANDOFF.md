@@ -123,8 +123,9 @@ To check on Underwood-51 (native desktop, needs the GPU):
 4. Controller and keys: d-pad over Home rows and the Library grid (`pad-focus` ring), A opens,
    B back, LB/RB sections, LT/RT Library tabs and Settings tabs, R3 top.
 5. Images: covers and backgrounds load with `?token=`; file download links open.
-6. Note what Blitz draws wrongly into native.css (the detail-bg rules there still use the
-   Wavelength colours; other themes may need `color-mix`-free versions).
+6. Note what Blitz draws wrongly into native.css. The game page's art fade now uses
+   `--bg-35/50/60` (the theme's background at that opacity, set in Rust because Blitz has no
+   `color-mix()`): check it on a light theme (Daylight) and a dark one.
 
 ## Phase 1 in progress (branch `phase-1`, on ai-base)
 

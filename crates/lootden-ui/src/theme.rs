@@ -187,9 +187,28 @@ pub fn tokens(t: &Theme) -> Vec<(&'static str, String)> {
     ]
 }
 
-/// The tokens as an inline `style` value, with the colour scheme.
+/// The theme's background at a few opacities (`--bg-35`, `--bg-50`, `--bg-60`), for the
+/// desktop's native.css: Blitz has no `color-mix()`, which the web CSS uses for these.
+pub fn native_tokens(t: &Theme) -> Vec<(String, String)> {
+    let Some([r, g, b]) = rgb(t.bg) else { return Vec::new() };
+    [35, 50, 60]
+        .into_iter()
+        .map(|a| {
+            (
+                format!("--bg-{a}"),
+                format!("rgba({r}, {g}, {b}, {})", a as f64 / 100.0),
+            )
+        })
+        .collect()
+}
+
+/// The tokens as an inline `style` value, with the colour scheme (and, for the native
+/// renderer, [`native_tokens`]).
 pub fn inline_style(t: &Theme) -> String {
     let mut s: String = tokens(t).iter().map(|(k, v)| format!("{k}: {v}; ")).collect();
+    for (k, v) in native_tokens(t) {
+        s.push_str(&format!("{k}: {v}; "));
+    }
     s.push_str(&format!("color-scheme: {}", t.scheme()));
     s
 }
@@ -591,6 +610,13 @@ mod tests {
         assert!(laser["--page-bg"].ends_with(", #03070b"));
         assert_eq!(theme("matrix").font(), MONO);
         assert_eq!(theme("unknown").id, "wavelength");
+    }
+
+    #[test]
+    fn native_tokens_fade_the_background() {
+        let w = native_tokens(theme("wavelength"));
+        assert_eq!(w[0], ("--bg-35".to_string(), "rgba(13, 8, 32, 0.35)".to_string()));
+        assert!(inline_style(theme("wavelength")).contains("--bg-60: rgba(13, 8, 32, 0.6)"));
     }
 
     #[test]
