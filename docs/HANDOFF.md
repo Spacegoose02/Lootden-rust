@@ -691,8 +691,12 @@ For the server routes the emulation and family workstreams merged into main:
   show journal, achievements (Steam, Xbox), saves, Workshop (Steam games) and artwork.
 - **ArtworkPicker** (`pages/game.rs`) is now shared: library games (admins) and store games
   (`?title=` for games known only by title).
-- Not ported yet: tags and marks (no server routes), the truck mod and Stardew mod panels
-  (large; next PR), local screenshots and play sessions on a game's page.
+- **Stardew shared mods** (`pages/stardew.rs`) and **truck mods** (`pages/truck.rs`), web
+  versions: the shared set or server mods, problems, PCs compared, admins' on/off, upload a
+  zip, Download, Delete, Forget a PC. This PC's mod folders, syncing and installing are the
+  desktop app's. Shown on Stardew Valley and ATS/ETS2 pages (library and Steam store games).
+- Not ported yet: tags and marks (no server routes), the truck mod list and load order
+  (`TruckModListPanel`, desktop-heavy), local screenshots and play sessions on a game's page.
 
 To check on Underwood-51 (native desktop, needs the GPU):
 

@@ -308,6 +308,20 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                         if !me.user.as_ref().is_some_and(|u| u.kid_mode) {
                             crate::pages::extras::WorkshopPanel { base: format!("/api/games/{}/workshop", encode_component(&s.id)), admin }
                         }
+                        if me.user.as_ref().is_some_and(|u| !u.kid_mode)
+                            && lootden_shared::stardewmods::is_stardew(
+                                g.metadata.as_ref().and_then(|m| m.steam_app_id.as_deref()),
+                                Some(&s.title),
+                            )
+                        {
+                            crate::pages::stardew::StardewModsPanel { admin }
+                        }
+                        if let Some(tg) = (!me.user.as_ref().is_some_and(|u| u.kid_mode))
+                            .then(|| crate::pages::truck::truck_game_for(g.metadata.as_ref().and_then(|m| m.steam_app_id.as_deref()), &s.title))
+                            .flatten()
+                        {
+                            crate::pages::truck::TruckModsPanel { game: tg }
+                        }
                     }
                 },
             }
