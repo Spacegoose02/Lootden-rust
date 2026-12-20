@@ -3,6 +3,7 @@
 
 pub mod activity;
 pub mod config;
+pub mod dlc;
 pub mod downloader;
 pub mod drives;
 pub mod exeversion;

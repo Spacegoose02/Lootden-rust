@@ -7,6 +7,7 @@
 
 pub mod archives;
 pub mod collate;
+pub mod dlc;
 pub mod emulation;
 pub mod launch;
 pub mod licences;
