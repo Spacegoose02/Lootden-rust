@@ -365,11 +365,21 @@ pub fn Login(on_signed_in: EventHandler<()>) -> Element {
 pub fn BrandLogo(size: u32) -> Element {
     // Drawn again when the theme or logo style changes (the native renderer writes colours in).
     let _look = try_use_context::<crate::Appearance>().map(|a| (a.theme.read().clone(), a.logo.read().clone()));
+    let mut svg = logo_svg("ld");
+    if crate::native_renderer() {
+        // The native renderer sizes inline SVG by its own width and height, not the span's:
+        // "100%" came out as the whole top bar's height and the raccoon spilled over the page.
+        svg = svg.replacen(
+            r#"width="100%" height="100%""#,
+            &format!(r#"width="{size}" height="{size}""#),
+            1,
+        );
+    }
     rsx! {
         span {
             class: "brand-logo",
             style: "width: {size}px; height: {size}px",
-            dangerous_inner_html: logo_svg("ld"),
+            dangerous_inner_html: svg,
         }
     }
 }

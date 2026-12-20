@@ -192,7 +192,7 @@ fn Featured(featured: Vec<FeaturedGame>, poster: String) -> Element {
         section { class: "hero hero-{poster}",
             div {
                 class: if wide { "hero-bg wide" } else { "hero-bg" },
-                style: art.map(|a| format!("background-image: url(\"{a}\")")),
+                style: art.map(|a| crate::components::banner_art_style(&a)),
             }
             // Every featured game is laid out in the same spot and only the current one shows, so
             // the banner is as tall as the tallest and the page doesn't jump when it changes.

@@ -342,6 +342,12 @@ impl Nav {
         }
     }
 
+    /// Opens a page by its path (`/library?view=list`), from outside the router: the desktop
+    /// app's test driver and, later, `lootden://` links.
+    pub fn open(self, path: &str) {
+        self.go(Route::from_path(path));
+    }
+
     /// A key or button press. In a browser the web part handles keys itself, so this is the
     /// native renderer's (and the desktop controller's) way in.
     pub fn press(mut self, key: NavKey) {

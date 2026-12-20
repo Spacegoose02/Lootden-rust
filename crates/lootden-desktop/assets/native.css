@@ -11,11 +11,21 @@ body > main {
   margin: 0;
 }
 
+/* The theme. On the desktop the theme's variables sit on the app's root div (.ld-root), not on
+   <html>, so styles.css's `body { background: var(--page-bg); color; font }` kept the default
+   theme's values: on a light theme (Daylight) the page stayed dark navy and grey text sat on
+   it. Paint the page from the root div instead. */
+#main .ld-root {
+  background: var(--page-bg);
+  color: var(--text);
+  font: 15px/1.5 var(--font);
+  min-height: 100vh;
+}
+
 /* The game page's art. fx.css centres a 100vw-wide layer with `left: 50%` and
    `transform: translateX(-50%)`, darkens it with `filter` and fades it out with
    `mask-image`; Blitz applies none of those three, so the art sat in the right half at full
-   brightness. Here it is placed with `calc()`, darkened by an inset shadow and faded by a
-   gradient laid over it. It also starts under the top bar: Blitz placed `top: -1.25rem`
+   brightness. Here it is placed with `calc()`. It also starts under the top bar: Blitz placed `top: -1.25rem`
    lower than a browser does. `#main` lifts these rules above fx.css: the app's <style> elements reach the
    document in a different order than in a browser. */
 #main .detail-bg,
@@ -26,24 +36,142 @@ body > main {
   height: 680px;
   transform: none;
   filter: none;
-  /* Darkens the art: an inset shadow paints over the background image. */
-  /* --bg-50 and friends: the theme's background at that opacity (theme::native_tokens). */
-  box-shadow: inset 0 0 0 2000px var(--bg-50);
+  /* Darkened and faded by a gradient layered over the picture (components::art_style). */
   background-repeat: no-repeat;
   background-size: cover;
 }
-#main .detail-bg::after {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(to bottom, var(--bg-35), var(--bg-60) 45%, var(--bg));
+/* The art reaches up under the top bar, so it covered the section's second row (Games,
+   Emulation, Updates...): keep that row above it. */
+#main .subnav {
+  position: relative;
+  z-index: 2;
 }
 #main .detail::before {
   left: calc(50% - 50vw);
   transform: none;
+}
+
+/* The Featured banner's slides. styles.css stacks every slide in one grid cell and hides all
+   but the current one with visibility + an opacity transition; Blitz drew none of them (the
+   banner showed only its art). Show the current slide plainly and take the others out. */
+#main .hero-slides > .hero-content {
+  visibility: visible;
+  opacity: 1;
+  transition: none;
+}
+#main .hero-slides > .hero-content:not(.active) {
+  display: none;
+}
+/* The banner's art is an absolutely placed layer; Blitz painted it over the slide (text and
+   cover hidden) and, without `transform`/`filter`, tiled it at full brightness. Keep it
+   underneath and untiled; components::art_style darkens it. */
+#main .hero-bg,
+#main .hero-bg.wide {
+  transform: none;
+  filter: none;
+  background-repeat: no-repeat;
+  background-size: cover;
+  z-index: 0;
+}
+#main .hero-slides {
+  position: relative;
+  z-index: 1;
+}
+#main .hero-dots {
+  z-index: 2;
+}
+/* The scan line sweeping down the banner (an endless animation). A browser moves it on the
+   compositor for next to nothing; Blitz lays out and repaints the whole window for every
+   frame of it, which kept the idle app at ~50% of a CPU core on Home. */
+#main .hero::before {
+  animation: none;
+  display: none;
+}
+
+/* A row's subtitle ("Couch co-op, split screen...") ran into its title: Blitz left out the
+   flex gap between them. */
+#main .row-head .row-sub {
+  margin-left: 0.6rem;
+}
+
+/* Drop-downs. Blitz has no <select> (it drew every option's text in a row), so the UI draws
+   its own on the desktop (lootden-ui select.rs): a button showing the choice, and a list
+   under it while open. Looks like styles.css's select. */
+.ld-select {
+  position: relative;
+  display: inline-flex;
+}
+/* Blitz paints later siblings over an absolutely placed list unless its own box is lifted:
+   the open drop-down and the filter bar it sits in go above what follows them. */
+#main .ld-select.open {
+  z-index: 20;
+}
+#main .filters {
+  position: relative;
+  z-index: 5;
+}
+#main .ld-select-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6em;
+  justify-content: space-between;
+  min-width: 6rem;
+  padding: 0.55em 0.8em;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+#main .ld-select-button.open {
+  border-color: var(--accent);
+}
+.ld-select-arrow {
+  color: var(--muted);
+}
+
+/* Symbols (the drop-down arrow, the Library's view icons ▦ ☰) came out as empty boxes: the
+   theme fonts lack them and Blitz doesn't fall back to a symbol font by itself. */
+#main .ld-select-arrow,
+#main .segmented button {
+  font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif;
+}
+#main .ld-select-list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  min-width: 12rem;
+  max-height: 22rem;
+  overflow-y: auto;
+  margin-top: 0.25rem;
+  padding: 0.25rem;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-2);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+#main .ld-select-option {
+  display: block;
+  padding: 0.45em 0.8em;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+}
+#main .ld-select-option:hover {
+  background: var(--panel);
+}
+#main .ld-select-option.active {
+  color: var(--accent);
+  font-weight: 700;
 }
 
 /* The window-width probe (WindowWidth in main.rs): full width, invisible, out of the way. */
