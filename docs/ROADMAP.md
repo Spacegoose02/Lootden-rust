@@ -52,6 +52,7 @@ this file tracks phases.
 
 - [x] Step 1: the Phase 2 desktop checks on Underwood-51, two renderer crashes and the idle redraw loop fixed (patched Blitz crates), first frame ~0.72 s (was ~1.15 s), drop-downs on the native renderer
 - [x] Step 2: install (queue and progress), play (play time limits, saves sync), check/repair, uninstall, run installer and apply updates from the desktop app's game page
+- [x] Step 3: self-installing setup (Start menu, Apps entry, uninstall), lootden:// links to the running app, start with Windows, auto-update from /api/clients, a release workflow for Windows and Linux builds (tray and desktop sign-on still to do)
 - [ ] Move button on an installed game's page (engine done: `engine::mover`)
 - [ ] Native window, tray, gamepad (gilrs), handheld mode, auto-update, offline library
 - [ ] Windows and Linux packages

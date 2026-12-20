@@ -103,7 +103,7 @@ Known problems left:
 - The Featured banner's blurb can contain `&quot;` from Steam's text (server side, web too).
 - Laser Grid, Terminal Green and C64 themes not clicked through yet.
 
-Next: Step 3, packaging (installer, `lootden://` links, auto-update, tray, start with Windows).
+Next: Step 4, the TS desktop app's own features (handheld mode, controller navigation, store launchers, mod folders, Send to PC), plus tray and desktop sign-on from step 3.
 
 ### Step 2 (2026-12-20): install, play, check and remove games from the app
 
@@ -150,9 +150,57 @@ Known problems:
   page instead.
 - No drive picker for an install yet (TS has one); the install folder is the CLI's `installDir`.
 - Emulated games can't be played from the app yet (as the CLI).
-Next: Step 2, Install / Play / Uninstall / Update / Verify on game pages through
-`lootden-client::engine`, with the download queue and progress, play time, saves sync and kid
-time limits.
+
+
+### Step 3 (2026-12-20): setup, links, start-up, auto-update
+
+- **Setup without an installer toolkit** (`lootden-desktop/src/setup.rs`): the Windows build is
+  its own setup program. Named `LootDen-native-<version>-windows-x64-setup.exe` (or run with
+  `--install`), it copies itself to `%LOCALAPPDATA%\Programs\LootDen Native\LootDen.exe`, adds a
+  Start menu shortcut, an entry in Settings, Apps (Uninstall runs `--uninstall`: registrations,
+  shortcut, start-up entry, then the folder once the app has exited) and the `lootden://` and
+  `gamemanager://` link handlers, for this Windows user only (no administrator prompt), then
+  starts the installed copy (passing a server address given to setup). Linux: `--install` puts
+  the program in `~/.local/lib/lootden-native`, a .desktop file with the link handler, and
+  `xdg-mime` defaults. No WiX, Inno Setup or NSIS needed (none is on Underwood-51).
+- **Links** (`setup::parse_link`, `links.rs`, `single.rs`): one copy at a time; a second copy
+  (from a link or the Start menu) hands its link to the running one over a local port and
+  exits. `lootden://install/<id>` opens the game page and installs it, `lootden://play/<id>`
+  starts it (Sunshine), anything else with an id opens its page. Links that arrive before
+  sign-in wait.
+- **Server address**: the command line (then remembered in `desktop.json`), `LOOTDEN_SERVER`,
+  or the one used last time.
+- **Start with Windows** (Settings, You, This PC, for the installed copy): HKCU Run value, or
+  `~/.config/autostart` on Linux.
+- **Auto-update** (`update.rs`, port of updater.ts' idea): a minute after start and twice a day
+  the installed copy looks in `/api/clients` for a newer `LootDen-native-<version>-...` build
+  (TS builds are ignored, and the TS app ignores these), downloads it beside the program as
+  `LootDen.new`; "Restart to update" (This PC, or the dock) swaps it in and starts it. The old
+  program is left as `LootDen.old` and deleted by the next start.
+- **Builds**: `.github/workflows/desktop-release.yml` builds Windows and Linux; a tag
+  `desktop-v<version>` puts them on a GitHub release, which the server's "Get latest release"
+  can fetch when its release source points at this repository.
+- **This PC** settings section (desktop only): install folder and free space, start-up, app
+  version, Check for app updates / Restart to update.
+
+Checked on Underwood-51 under test names (`LOOTDEN_APP_ID="LootDen Dev Test"`,
+`LOOTDEN_SCHEME=lootden-devtest`, test `LOCALAPPDATA`/`APPDATA`), so the TypeScript LootDen
+app's registrations (it owns `lootden://` here) were never touched: setup installed, wrote the
+Apps entry, link handler and shortcut, and started the app; a second copy given
+`lootden-devtest://install/<id>` handed over and exited, and the running copy installed the
+game; with a fake 0.1.1 build uploaded to the demo server, the installed copy downloaded it
+within ~75 s; `--uninstall` removed everything including the folder.
+
+Not done or not checked yet:
+- Tray icon and close-to-tray, and `--background` (start-up currently opens the window).
+- Desktop single sign-on (`lootden://auth?code=`, `/api/auth/oidc/app`): next.
+- "Restart to update" and the This PC toggles weren't clicked (the installed copy is another
+  program for computer-use; swapping is unit-tested only for its error path).
+- A fresh install that wasn't given a server address uses http://localhost:8080 and shows
+  "Can't reach LootDen"; a first-run server address screen is needed (the TS app has one).
+- Linux install and links only compiled, not run.
+- Taking over `lootden://` from the TS app: whichever installs last owns it.
+
 ## Workstream: Bandit, the AI helper (branch `bandit`)
 
 Status (2026-12-20): **server and web panel done**; the compare-servers run on ai-base is left. Built in a cloud session (ai-base was full).
@@ -1712,6 +1760,7 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
   Tools (C++ workload), Python 3.10 (already installed; found as `python`, so `PYTHON3` need not
   be set). Release build of server + desktop: ~4.5 min cold, ~1 min after a desktop-only change.
 - No `wasm32` target or dioxus-cli here; use ai-base for the web build.
+- Disk: C: has ~55 GB free. A full `cargo test --workspace` debug build with debug info grew`target\debug` to ~53 GB and filled it twice; run it with `CARGO_PROFILE_DEV_DEBUG=0` and`CARGO_INCREMENTAL=0` (~9 GB).
 - Close every `lootden-desktop.exe` before rebuilding (Windows locks the running exe), and
   before `scripts/measure-desktop.ps1` (it finds the window of the process it starts).
 

@@ -11,7 +11,11 @@ use dioxus::prelude::*;
 use futures_util::StreamExt;
 use lootden_ui::{LootDen, Nav, NavKey};
 
+mod links;
 mod local;
+mod setup;
+mod single;
+mod update;
 
 fn main() {
     mark("main");
@@ -28,9 +32,51 @@ fn main() {
         }
         default_hook(info);
     }));
-    let server = std::env::args()
-        .nth(1)
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let names = setup::names();
+    // The setup program (by its name, or --install) installs this copy and starts it.
+    if args.iter().any(|a| a == "--install") || setup::is_setup_program() {
+        match setup::install(&names) {
+            Ok(exe) => {
+                let pass: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
+                let _ = std::process::Command::new(exe).args(pass).spawn();
+            }
+            Err(e) => eprintln!("Couldn't install LootDen: {e}"),
+        }
+        return;
+    }
+    if args.iter().any(|a| a == "--uninstall") {
+        if let Err(e) = setup::uninstall(&names) {
+            eprintln!("Couldn't uninstall LootDen: {e}");
+        }
+        return;
+    }
+    setup::tidy(&names);
+    let link = args
+        .iter()
+        .find(|a| setup::parse_link(a, &names.schemes).is_some())
+        .cloned();
+    // One copy at a time: a second one (a link, the Start menu) hands over and exits.
+    if single::hand_over(&names.id, link.as_deref().unwrap_or("show")) {
+        return;
+    }
+    single::listen(&names.id, links::send);
+    if let Some(l) = link {
+        links::send(l);
+    }
+    // The server: given on the command line (then remembered), or the one used last time.
+    let server = args
+        .iter()
+        .find(|a| a.starts_with("http://") || a.starts_with("https://"))
+        .cloned()
+        .or_else(|| std::env::var("LOOTDEN_SERVER").ok())
+        .or_else(|| settings_json()["server"].as_str().map(String::from))
         .unwrap_or_else(|| "http://localhost:8080".into());
+    let mut v = settings_json();
+    if v["server"].as_str() != Some(server.as_str()) {
+        v["server"] = server.clone().into();
+        write_settings(&v);
+    }
     let _ = SERVER.set(server.clone());
     lootden_ui::set_server(server.clone());
     let token = std::env::var("LOOTDEN_TOKEN")
@@ -182,9 +228,8 @@ fn App() -> Element {
         LootDen {
             style { {css} }
             Gamepad {}
-            if std::env::var_os("LOOTDEN_NO_PROBE").is_none() {
-                WindowWidth {}
-            }
+            WindowWidth {}
+            links::Links {}
             if std::env::var_os("LOOTDEN_DRIVE").is_some() {
                 Driver {}
             }

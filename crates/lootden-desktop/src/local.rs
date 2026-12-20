@@ -24,7 +24,9 @@ use lootden_client::engine::updates::{ApplyUpdateOptions, apply_update};
 use lootden_client::engine::verify::{RepairOptions, repair_game, verify_game};
 use lootden_client::engine::{Abort, Signal, hostname};
 use lootden_client::{Activity, Client};
-use lootden_ui::local::{Job, JobKind, JobState, LocalCommand, LocalGame, LocalUpdate, set_local_bridge};
+use lootden_ui::local::{AppState, Job, JobKind, JobState, LocalCommand, LocalGame, LocalUpdate, set_local_bridge};
+
+use crate::{setup, update};
 
 /// The token the app signs in with now (it changes on sign-in and sign-out).
 static TOKEN: Mutex<Option<String>> = Mutex::new(None);
@@ -48,6 +50,9 @@ struct State {
     /// When each download last reported, for its speed: (time, bytes).
     last: HashMap<String, (Instant, u64)>,
     running: Option<(String, Signal)>,
+    /// A newer build of the app: its version, and whether it's downloaded.
+    app_update: Option<(String, bool)>,
+    app_note: Option<String>,
 }
 
 #[derive(Clone)]
@@ -64,6 +69,8 @@ impl Worker {
             jobs: Vec::new(),
             last: HashMap::new(),
             running: None,
+            app_update: None,
+            app_note: None,
         }));
         // The queue says when downloads start, wait and pause; progress comes from the installs.
         let (qtx, qstate) = (tx.clone(), state.clone());
@@ -174,6 +181,7 @@ impl Worker {
     }
 
     fn refresh(&self) {
+        self.publish_app();
         let config = self.config();
         let games = list_installed(&config.search_dirs());
         let local = games
@@ -217,6 +225,15 @@ impl Worker {
     }
 
     async fn run(self, mut rx: UnboundedReceiver<LocalCommand>) {
+        // Looks for a newer build of the app a minute after start, then twice a day.
+        let w = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            loop {
+                w.check_update(false).await;
+                tokio::time::sleep(std::time::Duration::from_secs(12 * 3600)).await;
+            }
+        });
         while let Some(c) = rx.next().await {
             let w = self.clone();
             // Each command runs on its own: a long install mustn't hold up Play or Pause.
@@ -258,6 +275,14 @@ impl Worker {
             LocalCommand::Verify { game_id, repair } => self.verify(game_id, repair).await,
             LocalCommand::RunSetup(id) => self.run_setup(id).await,
             LocalCommand::Apply(id) => self.apply(id).await,
+            LocalCommand::StartWithWindows(on) => {
+                if let Err(e) = setup::set_start_with_windows(&setup::names(), on) {
+                    self.notice(None, format!("Couldn't change start-up: {e}"), true);
+                }
+                self.publish_app();
+            }
+            LocalCommand::CheckForUpdate => self.check_update(true).await,
+            LocalCommand::RestartToUpdate => self.restart_to_update(),
             LocalCommand::OpenFolder(id) => match self.find(&id) {
                 Some(g) => open_folder(g.installed_dir.as_deref().map(Path::new).unwrap_or(&g.dir)),
                 None => self.notice(Some(&id), "It isn't installed on this PC", true),
@@ -265,10 +290,96 @@ impl Worker {
         }
     }
 
+    /// The app's own state for Settings, This PC.
+    fn publish_app(&self) {
+        let names = setup::names();
+        let (update, note) = {
+            let s = self.lock();
+            (s.app_update.clone(), s.app_note.clone())
+        };
+        self.send(LocalUpdate::App(AppState {
+            version: env!("CARGO_PKG_VERSION").into(),
+            installed: setup::running_installed(&names),
+            start_with_windows: setup::starts_with_windows(&names),
+            update,
+            update_note: note,
+        }));
+    }
+
+    fn app_note(&self, note: impl Into<String>) {
+        self.lock().app_note = Some(note.into());
+        self.publish_app();
+    }
+
+    /// Looks on the server for a newer build and downloads it beside the program. Only the
+    /// installed copy updates itself; `manual` says so when it isn't, and when there's nothing.
+    async fn check_update(&self, manual: bool) {
+        let names = setup::names();
+        let Some(exe) = setup::installed_exe(&names).filter(|_| setup::running_installed(&names)) else {
+            if manual {
+                self.app_note("Only a copy installed with the setup program updates itself.");
+            }
+            return;
+        };
+        if self.lock().app_update.as_ref().is_some_and(|(_, ready)| *ready) {
+            return self.publish_app();
+        }
+        let client = self.client();
+        match update::check(&client).await {
+            Ok(None) => {
+                if manual {
+                    self.app_note("LootDen is up to date.");
+                }
+            }
+            Ok(Some(a)) => {
+                self.lock().app_update = Some((a.version.clone(), false));
+                self.publish_app();
+                match update::download(&client, &a, &exe).await {
+                    Ok(_) => {
+                        self.lock().app_update = Some((a.version.clone(), true));
+                        self.app_note(format!("LootDen {} is ready: restart to update.", a.version));
+                    }
+                    Err(e) => {
+                        self.lock().app_update = None;
+                        self.app_note(format!("Couldn't download LootDen {}: {e}", a.version));
+                    }
+                }
+            }
+            Err(e) => {
+                if manual {
+                    self.app_note(format!("Couldn't check for updates: {e}"));
+                }
+            }
+        }
+    }
+
+    fn restart_to_update(&self) {
+        let names = setup::names();
+        let Some(exe) = setup::installed_exe(&names) else {
+            return;
+        };
+        if self.lock().running.is_some() {
+            return self.notice(None, "Close the game first, then restart to update.", true);
+        }
+        match update::swap_and_restart(&exe, std::slice::from_ref(&self.server)) {
+            Ok(()) => std::process::exit(0),
+            Err(e) => self.app_note(format!("Couldn't update: {e}")),
+        }
+    }
+
     async fn install(&self, id: String, title: String) {
         if self.busy(&id) {
             return;
         }
+        // A lootden://install link knows only the id.
+        let title = if title.is_empty() {
+            match self.client().game(&id).await {
+                Ok(g) => g.summary.title,
+                Err(e) => return self.notice(Some(&id), e.message(), true),
+            }
+        } else {
+            title
+        };
         let config = self.config();
         let dir = PathBuf::from(&config.install_dir);
         let mut opts = InstallOptions::new(std::path::absolute(&dir).unwrap_or(dir));
