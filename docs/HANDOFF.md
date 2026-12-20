@@ -816,9 +816,8 @@ Milestone 2 (2026-12-20): play and saves.
 - Checked on ai-base against `lootden-server --demo`: login, install Celeste, `play --exe
   play.cmd` (a stand-in program; demo games are 4-byte placeholders), verify, `GET
   /api/me/games` shows the install and 5 s of play time, uninstall.
-- Waiting on other workstreams: the server's save routes (workstream C) for `backup`/`restore`
-  end to end, and the family types (`Allowance`, `PlayLimits`, workstream B) for play-time
-  limits (`playtime.ts`: offline allowance and the watcher that warns and closes the game).
+- `tests/saves.rs` ports saves.test.ts's backup and restore against the server's save routes
+  (on main since workstream C); play time limits landed later in this milestone (below).
   Emulated games (`play` refuses them) come with emulation.
 
 Milestone 3, part 1 (2026-12-20): updates, DLC and installers.
@@ -838,9 +837,8 @@ port 47631 that shares installed games' recorded files with a server-signed tick
 the PC's speed limit), `check_ticket` (HMAC-SHA256, base64url, game and expiry),
 `install_from_peer` (copies, then `finish_install`; no half copy left when the PC can't be
 reached), `peer_source` (`POST /api/games/:id/peer-source`), `lan_addresses`. `tests/peer.rs`
-ports peer.test.ts with a ticket signed in the test (`sign_ticket`), since the server's
-presence and peer-source routes belong to the family/social workstream; once they land, switch
-the test to get the key from `POST /api/me/presence` and the source from the server.
+ports peer.test.ts against the server's `POST /api/me/presence` (the PC's key) and
+`POST /api/games/:id/peer-source`, now on main.
 
 DLC found outside LootDen: `engine::dlc` (GOG `goggame-*.info` files, `local_dlc`, `dlc_report`,
 `dlc_files`, `dlc_to_add`) and `lootden-shared::dlc` (`package_names_dlc`). Uploading a PC's
@@ -855,8 +853,7 @@ user with a 1-minute limit got the warning, time's up, the game closed after ~2 
 next `play` was refused with the server's reason.
 
 Next: prepared uploads and DLC
-sharing once the server has their routes; switch `tests/peer.rs` to the server's presence and
-peer-source routes when they're ported; then the desktop app's pages for downloads, updates,
+sharing once the server has their routes; then the desktop app's pages for downloads, updates,
 verify and launch options (Phase 4, with the UI crates).
 
 ## Owner decisions
