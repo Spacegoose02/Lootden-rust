@@ -38,6 +38,8 @@ flate2 = "1"
 crc32fast = "1"
 url = "2"
 futures-util = "0.3"
+jiff = "0.2"
+roxmltree = "0.21"
 
 [dev-dependencies]
 lootden-client.workspace = true

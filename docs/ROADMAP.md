@@ -54,7 +54,7 @@ this file tracks phases.
 
 ## Phase 5. Parity (2 to 4 months)
 
-- [ ] Emulation, family features, requests, mods, achievements, integrations, Bandit, and the rest of the TS FEATURES.md (see PARITY.md)
+- [~] Emulation, family features, requests, mods, achievements, integrations, Bandit, and the rest of the TS FEATURES.md (see PARITY.md). Server side, branch `server-family`: milestone 1 (play time limits, bonus time, levels, celebrations, recap, shelves, requests, wishlist and wanted list, alerts) done
 - [~] Server parity, workstream C (emulation, saves, add-ons; branch `server-emulation`): milestone 1 done (emulation, arcade, recomps, ROM checks, BIOS, PS2 in the browser, PS3 licences); milestone 2 done (save sync with Ludusavi and PCGamingWiki paths, Steam Workshop, Stardew mods, truck mods and the truck mod list)
 
 ## Switch-over
