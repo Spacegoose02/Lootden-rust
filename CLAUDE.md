@@ -74,6 +74,7 @@ LOOTDEN_DATA_DIR=./data cargo run -p lootden-server -- --demo   # demo games in 
 cargo run -p lootden-cli -- games
 cargo run -p lootden-desktop --release -- http://localhost:8080
 cd crates/lootden-ui && dx serve --platform web --features web   # dioxus-cli 0.7.x; proxies /api to :8080
+cd crates/lootden-ui && dx build --platform web --features web --release --profile wasm-release   # release web UI (not plain --release: strip breaks wasm-bindgen)
 node scripts/screenshot-web.mjs --url http://localhost:8099 --user admin --password <pw>   # web screenshots to docs/phase-2 (headless Edge)
 powershell -File scripts/measure-desktop.ps1   # Windows: times desktop start, clicks, keys; saves screenshots to docs/phase-0
 ```

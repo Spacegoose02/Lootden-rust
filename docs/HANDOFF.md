@@ -92,6 +92,25 @@ wasm clippy pass. The TS web UI was read from `origin/main` 5957aa6.
   `%USERPROFILE%\.dx\tools` on its own and then failed; debug builds don't use it. Delete that
   folder if unwanted.
 
+### Milestone 2 (2026-12-20): the web UI in the server and the Docker image
+
+- **Release web build**: `cd crates/lootden-ui && dx build --platform web --features web --release --profile wasm-release`.
+  The workspace's `[profile.release]` has `strip = true`, which removes the wasm's custom
+  sections and made wasm-bindgen fail inside dx ("target_features custom section is missing",
+  then wasm-opt "Failed opening"). `[profile.wasm-release]` inherits release with
+  `strip = false`, `opt-level = "s"`. Output: `target/dx/lootden-web/release/web/public`
+  (index.html without inline scripts, `assets/lootden-web-<hash>.js` and `_bg-<hash>.wasm`,
+  4.1 MB after wasm-opt). Checked in headless Edge against the server:
+  [phase-2/web-release-build-home.png](phase-2/web-release-build-home.png).
+- **Server**: `/assets/*` answers carry `cache-control: public, max-age=31536000, immutable`
+  (as app.ts for Vite's assets); `.br`/`.gz` copies next to a file are served to browsers that
+  accept them; unknown non-API paths still get index.html. Test: `tests/web.rs`.
+- **Docker**: a `web` stage installs dioxus-cli 0.7.10 (`cargo install`, in its own cached
+  layer before the sources are copied) and the wasm32 target, runs the release web build, and
+  the image serves it from `/web` (`LOOTDEN_WEB_DIR=/web`). dx downloads wasm-bindgen and
+  wasm-opt itself during the image build. Not built on ai-base (no Docker); CI's docker job
+  builds it.
+
 To check on Underwood-51 (native desktop, needs the GPU):
 
 1. `cargo run -p lootden-desktop --release -- http://localhost:8099` against `--demo`: Home

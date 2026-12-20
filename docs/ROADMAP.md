@@ -39,7 +39,7 @@ this file tracks phases.
 - [x] Themes: all 50 from packages/web, with the theme picker (web; native drawing to check on Underwood-51)
 - [~] Controller navigation (spatial focus, scrolling into view) shared by web and desktop (web: full gamepad.ts port; desktop: game cards only, rows model, until Blitz exposes layout)
 - [ ] Desktop start under ~1 s (now ~1.8 s on an RTX 4070); desktop CSS to the Blitz subset
-- [ ] Serve the built web UI from the server and the Docker image
+- [x] Serve the built web UI from the server and the Docker image (release build via `--profile wasm-release`; image serves /web)
 
 ## Phase 3. Client and CLI (4 to 6 weeks)
 

@@ -201,7 +201,15 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .route("/api/{*rest}", any(|| async { AppError::NotFound("Not found".into()) }))
         .with_state(state.clone());
     let api = match web_dir {
-        Some(dir) => api.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(dir.join("index.html")))),
+        // Precompressed .br/.gz copies next to a file are sent to browsers that take them (the
+        // TS build writes them; dx can too). Unknown non-API paths get the app shell, so the
+        // web UI's own addresses (/library, /games/...) load on refresh.
+        Some(dir) => api.fallback_service(
+            ServeDir::new(dir)
+                .precompressed_br()
+                .precompressed_gzip()
+                .fallback(ServeFile::new(dir.join("index.html"))),
+        ),
         None => api,
     };
     api.layer(middleware::from_fn_with_state(state, http::authenticate))
