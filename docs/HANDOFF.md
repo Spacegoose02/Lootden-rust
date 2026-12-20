@@ -16,6 +16,48 @@ below), the game page was made readable with desktop-only CSS, and startup is ~1
 [GPU test](#gpu-test-underwood-51-2026-12-19) below. The owner then tested the Xbox controller:
 it "works pretty good"; Down in a non-full-screen window moved diagonally, which is now fixed.
 
+## Workstream: server-library (library management and leftovers, branch `server-library`)
+
+Workstream D of the parallel plan, worked in a cloud container (Linux). TS read from
+Spacegoose02/lootden `main` at 5957aa6. Split agreed with workstream C: C keeps the store version
+check (`/api/updates`, `/api/games/:id/version`, the "Updates available" Home row), NexusMods and
+integrations.ts; D takes the import virus scan (`/api/scans*`, the import hold) and
+`/api/games/:id/time-to-beat`, and reuses C's `news.rs` (Steam news) for `/api/games/:id/updates`.
+
+### Milestone 1 (2026-12-20): uploads from PCs, library refresh, DLC sharing, peeks, delete
+
+- `src/manage/mod.rs` (routes/games.ts): `PUT /api/games/:id/prepared` (one shot) and the parts
+  upload (`GET`/`PUT .../prepared/parts/:upload`, `POST .../finish`) into
+  `<games>/.lootden-upload-<id>.part` (409 on a gap, truncated back on a failed part, stale
+  parts removed after a day), `finish_prepared` (`<Title> v<version>.zip`, numbered when the
+  name is taken), `replace_game` (old copy to `.replaced/<ms>-<source>`, overrides, metadata,
+  play history, saves and shelves carried to the new id), `retire`, `delete_game`
+  (`DELETE /api/games/:id`, `.deleted/` or `?permanent=true`), `finish_dlc` (into the DLC
+  folder as `<Game> DLC - <names>.zip`, matched to its game). The ticket header is
+  `x-lootden-ticket`; a ticket lets any signed-in PC upload for that one job.
+- `src/manage/jobs.rs` (catalog/refresh.ts + dlcshare.ts): refresh candidates (PCs with a newer
+  copy, from `presence::copies_by_pc`), refresh jobs (the admin may give the version), DLC
+  candidates (`presence::dlc_by_pc`, `package_names_dlc`) and shares. Jobs are in memory
+  (`AppState::pc_uploads`), fail after a day waiting and are dropped after a week, as TS.
+  Commands go out through `Presence::send` (`ToPc::RefreshCopy` / `ToPc::ShareDlc`).
+- `Library::refresh_plan` (updates up to the PC's version and older full copies; needs the new
+  `Views::lookalikes`), `Library::mark_setup`.
+- `src/peek.rs` (catalog/peek.ts): after each scan, packed PC games' archives are listed with
+  7-Zip (`7z l -slt -ba -p`), three at a time, results in `archive_peeks`; `apply_peeks` reuses
+  them on the next scan. `AppState::archives_checked()` waits for it (tests). No 7-Zip: skipped.
+- Shared types in `lootden-shared::presence`: `RefreshCandidate`, `RefreshJob`, `DlcCandidate`,
+  `DlcShareJob`, `JobState`. `AppError::message()` gives an error's text.
+- Tests: `tests/manage.rs` ports prepare.test.ts (minus `setupKindOf`, already in shared),
+  refresh.test.ts and dlcshare.test.ts. The peek test needs 7-Zip on the PATH (CI's runners
+  have it) and builds its zips with `harness::make_zip`.
+- Save paths (`PUT /api/games/:id/save-path`) were already ported by workstream C.
+- For the client workstream: the server side of `prepareGame` / `uploadInstalledFolder` and
+  `shareDlc` is now there.
+- Not ported: live page updates when a job moves on (TS `onChange`, no live.ts yet).
+
+Next: milestone 2 (HowLongToBeat, release calendar, store details, Steam update notes),
+milestone 3 (Download Manager for file-host links, virus scan before import).
+
 ## Workstream: server-family (family and social server routes)
 
 Branch `server-family`, worked in a cloud container (Linux), not on ai-base. Ports the TS routes

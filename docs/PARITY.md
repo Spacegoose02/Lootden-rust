@@ -18,7 +18,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 - [ ] ProtonDB and Steam Deck badges on Steam games' pages.
 - [ ] Manuals: PDFs that come with a game show as "Read the manual" on its page and open full screen (B closes them).
 - [ ] Organizing: your own tags and custom fields (like "Mods installed"), favourites, hiding games, and Select… on the Library page to tag, favourite, hide, set a...
-- [ ] Admins can delete a game from its page.
+- [~] Admins can delete a game from its page. _(Server: `DELETE /api/games/:id`, to .deleted/ or for good; the page's button comes with the UI.)_
 - [~] (Server done: settings, item lookup and browsing; adding them is the desktop client's.) Steam Workshop items for PC games, added to the game's mods folder by the desktop app (games whose Workshop allows anonymous downloads).
 
 ### Web UI
@@ -336,17 +336,17 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `GET /api/games/:id/artwork/:kind`
 - [x] `PUT /api/games/:id/artwork/:kind`
 - [x] `DELETE /api/games/:id/artwork/:kind`
-- [ ] `PUT /api/games/:id/prepared`
-- [ ] `GET /api/games/:id/prepared/parts/:upload`
-- [ ] `PUT /api/games/:id/prepared/parts/:upload`
-- [ ] `POST /api/games/:id/prepared/parts/:upload/finish`
-- [ ] `GET /api/library/dlc`
-- [ ] `POST /api/games/:id/share-dlc`
-- [ ] `POST /api/library/dlc/:ticket/fail`
-- [ ] `GET /api/library/refresh`
-- [ ] `POST /api/games/:id/refresh`
-- [ ] `POST /api/library/refresh/:ticket/fail`
-- [ ] `DELETE /api/games/:id`
+- [x] `PUT /api/games/:id/prepared`
+- [x] `GET /api/games/:id/prepared/parts/:upload`
+- [x] `PUT /api/games/:id/prepared/parts/:upload`
+- [x] `POST /api/games/:id/prepared/parts/:upload/finish`
+- [x] `GET /api/library/dlc`
+- [x] `POST /api/games/:id/share-dlc`
+- [x] `POST /api/library/dlc/:ticket/fail`
+- [x] `GET /api/library/refresh`
+- [x] `POST /api/games/:id/refresh`
+- [x] `POST /api/library/refresh/:ticket/fail`
+- [x] `DELETE /api/games/:id`
 - [x] `PATCH /api/games/:id` (admin only)
 - [x] `GET /api/games/:id/cover`, `GET /api/games/:id/background` (uploads, the shared image cache, else downloaded into it on first request)
 - [x] `PUT /api/games/:id/package` (admin only)

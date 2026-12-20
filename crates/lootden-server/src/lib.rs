@@ -24,12 +24,14 @@ pub mod http;
 pub mod images;
 pub mod integrations;
 pub mod library;
+pub mod manage;
 pub mod media;
 pub mod metadata;
 pub mod mfa;
 pub mod news;
 pub mod nexus;
 pub mod oidc;
+pub mod peek;
 pub mod presence;
 pub mod requests;
 pub mod roblox;
@@ -112,6 +114,8 @@ pub struct AppState {
     pub emulation: Arc<emulation::Emulation>,
     /// Ludusavi's list of where PC games keep their saves.
     pub ludusavi: Arc<saves::ludusavi::LudusaviManifest>,
+    /// Library refreshes and DLC shares that PCs were asked to upload.
+    pub pc_uploads: Arc<manage::jobs::PcUploads>,
     pub previews: Arc<media::Previews>,
     pub compat: Arc<integrations::compat::Compat>,
     /// Library add-ons in use, syncs in flight, Steam sign-ins and store game matches.
@@ -132,7 +136,11 @@ pub struct AppState {
     pub version_run: Arc<tokio::sync::Mutex<()>>,
     /// One scan at a time; callers that arrive during a scan wait for the next one.
     scan_lock: Arc<tokio::sync::Mutex<()>>,
+    /// The look inside packed games' archives after the last scan (see `peek`).
+    peeking: Arc<Mutex<Option<Peeking>>>,
 }
+
+type Peeking = futures_util::future::Shared<futures_util::future::BoxFuture<'static, ()>>;
 
 impl AppState {
     /// Fails only when the secret key file can't be read or made in the data folder.
@@ -179,7 +187,9 @@ impl AppState {
             wishlist: Default::default(),
             presence: Default::default(),
             denduty: Default::default(),
+            pc_uploads: Default::default(),
             scan_lock: Arc::new(tokio::sync::Mutex::new(())),
+            peeking: Default::default(),
         })
     }
 
@@ -241,6 +251,7 @@ impl AppState {
             .map_err(|e| AppError::Internal(e.into()))?;
         self.with_db(move |c, lib| Ok(lib.apply(c, games, ms)?)).await?;
         integrations::discord::scanned(self);
+        self.peek_archives();
         if self.config.metadata_auto {
             self.queue_missing(self.library.all_scanned(), false).await?;
         }
@@ -281,9 +292,13 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(nexus::routes())
         .merge(extras::routes())
         .merge(truckmods::routes())
+        .merge(manage::routes())
         .route("/api/games", get(list_games))
         .route("/api/home", get(home::home))
-        .route("/api/games/{id}", get(get_game).patch(patch_game))
+        .route(
+            "/api/games/{id}",
+            get(get_game).patch(patch_game).delete(manage::delete_game),
+        )
         .route("/api/games/{id}/package", put(put_package))
         .route("/api/games/{id}/cover", get(|s, w, p| image(s, w, p, "cover")))
         .route(
