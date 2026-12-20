@@ -3,7 +3,10 @@
 
 use std::sync::{Arc, RwLock};
 
-use lootden_shared::{ApiError, AuthProviders, GameDetail, GameSummary, Health, Role, User};
+use lootden_shared::{
+    ApiError, AuthProviders, GameDetail, GameSummary, GenreCount, Health, HomeData, LibraryStats, PlatformCount, Role,
+    User, UserGameState,
+};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -335,6 +338,120 @@ impl Client {
         self.get(&format!("/api/games/{}", encode(id))).await
     }
 
+    /// `GET /api/games` with filters and a sort (`search`, `genre`, `platform`, `sort`,
+    /// `order`...), as name/value pairs; empty values are left out.
+    pub async fn games_where(&self, params: &[(&str, &str)]) -> Result<Vec<GameSummary>> {
+        self.get(&with_query("/api/games", params)).await
+    }
+
+    /// The home page's rows.
+    pub async fn home(&self) -> Result<HomeData> {
+        self.get("/api/home").await
+    }
+
+    pub async fn genres(&self, platform: Option<&str>) -> Result<Vec<GenreCount>> {
+        self.get(&with_query("/api/genres", &[("platform", platform.unwrap_or(""))]))
+            .await
+    }
+
+    pub async fn platforms(&self) -> Result<Vec<PlatformCount>> {
+        self.get("/api/platforms").await
+    }
+
+    /// This person's installs and play time on each device.
+    pub async fn my_games(&self) -> Result<Vec<UserGameState>> {
+        self.get("/api/me/games").await
+    }
+
+    pub async fn library_stats(&self) -> Result<LibraryStats> {
+        self.get("/api/library/stats").await
+    }
+
+    /// Any GET, as JSON (settings pages read loosely typed settings).
+    pub async fn get_json(&self, path: &str) -> Result<serde_json::Value> {
+        self.get(path).await
+    }
+
+    /// Any request with a JSON body (or none), answering JSON (or null for an empty answer).
+    pub async fn send_json(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&serde_json::Value>,
+    ) -> Result<serde_json::Value> {
+        let method = reqwest::Method::from_bytes(method.as_bytes()).unwrap_or(reqwest::Method::GET);
+        let mut req = self.http.request(method, self.join(path));
+        if let Some(b) = body {
+            req = req.json(b);
+        }
+        if let Some(t) = self.token() {
+            req = req.bearer_auth(t);
+        }
+        let res = req.send().await?;
+        let status = res.status();
+        if status.is_success() {
+            let text = res.text().await?;
+            return Ok(if text.trim().is_empty() {
+                serde_json::Value::Null
+            } else {
+                serde_json::from_str(&text).unwrap_or(serde_json::Value::String(text))
+            });
+        }
+        let message = match res.json::<ApiError>().await {
+            Ok(e) => e.error,
+            Err(_) => status.canonical_reason().unwrap_or("error").to_string(),
+        };
+        Err(Error::Api {
+            status: status.as_u16(),
+            message,
+        })
+    }
+
+    /// `PATCH /api/games/{id}` (admin): title, version, kid-safe, controller, together overrides.
+    pub async fn update_game(&self, id: &str, patch: &serde_json::Value) -> Result<GameDetail> {
+        self.send_as("PATCH", &format!("/api/games/{}", encode(id)), Some(patch))
+            .await
+    }
+
+    /// Sends raw bytes (an image upload) and reads the JSON answer as `T`.
+    pub async fn send_bytes<T: DeserializeOwned>(
+        &self,
+        method: &str,
+        path: &str,
+        bytes: Vec<u8>,
+        content_type: &str,
+    ) -> Result<T> {
+        let method = reqwest::Method::from_bytes(method.as_bytes()).unwrap_or(reqwest::Method::PUT);
+        let mut req = self
+            .http
+            .request(method, self.join(path))
+            .header("content-type", content_type)
+            .body(bytes);
+        if let Some(t) = self.token() {
+            req = req.bearer_auth(t);
+        }
+        Self::answer(req.send().await?).await
+    }
+
+    /// A game by its API path (`/api/games/{id}`).
+    pub async fn game_from(&self, path: &str) -> Result<GameDetail> {
+        self.get(path).await
+    }
+
+    /// A JSON answer read as `T`.
+    pub async fn send_as<T: DeserializeOwned>(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&serde_json::Value>,
+    ) -> Result<T> {
+        let v = self.send_json(method, path, body).await?;
+        serde_json::from_value(v).map_err(|e| Error::Api {
+            status: 500,
+            message: e.to_string(),
+        })
+    }
+
     async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T> {
         let mut req = self.http.get(self.join(path));
         if let Some(t) = self.token() {
@@ -357,6 +474,25 @@ impl Client {
             message,
         })
     }
+}
+
+/// A path with a query string of the non-empty pairs.
+pub fn with_query(path: &str, params: &[(&str, &str)]) -> String {
+    let q: Vec<String> = params
+        .iter()
+        .filter(|(_, v)| !v.is_empty())
+        .map(|(k, v)| format!("{}={}", encode(k), encode(v)))
+        .collect();
+    if q.is_empty() {
+        path.to_string()
+    } else {
+        format!("{path}?{}", q.join("&"))
+    }
+}
+
+/// Percent-encodes a path segment (or a query value).
+pub fn encode_component(segment: &str) -> String {
+    encode(segment)
 }
 
 /// Percent-encodes a path segment.
@@ -394,6 +530,15 @@ mod tests {
             "http://nas:8080/api/games/x/cover?token=gmt_a-b"
         );
         assert_eq!(c.url("https://cdn/x.jpg"), "https://cdn/x.jpg");
+    }
+
+    #[test]
+    fn queries_leave_out_empty_values() {
+        assert_eq!(
+            with_query("/api/games", &[("search", "half life"), ("genre", "")]),
+            "/api/games?search=half%20life"
+        );
+        assert_eq!(with_query("/api/genres", &[("platform", "")]), "/api/genres");
     }
 
     #[test]

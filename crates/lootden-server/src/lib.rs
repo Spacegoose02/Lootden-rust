@@ -11,6 +11,7 @@ pub mod demo;
 pub mod disk;
 pub mod downloads;
 pub mod files;
+pub mod home;
 pub mod http;
 pub mod images;
 pub mod library;
@@ -185,6 +186,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(backups::routes())
         .merge(downloads::routes())
         .route("/api/games", get(list_games))
+        .route("/api/home", get(home::home))
         .route("/api/games/{id}", get(get_game).patch(patch_game))
         .route("/api/games/{id}/package", put(put_package))
         .route("/api/games/{id}/cover", get(|s, w, p| image(s, w, p, "cover")))

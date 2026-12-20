@@ -16,6 +16,97 @@ below), the game page was made readable with desktop-only CSS, and startup is ~1
 [GPU test](#gpu-test-underwood-51-2026-12-19) below. The owner then tested the Xbox controller:
 it "works pretty good"; Down in a non-full-screen window moved diagonally, which is now fixed.
 
+## Workstream: Phase 2 UI
+
+Branch `phase-2` (ai-base, `C:\Code\lootden-rust`). Other workstreams run in their own worktrees
+(`C:\Code\lootden-rust-wt\<branch>`) and own `crates/lootden-client`, `lootden-cli` and new
+server modules; this one owns `crates/lootden-ui` and `crates/lootden-desktop`.
+
+### Milestone 1 (2026-12-20): app shell, themes, Home, Library, game page, Settings, navigation
+
+`cargo fmt`, `cargo clippy --workspace --all-targets -D warnings`, `cargo test --workspace` and the
+wasm clippy pass. The TS web UI was read from `origin/main` 5957aa6.
+
+- **Router** (`router.rs`, dioxus-router 0.7.10): the TS paths (`/`, `/library?...`,
+  `/games/:id?tab=`, `/settings`, `/settings/:section`); every other TS path opens `NotYet`
+  ("isn't in the new app yet"). Library filters, sort and tab live in the query string (`Query`,
+  URLSearchParams-like). Web: real URLs (the server already falls back to index.html). Desktop:
+  dioxus-native's memory history.
+- **Shell** (`layout.rs`): top bar (raccoon logo, Home / Library / Discover / Family /
+  Downloads (admins) / Settings, avatar, Sign out), burger menu for phones, the section's
+  second row (Games, Emulation, Updates, Get the app...). Not ported: More-menu width fitting
+  (all items always show), alerts bell, clock/battery, Bandit, quick menus, attract mode.
+- **Themes** (`theme.rs`): all 50 from theme.ts (table generated from `DEFS`), `tokens()` as
+  theme.ts, Appearance settings (banner size, theme picker with mock tiles, Dark/Light filter,
+  logo colours). Saved under the TS keys (`gm-theme`, `gm-logo`, `gm-touch`, `gm-poster`).
+  Web: inline style + `data-theme/-family/-scheme/-logo/-touch/-poster` on `<html>` via web-sys
+  (no eval). Native: the same on the app's root `div.ld-root`, and the stylesheets'
+  `:root[data-*]` / `html[data-*]` selectors are rewritten to `.ld-root[data-*]`
+  (`theme::native_stylesheet`); the logo gets the theme's colours worked out in Rust
+  (`theme::logo_colors`, styles.css's color-mix done by hand).
+- **Device choices** (`prefs.rs`): localStorage on the web; the desktop app hands over a store
+  (`set_pref_store`) that keeps them under `"prefs"` in `%APPDATA%\LootDen\desktop.json` beside
+  the tokens.
+- **Server**: `GET /api/home` (`home.rs`, port of routes/games.ts incl. the TS test "tracks
+  installs and playtime and surfaces them on the home page"); no "Updates available" row until
+  the store version check exists. Shared: `HomeData` & co., `PlatformInfo`/`platform_info`
+  (names, short labels, cover shapes, colours), `together_label`. Client: `home`,
+  `games_where`, `genres`, `platforms`, `my_games`, `library_stats`, `get_json`/`send_json`/
+  `send_as`/`send_bytes`, `with_query`. (Client changes were made before the client
+  workstream started; coordinate with it if these move.)
+- **Home**: resume hero (game played last) or Featured slideshow (8 s, dots), Continue playing,
+  Installed, Play together, Recently added, Top rated, Great with a controller, then the
+  server's other rows (setup note included). Not ported (no routes yet): store games, news,
+  videos, calendar, shelves, play time, game night, family wall, Game of the Day.
+- **Library**: tabs (My installs, All games; Backlog/Shelves/Family/Stats say not yet), search,
+  system, genre, controller, format, play together, sort (incl. Recently played from
+  `/api/me/games`), kid-safe, Everything/Installed toggle, view picker (grid, compact, cover
+  wall, list; grouping none/genre/system/installed/A-Z, saved per user as
+  `lootden.view.<user>.library`), console cover shapes, empty and error states. My installs:
+  installs on any of the person's devices (tiles or list). Not ported: favourites, hidden, tags,
+  Select (bulk), other stores.
+- **Game page**: art, facts, update/DLC line with kind badge, badges, age ratings, summary,
+  install panel (web: `lootden://install/<id>` + copy the CLI command; desktop: disabled Install
+  until Phase 3), tabs Overview (screenshots), Updates (addons), Saves & files (download links;
+  the desktop adds `?token=`), Admin (game/update/DLC and setup, metadata search/apply/refresh/
+  clear, title/version/kid-safe/controller/together overrides, artwork: find, URL, upload,
+  reset). Not ported: delete game, journal, achievements, saves, trailers, mods, Send to PC...
+- **Settings**: tabs You / Library / Downloads / Family / Server as TS; ported sections:
+  Appearance, Controller & handheld (touch mode and a button guide), Library (games folder,
+  rescan, metadata status and refresh, profiles: kid, role, reset 2-step, delete, add),
+  Downloads (Prowlarr, torrent client, SABnzbd, importing, path mappings), Sign-in & services
+  (public address, OIDC, metadata keys with tests, source priority, refresh), Backups. Others
+  say not yet. Confirmations are inline "Sure? Yes/No" (no `confirm()` on the desktop).
+- **Navigation**: web = `nav_web.rs`, a port of gamepad.ts (DOM focus by position, zones,
+  sticky-bar aware scrolling, the `.pad-ring` box, select editing, Gamepad API polling with
+  repeat, LB/RB sections, LT/RT tabs, Y zones, R3 top, guide Home). Pure geometry in `nav.rs`
+  is unit-tested. Desktop: Blitz gives no element positions or focus control, so `Nav` keeps a
+  rows-of-games model the pages fill (`set_rows`/`set_tabs`): arrows/d-pad move a
+  `pad-focus` over game cards, A opens, B back, LB/RB sections, LT/RT tabs, R3 top. Keys on the
+  desktop: arrows, Enter, Esc/Backspace, PageUp/PageDown (sections), Home (top).
+- **Checked in a browser** on ai-base: Rust server `--demo` on a scratch data folder (port 8099)
+  serving the dx debug build, headless Edge via `scripts/screenshot-web.mjs` (Node, DevTools
+  protocol, no packages): 19 pages and themes, no console errors (apart from dx's Google Fonts
+  import, blocked by the CSP as before). Screenshots in [phase-2/](phase-2/).
+- **Note**: a `dx build --release` downloaded `wasm-opt` (binaryen 129) into
+  `%USERPROFILE%\.dx\tools` on its own and then failed; debug builds don't use it. Delete that
+  folder if unwanted.
+
+To check on Underwood-51 (native desktop, needs the GPU):
+
+1. `cargo run -p lootden-desktop --release -- http://localhost:8099` against `--demo`: Home
+   (Featured banner rotating every 8 s, rows), Library (4 layouts, grouping, filters as
+   `<select>`s: do Blitz selects open and change?), a game page (tabs, admin), Settings.
+2. Theme switching: pick Daylight, Laser Grid, Terminal Green, C64 in Settings, Appearance;
+   colours, fonts, the grid background and the logo should change at once and stay after a
+   restart (`desktop.json` "prefs").
+3. Links: every top-bar link, sub-links, cards, Back (Esc/B) through memory history.
+4. Controller and keys: d-pad over Home rows and the Library grid (`pad-focus` ring), A opens,
+   B back, LB/RB sections, LT/RT Library tabs and Settings tabs, R3 top.
+5. Images: covers and backgrounds load with `?token=`; file download links open.
+6. Note what Blitz draws wrongly into native.css (the detail-bg rules there still use the
+   Wavelength colours; other themes may need `color-mix`-free versions).
+
 ## Phase 1 in progress (branch `phase-1`, on ai-base)
 
 Milestone 1 (library scanner) was done on Underwood-51; **milestones 2 (sign-in), 3 (file

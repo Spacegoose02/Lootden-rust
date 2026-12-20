@@ -55,6 +55,68 @@ pub fn platform_for(folder: &str) -> String {
         .unwrap_or(key)
 }
 
+/// How the UI shows a system (the display part of the TS `Platform`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlatformInfo {
+    pub id: String,
+    pub name: String,
+    /// Short label for badges and tabs.
+    pub short: String,
+    /// Box art shape as width / height, so each system's grid looks like its shelf.
+    pub cover_aspect: f64,
+    /// Accent colour for the system's header and badges.
+    pub color: String,
+}
+
+/// (id, name, short, cover aspect, colour), in the TS PLATFORMS order.
+const PLATFORM_LOOKS: &[(&str, &str, &str, f64, &str)] = &[
+    ("pc", "PC", "PC", 3.0 / 4.0, "#4aa8ff"),
+    ("ps1", "PlayStation", "PS1", 1.0, "#9aa0a6"),
+    ("ps2", "PlayStation 2", "PS2", 0.7, "#3b5fd9"),
+    ("ps3", "PlayStation 3", "PS3", 0.86, "#d0d4da"),
+    ("xbox", "Xbox", "Xbox", 0.7, "#3fbf3f"),
+    ("x360", "Xbox 360", "X360", 0.7, "#5dc21e"),
+    ("psp", "PlayStation Portable", "PSP", 0.58, "#6c6f75"),
+    ("nes", "NES", "NES", 0.73, "#e4002b"),
+    ("snes", "Super Nintendo", "SNES", 1.38, "#7b5cc4"),
+    ("n64", "Nintendo 64", "N64", 1.38, "#2a9d3c"),
+    ("gb", "Game Boy", "GB", 1.0, "#8bac0f"),
+    ("gbc", "Game Boy Color", "GBC", 1.0, "#c4219e"),
+    ("gba", "Game Boy Advance", "GBA", 1.0, "#5a3fc0"),
+    ("nds", "Nintendo DS", "DS", 0.9, "#a7a9ac"),
+    ("gamecube", "GameCube", "GC", 0.7, "#6a4fc9"),
+    ("wii", "Wii", "Wii", 0.7, "#38b6e8"),
+    ("genesis", "Sega Genesis", "Genesis", 0.7, "#1f1f1f"),
+    ("saturn", "Sega Saturn", "Saturn", 0.7, "#4a6fb5"),
+    ("dreamcast", "Dreamcast", "DC", 1.0, "#f26522"),
+    ("switch", "Nintendo Switch", "Switch", 0.62, "#e60012"),
+    ("switch2", "Nintendo Switch 2", "Switch 2", 0.62, "#ff4554"),
+    ("arcade", "Arcade", "Arcade", 3.0 / 4.0, "#ff8a00"),
+    ("android", "Android", "Android", 3.0 / 4.0, "#3ddc84"),
+];
+
+/// The TS `platformFor` for display: a known system by id or alias, else a plain one named
+/// after the folder.
+pub fn platform_info(folder: &str) -> PlatformInfo {
+    let id = platform_for(folder);
+    match PLATFORM_LOOKS.iter().find(|p| p.0 == id) {
+        Some(&(id, name, short, cover_aspect, color)) => PlatformInfo {
+            id: id.into(),
+            name: name.into(),
+            short: short.into(),
+            cover_aspect,
+            color: color.into(),
+        },
+        None => PlatformInfo {
+            id,
+            name: folder.into(),
+            short: folder.chars().take(8).collect(),
+            cover_aspect: 3.0 / 4.0,
+            color: "#888888".into(),
+        },
+    }
+}
+
 /// Where a platform sorts: PC first, then the TS PLATFORMS order, unknown ones last.
 pub fn platform_order(id: &str) -> usize {
     PLATFORM_ALIASES
@@ -129,6 +191,17 @@ pub fn arcade_game(profile: &str) -> Option<&'static ArcadeGame> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn platform_info_knows_systems_and_aliases() {
+        let p = super::platform_info("PSX");
+        assert_eq!((p.id.as_str(), p.short.as_str(), p.cover_aspect), ("ps1", "PS1", 1.0));
+        let odd = super::platform_info("Pinball Machines");
+        assert_eq!(
+            (odd.name.as_str(), odd.short.as_str(), odd.color.as_str()),
+            ("Pinball Machines", "Pinball ", "#888888")
+        );
+    }
+
     use super::*;
 
     #[test]
