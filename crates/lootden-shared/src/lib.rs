@@ -9,14 +9,18 @@ pub mod archives;
 pub mod collate;
 pub mod dlc;
 pub mod emulation;
+pub mod family;
 pub mod launch;
 pub mod licences;
 pub mod links;
+pub mod organize;
 pub mod packages;
 pub mod platforms;
 pub mod raccoon;
 pub mod recomps;
 pub mod romcheck;
+pub mod stardewmods;
+pub mod truckmods;
 
 use serde::{Deserialize, Serialize};
 

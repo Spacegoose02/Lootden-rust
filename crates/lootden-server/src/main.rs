@@ -62,6 +62,8 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
+    spawn_family_timers(state.clone());
+
     let router = app(state, config.web_dir.as_deref());
     let addr = format!("{}:{}", config.host, config.port);
     let listener = tokio::net::TcpListener::bind(&addr)
@@ -106,6 +108,28 @@ async fn first_admin(state: &AppState, config: &Config) -> anyhow::Result<()> {
     // Expired browser sessions, once a start (the TS server prunes them too).
     let _ = state.with_db(|c, _| Ok(lootden_server::auth::prune_sessions(c)?)).await;
     Ok(())
+}
+
+/// The wishlist sync (30 s after start, then every 6 hours) and the wanted list's pass
+/// (90 s after start, then every 30 minutes), as the TS server schedules them.
+fn spawn_family_timers(state: AppState) {
+    let s = state.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(30)).await;
+        loop {
+            s.sync_wishlist(true).await;
+            tokio::time::sleep(Duration::from_secs(6 * 3600)).await;
+        }
+    });
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(90)).await;
+        loop {
+            if let Err(e) = state.run_wanted().await {
+                tracing::warn!("Wanted search failed: {e:?}");
+            }
+            tokio::time::sleep(Duration::from_secs(30 * 60)).await;
+        }
+    });
 }
 
 /// Database backups: once a day when switched on (Settings, Backups); first check after 5 minutes.

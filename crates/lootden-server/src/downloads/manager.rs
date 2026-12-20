@@ -712,6 +712,12 @@ impl AppState {
 
     /// Prowlarr results, each judged by the release rules.
     pub async fn download_search(&self, q: &str) -> Result<Vec<Judgement>, String> {
+        self.download_search_for(q, None).await
+    }
+
+    /// Like [`Self::download_search`]; with `wanted`, a release must also be that game
+    /// ("Hades" doesn't take "Hades II"), as the wanted list searches.
+    pub async fn download_search_for(&self, q: &str, wanted: Option<&str>) -> Result<Vec<Judgement>, String> {
         let s = self.connector_settings().await.map_err(|e| format!("{e:?}"))?;
         let p = Prowlarr::new(s.prowlarr.clone(), self.metadata.fetch.clone());
         if !p.configured() {
@@ -721,7 +727,18 @@ impl AppState {
         let judged: Vec<(SearchResult, Judged)> = results
             .into_iter()
             .map(|r| {
-                let j = judge_release(&r, &s.rules);
+                let mut j = judge_release(&r, &s.rules);
+                if let Some(w) = wanted
+                    && j.allowed
+                    && crate::titles::title_key(&crate::titles::clean_title(&r.title).0)
+                        != crate::titles::title_key(&crate::titles::clean_title(w).0)
+                {
+                    j = Judged {
+                        allowed: false,
+                        reason: Some(format!("Not \"{w}\"")),
+                        score: 0.0,
+                    };
+                }
                 (r, j)
             })
             .collect();
