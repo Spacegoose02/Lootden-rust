@@ -651,6 +651,8 @@ impl FreeGames {
                 out.write_all(&chunk?).await.map_err(|e| e.to_string())?;
             }
             out.flush().await.map_err(|e| e.to_string())?;
+            // Closed before the folder is renamed: Windows won't move a folder with an open file.
+            drop(out);
             // Remembered so update checks can compare with itch.io's newest upload (hidden from scans).
             let note = serde_json::json!({
                 "gameId": game_id.parse::<i64>().unwrap_or(0),
