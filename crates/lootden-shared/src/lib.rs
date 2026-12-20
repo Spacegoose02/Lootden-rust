@@ -12,6 +12,7 @@ pub mod links;
 pub mod organize;
 pub mod packages;
 pub mod platforms;
+pub mod presence;
 pub mod raccoon;
 
 use serde::{Deserialize, Serialize};

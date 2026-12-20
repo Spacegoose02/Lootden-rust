@@ -63,11 +63,11 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 - [~] Profiles: local accounts, OIDC or forward-auth sign-in, kid profiles that only see kid-safe games, per-profile play time, backlog and journal. (Local accounts, OIDC, forward-auth, kid filtering and per-device play time done; backlog and journal not yet.)
 - [~] Two-step sign-in: an authenticator app (with recovery codes) or passkeys under Profile. (Server side done, passkeys included and compatible with keys the TS server stored; the sign-in page has the passkey button; the Profile page that adds them comes with the Profile page.)
-- [ ] Playing now: Home shows who is playing what, on which PC, for how long and with how much play time left, including Steam, Epic, GOG and other launchers' game...
-- [ ] Send to PC: on a game's page, pick a PC in the house and its app downloads and installs the game by itself, or when that PC next comes on.
-- [ ] PCs: which PCs are on, free space per drive, and Wake-on-LAN to switch one on.
-- [ ] Game night: pick who's playing and get games you can all play together (co-op, kid-safe when kids play, installed for most of you first), a "Surprise us" spi...
-- [ ] Family wall: press Ctrl+Shift+S while playing to share a screenshot with the family (or upload one from a phone), with emoji reactions.
+- [~] Playing now: Home shows who is playing what, on which PC, for how long and with how much play time left, including Steam, Epic, GOG and other launchers' game... (Server side done in server-family milestone 2; the apps' side is still to port.)
+- [~] Send to PC: on a game's page, pick a PC in the house and its app downloads and installs the game by itself, or when that PC next comes on. (Server side done in server-family milestone 2; the apps' side is still to port.)
+- [~] PCs: which PCs are on, free space per drive, and Wake-on-LAN to switch one on. (Server side done in server-family milestone 2; the apps' side is still to port.)
+- [~] Game night: pick who's playing and get games you can all play together (co-op, kid-safe when kids play, installed for most of you first), a "Surprise us" spi... (Server side done in server-family milestone 2; the apps' side is still to port.)
+- [~] Family wall: press Ctrl+Shift+S while playing to share a screenshot with the family (or upload one from a phone), with emoji reactions. (Server side done in server-family milestone 2; the apps' side is still to port.)
 - [x] Game requests: anyone can ask for a game, and an admin approves it onto the wanted list.
 
 ### Saves, achievements and play history
@@ -95,7 +95,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 ### Chat, smart home and alerts
 
-- [ ] Den Duty link (the family chore tracker): Den Duty time-outs can lock games (or only Roblox), games can wait until today's chores are done, game time bought ...
+- [~] Den Duty link (the family chore tracker): Den Duty time-outs can lock games (or only Roblox), games can wait until today's chores are done, game time bought ... (Server side done in server-family milestone 2; the apps' side is still to port.)
 - [ ] Family chat (Dendrop): Share to chat and "Who wants to play?" on game pages, requests with Approve and Decline buttons, kids' more-time asks answered with +1...
 - [ ] Home Assistant: sensors over MQTT (with discovery) for who's playing what, games, PCs online and downloads, plus controls: a "games allowed" switch and a +30...
 - [ ] Discord: a channel webhook gets new games, game nights (with a reminder an hour before), rare achievements and finished games.
@@ -190,8 +190,9 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### denduty.ts
 
-- [ ] `GET /api/denduty`
-- [ ] `POST /api/denduty/sync`
+- [x] `GET /api/denduty`
+- [x] `PUT /api/denduty`
+- [x] `POST /api/denduty/sync`
 
 ### direct.ts
 
@@ -281,7 +282,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `GET /api/users/:id/limits`
 - [x] `PUT /api/users/:id/limits`
 - [x] `POST /api/users/:id/bonus`
-- [~] `PUT /api/users/:id/paused` (pauses; closing the games running right now comes with presence, milestone 2 of server-family)
+- [x] `PUT /api/users/:id/paused` (pauses, and closes the games running right now)
 - [x] `GET /api/family/paused`
 - [x] `GET /api/games/:id/earners`
 - [x] `PUT /api/games/:id/earners`
@@ -306,13 +307,14 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### gamenight.ts
 
-- [ ] `GET /api/game-nights`
-- [ ] `POST /api/game-nights/suggest`
-- [ ] `POST /api/game-nights/share-pick`
-- [ ] `PUT /api/game-nights/:id/players/:userId`
-- [ ] `DELETE /api/game-nights/:id`
-- [ ] `POST /api/game-nights/feed/reset`
-- [ ] `GET /api/game-nights/feed/:key/game-nights.ics`
+- [x] `GET /api/game-nights`
+- [x] `POST /api/game-nights` (the Discord post of a new night comes with the Discord integration)
+- [x] `POST /api/game-nights/suggest`
+- [x] `POST /api/game-nights/share-pick`
+- [x] `PUT /api/game-nights/:id/players/:userId`
+- [x] `DELETE /api/game-nights/:id`
+- [x] `POST /api/game-nights/feed/reset`
+- [x] `GET /api/game-nights/feed/:key/game-nights.ics`
 
 ### games.ts
 
@@ -419,20 +421,20 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### presence.ts
 
-- [ ] `POST /api/me/presence`
-- [ ] `GET /api/family/now-playing`
-- [ ] `POST /api/pcs/:device/message`
-- [ ] `POST /api/pcs/:device/close`
-- [ ] `POST /api/family/now-playing/:id/bonus`
-- [ ] `POST /api/pcs/:device/install`
-- [ ] `POST /api/games/:id/peer-source`
-- [ ] `GET /api/pcs/targets`
-- [ ] `GET /api/games/:id/stream-hosts`
-- [ ] `POST /api/games/:id/stream-pick`
-- [ ] `GET /api/pcs`
-- [ ] `POST /api/pcs/:device/wake`
-- [ ] `PUT /api/pcs/:device/mac`
-- [ ] `DELETE /api/pcs/:device`
+- [x] `POST /api/me/presence`
+- [x] `GET /api/family/now-playing`
+- [x] `POST /api/pcs/:device/message`
+- [x] `POST /api/pcs/:device/close`
+- [x] `POST /api/family/now-playing/:id/bonus`
+- [x] `POST /api/pcs/:device/install`
+- [x] `POST /api/games/:id/peer-source`
+- [x] `GET /api/pcs/targets`
+- [x] `GET /api/games/:id/stream-hosts`
+- [x] `POST /api/games/:id/stream-pick`
+- [x] `GET /api/pcs`
+- [x] `POST /api/pcs/:device/wake`
+- [x] `PUT /api/pcs/:device/mac`
+- [x] `DELETE /api/pcs/:device`
 
 ### push.ts
 
@@ -478,12 +480,12 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### screenshots.ts
 
-- [ ] `POST /api/screenshots`
-- [ ] `GET /api/screenshots`
-- [ ] `GET /api/screenshots/:id/image`
-- [ ] `POST /api/screenshots/:id/react`
-- [ ] `DELETE /api/screenshots/:id`
-- [ ] `GET /api/family/wall`
+- [x] `POST /api/screenshots`
+- [x] `GET /api/screenshots`
+- [x] `GET /api/screenshots/:id/image`
+- [x] `POST /api/screenshots/:id/react`
+- [x] `DELETE /api/screenshots/:id`
+- [x] `GET /api/family/wall`
 
 ### settings.ts
 

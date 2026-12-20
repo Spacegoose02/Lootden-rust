@@ -9,10 +9,12 @@ pub mod backups;
 pub mod config;
 pub mod db;
 pub mod demo;
+pub mod denduty;
 pub mod disk;
 pub mod downloads;
 pub mod family;
 pub mod files;
+pub mod gamenight;
 pub mod home;
 pub mod http;
 pub mod images;
@@ -20,8 +22,10 @@ pub mod library;
 pub mod metadata;
 pub mod mfa;
 pub mod oidc;
+pub mod presence;
 pub mod requests;
 pub mod scanner;
+pub mod screenshots;
 pub mod settings;
 pub mod shelves;
 pub mod titles;
@@ -84,6 +88,10 @@ pub struct AppState {
     pub alerts: Arc<alerts::Notifier>,
     /// Wishlist syncs and wanted-list passes in flight, and cover lookups that found nothing.
     pub wishlist: Arc<wishlist::WishlistState>,
+    /// Now Playing and the commands waiting for each PC's next heartbeat.
+    pub presence: Arc<presence::Presence>,
+    /// The Den Duty link's sync state (its last answer lives in a TEMP table, see `denduty`).
+    pub denduty: Arc<denduty::DenDuty>,
     /// One scan at a time; callers that arrive during a scan wait for the next one.
     scan_lock: Arc<tokio::sync::Mutex<()>>,
 }
@@ -115,6 +123,8 @@ impl AppState {
             pairing: Default::default(),
             alerts: Default::default(),
             wishlist: Default::default(),
+            presence: Default::default(),
+            denduty: Default::default(),
             scan_lock: Arc::new(tokio::sync::Mutex::new(())),
         })
     }
@@ -200,6 +210,10 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(shelves::routes())
         .merge(requests::routes())
         .merge(wishlist::routes())
+        .merge(presence::routes())
+        .merge(screenshots::routes())
+        .merge(denduty::routes())
+        .merge(gamenight::routes())
         .route("/api/games", get(list_games))
         .route("/api/home", get(home::home))
         .route("/api/games/{id}", get(get_game).patch(patch_game))
