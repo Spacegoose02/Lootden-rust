@@ -146,10 +146,17 @@ struct Views {
     lookalikes: Vec<(String, String)>,
 }
 
+/// A title matcher and the views key it was built for.
+type CachedMatcher = ((u64, i64), Arc<crate::titles::LibraryMatcher>);
+
 pub struct Library {
     games_dir: PathBuf,
     scan: RwLock<Arc<Scan>>,
     views: Mutex<Option<Arc<Views>>>,
+    /// Title matching for the wishlist and requests, kept with the views it was built from:
+    /// building it cleans every title in the library, too slow to do on each request on a
+    /// large library (and the wanted pass holds the database while it runs).
+    matcher: Mutex<Option<CachedMatcher>>,
 }
 
 impl Library {
@@ -158,6 +165,7 @@ impl Library {
             games_dir: games_dir.into(),
             scan: RwLock::new(Arc::new(Scan::default())),
             views: Mutex::new(None),
+            matcher: Mutex::new(None),
         }
     }
 
@@ -329,6 +337,23 @@ impl Library {
         }
         let built = Arc::new(build_views(conn, &scan, key)?);
         *cache = Some(built.clone());
+        Ok(built)
+    }
+
+    /// Matches titles to library games (every entry, as `GET /api/games` with no filter lists
+    /// them), rebuilt only when the library changes.
+    pub fn matcher(&self, conn: &Connection) -> rusqlite::Result<Arc<crate::titles::LibraryMatcher>> {
+        let views = self.views(conn)?;
+        if let Some((key, m)) = self.matcher.lock().expect("matcher lock").as_ref()
+            && *key == views.key
+        {
+            return Ok(m.clone());
+        }
+        let built = Arc::new(crate::titles::LibraryMatcher::new(&filter(
+            &views,
+            &GameQuery::default(),
+        )));
+        *self.matcher.lock().expect("matcher lock") = Some((views.key, built.clone()));
         Ok(built)
     }
 
