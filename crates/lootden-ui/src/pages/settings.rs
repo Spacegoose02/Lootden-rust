@@ -278,6 +278,7 @@ pub fn Settings(section: String) -> Element {
                             }
                             crate::pages::apps::AdminApps { say }
                         },
+                        "helper" => rsx! { crate::bandit::HelperSection { say } },
                         _ => rsx! {
                             section { class: "panel",
                                 p { "This section isn't in the new app yet." }

@@ -77,6 +77,13 @@ pub fn StoreGame(addon: String, id: String, query: Query) -> Element {
             }
         });
     }));
+    let helper_title = detail.read().as_ref().map(|d| {
+        shown_game(d, &addon, &id, &title)["title"]
+            .as_str()
+            .unwrap_or(&title)
+            .to_string()
+    });
+    crate::bandit::use_helper_game(helper_title.map(|t| crate::bandit::HelperGame::store(&addon, &id, &t)));
     if !error.read().is_empty() {
         return rsx! { p { class: "error", "{error}" } };
     }

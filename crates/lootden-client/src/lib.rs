@@ -437,6 +437,48 @@ impl Client {
         })
     }
 
+    /// Asks Bandit (`POST /api/helper/chat`), calling `on_text` with each piece of the answer as
+    /// it arrives. Problems before the answer starts are an [`Error::Api`] with the server's words.
+    pub async fn ask_helper(&self, body: &serde_json::Value, mut on_text: impl FnMut(String)) -> Result<()> {
+        use futures_util::StreamExt;
+        let mut req = self.http.post(self.join("/api/helper/chat")).json(body);
+        if let Some(t) = self.token() {
+            req = req.bearer_auth(t);
+        }
+        let res = req.send().await?;
+        let status = res.status();
+        if !status.is_success() {
+            let message = match res.json::<ApiError>().await {
+                Ok(e) => e.error,
+                Err(_) => format!("Request failed ({})", status.as_u16()),
+            };
+            return Err(Error::Api {
+                status: status.as_u16(),
+                message,
+            });
+        }
+        let mut stream = res.bytes_stream();
+        // A character can be split between two pieces: keep its first bytes for the next one.
+        let mut pending: Vec<u8> = Vec::new();
+        while let Some(chunk) = stream.next().await {
+            pending.extend_from_slice(&chunk?);
+            let valid = match std::str::from_utf8(&pending) {
+                Ok(_) => pending.len(),
+                Err(e) if e.error_len().is_none() => e.valid_up_to(),
+                Err(_) => pending.len(),
+            };
+            let text = String::from_utf8_lossy(&pending[..valid]).into_owned();
+            pending.drain(..valid);
+            if !text.is_empty() {
+                on_text(text);
+            }
+        }
+        if !pending.is_empty() {
+            on_text(String::from_utf8_lossy(&pending).into_owned());
+        }
+        Ok(())
+    }
+
     /// `PATCH /api/games/{id}` (admin): title, version, kid-safe, controller, together overrides.
     pub async fn update_game(&self, id: &str, patch: &serde_json::Value) -> Result<GameDetail> {
         self.send_as("PATCH", &format!("/api/games/{}", encode(id)), Some(patch))

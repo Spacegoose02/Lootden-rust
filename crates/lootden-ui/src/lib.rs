@@ -7,6 +7,7 @@
 //! router ([`Route`], real URLs on the web) plus keys and controllers ([`Nav`]).
 
 mod alerts;
+mod bandit;
 mod components;
 mod layout;
 mod live;
