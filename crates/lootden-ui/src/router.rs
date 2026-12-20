@@ -8,6 +8,7 @@ use std::fmt;
 use dioxus::prelude::*;
 
 use crate::layout::Shell;
+use crate::pages::apps::Apps;
 use crate::pages::device::{Handheld, WebBrowser};
 use crate::pages::discover::{Calendar, Discover, DiscoverGame};
 use crate::pages::downloads::Downloads;
@@ -70,6 +71,8 @@ mod route_enum {
             Calendar {},
             #[route("/play/:id")]
             PlayInBrowser { id: String },
+            #[route("/apps")]
+            Apps {},
             #[route("/handheld")]
             Handheld {},
             #[route("/browser")]
@@ -240,7 +243,8 @@ mod tests {
             }
         );
         assert_eq!(Route::from_path("/library?tab=all"), Route::library(&[("tab", "all")]));
-        assert!(matches!(Route::from_path("/apps"), Route::NotYet { .. }));
+        assert_eq!(Route::from_path("/apps"), Route::Apps {});
+        assert!(matches!(Route::from_path("/nowhere"), Route::NotYet { .. }));
         assert_eq!(Route::from_path("/emulation/setup"), Route::EmulatorSetup {});
         assert!(matches!(
             Route::from_path("/emulation/snes"),

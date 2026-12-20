@@ -1,5 +1,6 @@
 //! The app's pages.
 
+pub mod apps;
 pub mod device;
 pub mod discover;
 pub mod downloads;

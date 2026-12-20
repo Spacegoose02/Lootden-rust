@@ -79,6 +79,18 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
+    // A newer app release, once an admin has fetched one: 5 minutes after start, then twice a day.
+    let clients = state.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(5 * 60)).await;
+        loop {
+            if let Err(e) = clients.clients.refresh(&clients).await {
+                tracing::warn!("Checking for a new app release failed: {e}");
+            }
+            tokio::time::sleep(Duration::from_secs(12 * 3600)).await;
+        }
+    });
+
     // Update checks 10 minutes after start, then daily.
     let versions = state.clone();
     tokio::spawn(async move {
