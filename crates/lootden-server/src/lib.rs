@@ -14,6 +14,7 @@ pub mod denduty;
 pub mod disk;
 pub mod downloads;
 pub mod emulation;
+pub mod extras;
 pub mod family;
 pub mod family_gate;
 pub mod files;
@@ -254,6 +255,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(integrations::routes())
         .merge(addons::routes::routes())
         .merge(roblox::routes())
+        .merge(extras::routes())
         .merge(truckmods::routes())
         .route("/api/games", get(list_games))
         .route("/api/home", get(home::home))

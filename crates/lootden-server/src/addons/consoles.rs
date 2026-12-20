@@ -481,6 +481,48 @@ impl LibraryAddon for XboxConsole {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
+
+    /// integrations.test.ts, "Humble and PlayStation add-ons".
+    #[test]
+    fn lists_humbles_drm_free_games_not_books() {
+        assert_eq!(
+            humble_session("_simpleauth_sess=\"abc|123|def\"; other=1"),
+            "abc|123|def"
+        );
+        assert_eq!(humble_session("plain"), "plain");
+        let games = humble_games(&[
+            json!({ "gamekey": "K1", "subproducts": [
+                { "machine_name": "celeste", "human_name": "Celeste™", "icon": "https://i/c.png", "downloads": [{ "platform": "windows" }] },
+                { "machine_name": "book", "human_name": "A Book", "downloads": [{ "platform": "ebook" }] }
+            ] }),
+            json!({ "gamekey": "K2", "subproducts": [{ "machine_name": "celeste", "human_name": "Celeste", "downloads": [{ "platform": "linux" }] }] }),
+        ]);
+        assert_eq!(
+            games,
+            vec![OwnedGame {
+                external_id: "celeste".into(),
+                title: "Celeste".into(),
+                cover_url: Some("https://i/c.png".into()),
+                store_url: Some("https://www.humblebundle.com/downloads?key=K1".into()),
+                ..Default::default()
+            }]
+        );
+    }
+
+    #[test]
+    fn reads_playstations_played_list_with_play_time() {
+        assert_eq!(iso_duration_seconds(Some("PT12H3M4S")), Some(43384));
+        assert_eq!(npsso_of("{\"npsso\":\"abc\"}"), "abc");
+        let g = psn_games(&[
+            json!({ "titleId": "PPSA01", "name": "Astro Bot", "category": "ps5_native_game", "playDuration": "PT2H", "lastPlayedDateTime": "2026-10-01T00:00:00Z", "concept": { "id": 9 } }),
+            json!({ "titleId": "CUSA01", "name": "Astro Bot", "category": "ps4_game", "playDuration": "PT1H", "lastPlayedDateTime": "2026-09-01T00:00:00Z", "concept": { "id": 9 } }),
+        ]);
+        assert_eq!(g.len(), 1);
+        assert_eq!(g[0].playtime_seconds, Some(3 * 3600));
+        assert_eq!(g[0].last_played_at.as_deref(), Some("2026-10-01T00:00:00Z"));
+        assert_eq!(g[0].external_id, "concept-9");
+    }
 
     #[test]
     fn reads_pasted_values() {
