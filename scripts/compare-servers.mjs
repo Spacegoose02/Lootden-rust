@@ -63,6 +63,8 @@ const KNOWN = [
   // Household achievements are written down the first time someone's progress is read, so each
   // server records its own moment (the seed never reads progress).
   ...["/api/me/progress", "/api/me/celebrations", "/api/users/*/card"].map((route) => ({ route, path: "**.unlockedAt", why: "each server records the unlock when progress is first read" })),
+  // Each server syncs a linked Steam wishlist and its list feeds online on its own schedule.
+  ...["**.syncedAt", "**.checkedAt"].map((p) => ({ route: "/api/wishlist", path: p, why: "each server's own background wishlist sync" })),
   // The calendar feed's secret key is made the first time game nights are listed.
   { route: "/api/game-nights", path: "feed", why: "each server makes its own calendar feed key on first view" },
 ];
@@ -119,7 +121,9 @@ function prepareTs() {
 function buildRust() {
   log("building the Rust server (cargo build -p lootden-server)");
   execFileSync("cargo", ["build", "-p", "lootden-server"], { cwd: repo, stdio: "inherit" });
-  const exe = path.join(repo, "target", "debug", process.platform === "win32" ? "lootden-server.exe" : "lootden-server");
+  // CARGO_TARGET_DIR lets a worktree reuse another checkout's build.
+  const target = process.env.CARGO_TARGET_DIR ? path.resolve(process.env.CARGO_TARGET_DIR) : path.join(repo, "target");
+  const exe = path.join(target, "debug", process.platform === "win32" ? "lootden-server.exe" : "lootden-server");
   const sha = execFileSync("git", ["-C", repo, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
   return { exe, sha };
 }
@@ -541,9 +545,20 @@ async function adminRoutes(base, token) {
     "/api/chat",
     "/api/denduty",
     "/api/news/feeds",
+    ...LIBRARY_ROUTES,
+    "/api/alerts",
+    "/api/emulation/bios",
+    "/api/emulation/ps2-browser",
+    "/api/addons",
+    "/api/store-games/custom",
+    "/api/truck-mod-list",
+    "/api/truck-load-orders",
   ];
   const games = (await api(base, "GET", "/api/games", { token })).json ?? [];
   for (const g of games) list.push(`/api/games/${g.id}`, `/api/games/${g.id}/cover`, `/api/games/${g.id}/files/0`);
+  // Emulation, saves and add-on routes per game: the first few PC games and of each emulated system.
+  const pick = [...games.filter((g) => g.platform === "pc").slice(0, 3), ...[...new Map(games.filter((g) => g.platform !== "pc").map((g) => [g.platform, g])).values()].slice(0, 12)];
+  for (const g of pick) for (const r of ["journal", "rom-check", "licences", "workshop", "saves"]) list.push(`/api/games/${g.id}/${r}`);
   for (const g of games.slice(0, 3)) for (const r of ["earners", "lock", "shelves", "sessions", "achievements", "stream-hosts"]) list.push(`/api/games/${g.id}/${r}`);
   const users = (await api(base, "GET", "/api/users", { token })).json ?? [];
   for (const u of users) list.push(`/api/users/${u.id}/limits`, `/api/users/${u.id}/card`);
@@ -551,6 +566,17 @@ async function adminRoutes(base, token) {
   for (const b of backups) list.push(`/api/backups/${encodeURIComponent(b.name)}`);
   return list;
 }
+
+/** Library extras, emulation, saves and add-ons everyone's apps ask for (no network lookups). */
+const LIBRARY_ROUTES = [
+  "/api/emulation",
+  "/api/recomps",
+  "/api/saves",
+  "/api/store-games",
+  "/api/store-games/plays",
+  "/api/backlog",
+  "/api/stats/library",
+];
 
 /** Family and social routes everyone's apps ask for (workstream B). */
 const FAMILY_ROUTES = [
@@ -575,7 +601,7 @@ const FAMILY_ROUTES = [
 
 /** What a kid's app asks for, and an admin-only route the kid must be refused. */
 async function kidRoutes(base, token) {
-  const list = ["/api/me", "/api/me/games", "/api/games", "/api/genres", "/api/platforms", "/api/library/stats", "/api/users", "/api/connectors", ...FAMILY_ROUTES, "/api/chat", "/api/pcs"];
+  const list = ["/api/me", "/api/me/games", "/api/games", "/api/genres", "/api/platforms", "/api/library/stats", "/api/users", "/api/connectors", ...FAMILY_ROUTES, ...LIBRARY_ROUTES, "/api/chat", "/api/pcs", "/api/alerts", "/api/emulation/bios"];
   const games = (await api(base, "GET", "/api/games", { token })).json ?? [];
   for (const g of games) list.push(`/api/games/${g.id}`, `/api/games/${g.id}/lock`, `/api/games/${g.id}/sessions`);
   return list;
@@ -587,7 +613,9 @@ const show = (v) => {
 };
 
 async function compare(tsS, rsS, who, token, list, result) {
-  for (const route of list) {
+  log(`comparing ${list.length} requests as ${who}`);
+  for (const [n, route] of list.entries()) {
+    if (n && n % 500 === 0) log(`${who}: ${n} of ${list.length}`);
     const [a, b] = [await api(tsS.base, "GET", route, { token }), await api(rsS.base, "GET", route, { token })];
     const found = [];
     if (a.status !== b.status) found.push(["(status)", a.status, b.status]);
