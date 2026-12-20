@@ -775,8 +775,7 @@ Milestone 2 (2026-12-20): play and saves.
   play.cmd` (a stand-in program; demo games are 4-byte placeholders), verify, `GET
   /api/me/games` shows the install and 5 s of play time, uninstall.
 - `tests/saves.rs` ports saves.test.ts's backup and restore against the server's save routes
-  (on main since workstream C). Waiting on other workstreams: the family types (`Allowance`, `PlayLimits`, workstream B) for play-time
-  limits (`playtime.ts`: offline allowance and the watcher that warns and closes the game).
+  (on main since workstream C); play time limits landed later in this milestone (below).
   Emulated games (`play` refuses them) come with emulation.
 
 Milestone 3, part 1 (2026-12-20): updates, DLC and installers.
