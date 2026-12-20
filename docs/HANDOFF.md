@@ -16,6 +16,66 @@ below), the game page was made readable with desktop-only CSS, and startup is ~1
 [GPU test](#gpu-test-underwood-51-2026-12-19) below. The owner then tested the Xbox controller:
 it "works pretty good"; Down in a non-full-screen window moved diagonally, which is now fixed.
 
+## Workstream: server-family (family and social server routes)
+
+Branch `server-family`, worked in a cloud container (Linux), not on ai-base. Ports the TS routes
+`family`, `requests`, `wishlist` (plus the wishlist and wanted-list routes of `extras.ts`, agreed
+with the server-emulation workstream), then `gamenight`, `screenshots`, `achievements`,
+`presence`, `chat`, `push`, `news` and `denduty`. TS read from Spacegoose02/lootden `main`.
+
+### Milestone 1 (2026-12-20): family, shelves, requests, wishlist, alerts
+
+- `lootden-shared::family`: play limits (`clean_limits`, bedtimes past midnight), the allowance
+  (`compute_allowance`, `seconds_left`), `PlayerStats`, the 26 household achievements, XP and
+  levels/ranks, the weekly recap types. Time zones are worked out by the server and passed in as
+  `ZonedParts`, so the crate stays free of I/O and wasm-friendly. `lootden-shared::organize`:
+  game marks, smart shelf rules (`clean_smart_rules`, `matches_rules`, `smart_shelf_games`).
+  `lootden-shared` now depends on `serde_json`.
+- `family.rs` (users/family.ts + routes/family.ts): household settings (time zone checked against
+  the tz database, `effectiveTimeZone`), play sessions from `POST /api/me/activity` (late reports
+  count on the day they happened), limits, bonus time asks/approve/decline/give, pausing
+  profiles, games a kid earns (`earned_games`, `game_unlocks`), achievements recorded as they
+  unlock, levels, the profile card, celebrations (shown ones marked seen; legacy requests settled
+  quietly), roulette spins and the weekly recap (kids see "A grown-up game" for games they can't
+  open). Time zones use `jiff` (bundled tz data on Windows). `family::play_block(conn, user,
+  game)` is the one check launchers make (allowance + game lock): the server-emulation
+  workstream's in-browser player calls it (through their `family_gate::play_block`).
+- `shelves.rs` (users/shelves.ts): personal and household shelves, smart shelves (rule context
+  from `journal`, `game_marks` and `user_games`), kid profiles see only kid-safe games.
+- `requests.rs` (news/requests.ts): ask, de-duplicate per person, approve onto the wanted list
+  (and search right away when Prowlarr is set up), decline with a reason, withdraw; status
+  pending/declined/searching/downloading/ready from the library (`titles::LibraryMatcher`, the
+  TS `libraryMatcher`) and the wish's download.
+- `wishlist.rs` (news/wishlist.ts + news/wanted.ts): Steam wishlist sync (vanity names, store
+  items 100 at a time, release dates and hashed asset covers), RSS/RSS 1.0/Atom list feeds
+  (`roxmltree`), manual entries, merge by Steam app id or title key, removals remembered,
+  covers/dates filled from the Steam store once a day per entry, the wanted list (search with
+  the wanted title rule, `found` alert, auto-grab, "is out" alerts, the 30-minute pass). Timers in
+  `main.rs`: wishlist sync 30 s after start then every 6 h; wanted pass 90 s then every 30 min.
+  `download_search_for(q, wanted)` adds the TS `judgeRelease(..., wantedTitle)` rule.
+- `alerts.rs` (alerts/notifier.ts): `AppState::notify` records into `notifications` (last 200),
+  posts to Apprise when the kind is on, and calls listeners registered with
+  `state.alerts.listen(...)` (Web Push and the chat link will). The `/api/alerts` routes are the
+  server-emulation workstream's (extras.ts) and should read `alerts::list` / `alerts::mark_read`.
+- `titles.rs`: `title_key` (calendar's key), `loose_title_key`, `LibraryMatcher`, `list_title`.
+- `PATCH /api/me` now checks raccoon parts against the real level; `POST /api/me/activity`
+  records play sessions and the "installed" alert.
+- Tests: `tests/family.rs` (family.test.ts, plus pausing/earned games and settings),
+  `tests/requests.rs` (requests.test.ts and wishlist.test.ts without its calendar half), sharing
+  `tests/family_support/mod.rs` (TS `makeApp`/`person`, a fake fetch).
+
+Hooks left empty until their milestone (search for them when doing it): `AppState::close_games_of`
+(presence closes running games when a profile is paused), `time_decided` / `request_decided`
+(push notifications), `after_earners_changed` and `family::external_lock` (Den Duty), the
+`energy_wh` of a session (power meter, integrations).
+
+Not ported in milestone 1: the release calendar (`/api/calendar`, used by wishlist.test.ts's
+second half), the in-browser player's own test (another workstream's route).
+
+Next: milestone 2 (game night, family wall/screenshots, game achievements, presence/now
+playing), then milestone 3 (chat, push, news, Den Duty), then `scripts/compare-servers.mjs` on
+these routes.
+
 ## Workstream: server emulation, saves and add-ons (branch `server-emulation`)
 
 Workstream C of the parallel plan: port the TS routes emulation, arcade, saves, workshop,
