@@ -17,16 +17,14 @@ pub struct SevenZip {
 
 fn is_executable(p: &Path) -> bool {
     let Ok(m) = std::fs::metadata(p) else { return false };
-    if !m.is_file() {
-        return false;
-    }
     #[cfg(unix)]
-    {
+    let runnable = {
         use std::os::unix::fs::PermissionsExt;
         m.permissions().mode() & 0o111 != 0
-    }
+    };
     #[cfg(not(unix))]
-    true
+    let runnable = true;
+    m.is_file() && runnable
 }
 
 /// A program on PATH (with .exe or .cmd on Windows).

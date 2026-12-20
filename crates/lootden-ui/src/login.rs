@@ -363,6 +363,8 @@ pub fn Login(on_signed_in: EventHandler<()>) -> Element {
 /// The LootDen raccoon in the theme's colours (BrandLogo.tsx `logoSvg` with `FROM_CSS`).
 #[component]
 pub fn BrandLogo(size: u32) -> Element {
+    // Drawn again when the theme or logo style changes (the native renderer writes colours in).
+    let _look = try_use_context::<crate::Appearance>().map(|a| (a.theme.read().clone(), a.logo.read().clone()));
     rsx! {
         span {
             class: "brand-logo",
@@ -391,25 +393,22 @@ fn PasswordInput(setup: bool, password: Signal<String>) -> Element {
 
 /// BrandLogo.tsx `logoSvg`, coloured from the CSS variables styles.css sets on `.brand-logo`.
 pub fn logo_svg(id: &str) -> String {
-    let fixed = crate::native_renderer();
     // The native renderer draws inline SVG as its own document, outside the page's CSS, so
-    // var() there comes out black: it gets the default (Wavelength) theme's values instead,
-    // with styles.css's color-mix() for the couch worked out by hand.
-    let (fur_a, fur_b, line) = if fixed {
-        ("#2ef2ff", "#ff4fd8", "#0d0820")
-    } else {
-        ("var(--logo-fur-a)", "var(--logo-fur-b)", "var(--logo-line)")
-    };
-    let (couch_a, couch_b, pad) = if fixed {
-        ("#7c2d83", "#421848", "#f3eeff")
-    } else {
-        ("var(--logo-couch-a)", "var(--logo-couch-b)", "var(--logo-pad)")
-    };
-    let (button_a, button_b) = if fixed {
-        ("#ff4fd8", "#2ef2ff")
-    } else {
-        ("var(--logo-button-a)", "var(--logo-button-b)")
-    };
+    // var() there comes out black: it gets the current theme's colours written in instead.
+    let colors = crate::theme::logo_colors();
+    let fixed = crate::native_renderer();
+    let pick = |i: usize, var: &'static str| if fixed { colors[i].clone() } else { var.to_string() };
+    let (fur_a, fur_b, line) = (
+        pick(0, "var(--logo-fur-a)"),
+        pick(1, "var(--logo-fur-b)"),
+        pick(2, "var(--logo-line)"),
+    );
+    let (couch_a, couch_b, pad) = (
+        pick(3, "var(--logo-couch-a)"),
+        pick(4, "var(--logo-couch-b)"),
+        pick(5, "var(--logo-pad)"),
+    );
+    let (button_a, button_b) = (pick(6, "var(--logo-button-a)"), pick(7, "var(--logo-button-b)"));
     let g = format!("{id}-fur");
     let couch = format!("{id}-couch");
     format!(

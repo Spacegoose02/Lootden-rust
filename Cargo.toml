@@ -49,6 +49,13 @@ opt-level = 3
 [profile.dev.package.sha2]
 opt-level = 3
 
+# The web UI's release build (dx build --release --profile wasm-release): wasm-bindgen needs
+# the wasm's custom sections, which `strip = true` removes; wasm-opt shrinks it afterwards.
+[profile.wasm-release]
+inherits = "release"
+strip = false
+opt-level = "s"
+
 # Dioxus web builds (dx) use these.
 [profile.wasm-dev]
 inherits = "dev"

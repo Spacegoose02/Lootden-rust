@@ -27,7 +27,8 @@ body > main {
   transform: none;
   filter: none;
   /* Darkens the art: an inset shadow paints over the background image. */
-  box-shadow: inset 0 0 0 2000px rgba(13, 8, 32, 0.5);
+  /* --bg-50 and friends: the theme's background at that opacity (theme::native_tokens). */
+  box-shadow: inset 0 0 0 2000px var(--bg-50);
   background-repeat: no-repeat;
   background-size: cover;
 }
@@ -38,7 +39,7 @@ body > main {
   left: 0;
   width: 100%;
   height: 100%;
-  background: linear-gradient(to bottom, rgba(13, 8, 32, 0.35), rgba(13, 8, 32, 0.6) 45%, rgb(13, 8, 32));
+  background: linear-gradient(to bottom, var(--bg-35), var(--bg-60) 45%, var(--bg));
 }
 #main .detail::before {
   left: calc(50% - 50vw);

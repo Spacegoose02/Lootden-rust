@@ -357,22 +357,47 @@ async fn limits_regular_users_and_hides_grown_up_games_from_kid_profiles() {
 }
 
 #[tokio::test]
-async fn tracks_installs_and_playtime() {
-    let t = make_app(|_| {}).await;
+async fn tracks_installs_and_playtime_and_surfaces_them_on_the_home_page() {
+    let t = make_app(|c| c.api_token = "svc".into()).await;
     let u = t.user("player", "password1", Role::User, false).await;
     let bearer = t.bearer(u.id).await;
     let h = [("authorization", bearer.as_str())];
+    let sims = t.find("sims").await;
     let post = |body: Value| t.post("/api/me/activity", &h, body);
     let r = post(
-        json!({ "gameId": "g1", "device": "Desktop", "event": "installed", "installPath": "D:\\Games\\The Sims 4" }),
+        json!({ "gameId": sims, "device": "Desktop", "event": "installed", "installPath": "D:\\Games\\The Sims 4" }),
     )
     .await;
     assert_eq!(r.status, StatusCode::OK);
-    post(json!({ "gameId": "g1", "device": "Desktop", "event": "played", "seconds": 1800 })).await;
-    post(json!({ "gameId": "g1", "device": "Desktop", "event": "played", "seconds": 600 })).await;
+    post(json!({ "gameId": sims, "device": "Desktop", "event": "played", "seconds": 1800 })).await;
+    post(json!({ "gameId": sims, "device": "Desktop", "event": "played", "seconds": 600 })).await;
     let states = t.get("/api/me/games", &h).await.json();
     assert_eq!(states[0]["playtimeSeconds"], 2400);
     assert_eq!(states[0]["installPath"], "D:\\Games\\The Sims 4");
+    let home = t.get("/api/home", &h).await.json();
+    let ids: Vec<&str> = home["sections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(&ids[..2], ["installed", "continue"], "installed games come first");
+    assert_eq!(home["sections"][0]["games"][0]["id"], sims);
+    assert_eq!(home["sections"][1]["games"][0]["id"], sims);
+    assert_eq!(
+        home["sections"][1]["games"][0]["lastPlayedAt"], home["resume"]["lastPlayedAt"],
+        "Continue playing says when, so store games can slot in"
+    );
+    assert_eq!(home["resume"]["id"], sims, "the game played last leads the page");
+    assert_eq!(home["resume"]["playtimeSeconds"], 2400);
+    assert!(home["resume"]["lastPlayedAt"].is_string());
+    assert!(home["featured"].is_array());
+    post(json!({ "gameId": sims, "device": "Desktop", "event": "uninstalled" })).await;
+    let after = t.get("/api/home", &h).await.json();
+    assert_eq!(
+        after["sections"][0]["id"], "continue",
+        "uninstalled games leave the Installed row"
+    );
     assert_eq!(
         post(json!({ "gameId": "x", "device": "d", "event": "bogus" }))
             .await
