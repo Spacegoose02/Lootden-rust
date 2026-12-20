@@ -393,13 +393,14 @@ pub fn native_stylesheet(css: &str) -> String {
 }
 
 /// Settings, You, Appearance (ControllerSettings.tsx `AppearanceSettings`): the banner size and
-/// the theme picker. Language and video previews come with i18n and trailers.
+/// the theme picker, and video previews. Language comes with i18n.
 #[component]
 pub fn AppearanceSettings() -> Element {
     let look = use_context::<Appearance>();
     let poster = look.poster.read().clone();
     let current = theme(&look.theme.read()).name;
     rsx! {
+        crate::preview::MediaSettings {}
         crate::settings_ui::Card {
             title: "Banner and poster size",
             description: "Theme: {current}. The Featured banner on Home and the poster on a game's page.",

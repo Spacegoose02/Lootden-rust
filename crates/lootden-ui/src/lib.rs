@@ -17,6 +17,7 @@ pub mod nav_web;
 mod pages;
 mod passkeys;
 pub mod prefs;
+mod preview;
 mod router;
 mod settings_ui;
 pub mod theme;
@@ -209,6 +210,13 @@ pub fn LootDen(children: Element) -> Element {
         document::Style { {fx_css.as_str()} }
         document::Style { {fun_css.as_str()} }
         document::Style { {spike_css.as_str()} }
+        // Installing as an app (the server serves these; see lootden-server/src/pwa.rs).
+        document::Link { rel: "manifest", href: "/manifest.webmanifest" }
+        document::Link { rel: "apple-touch-icon", href: "/apple-touch-icon.png" }
+        document::Link { rel: "icon", r#type: "image/png", href: "/icon-192.png" }
+        document::Meta { name: "apple-mobile-web-app-capable", content: "yes" }
+        document::Meta { name: "mobile-web-app-capable", content: "yes" }
+        document::Meta { name: "theme-color", content: "#120c24" }
     };
     let body = match session {
         Session::Checking => rsx! { p { class: "muted", "Loading…" } },

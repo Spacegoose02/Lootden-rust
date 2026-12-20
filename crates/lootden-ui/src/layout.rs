@@ -210,6 +210,7 @@ pub fn Shell() -> Element {
                 }
                 Outlet::<Route> {}
             }
+            crate::preview::AttractMode {}
         }
     }
 }
