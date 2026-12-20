@@ -151,9 +151,24 @@ Discord integration.
 - Tests: `tests/push.rs` (push.test.ts, plus a declined request reaching the kid's phone),
   `tests/news.rs`, and the parser test in `news.rs`.
 
-All section B routes are now `[x]` in PARITY.md. Next: `scripts/compare-servers.mjs` on these
-routes against the TS server (copies of the data only), then the gaps listed above (Bandit in
-chat, journal "finished" posts, house watch, Home Assistant, Discord) as their owners land.
+All section B routes are now `[x]` in PARITY.md.
+
+`scripts/compare-servers.mjs` now seeds family data through the TS server (household time zone,
+a kid's limits, a request, a time ask, a shelf, a wish, a game night, a PC) and compares the
+section B GET routes as the admin and the kid (`FAMILY_ROUTES`, plus per-game earners, lock,
+shelves, sessions, achievements and stream hosts, and every user's limits and card). Run in
+the cloud container on 2026-12-20 against TS 5957aa6 with a seeded data folder (not the real
+data copy): 158 requests, 0 problems. The new expected differences, with reasons, are in
+`KNOWN`: household achievements' `unlockedAt` (written when progress is first read, so each
+server records its own moment), the game night calendar feed key (made on first view) and
+backup times (each copy's file times). `routeMatches` now takes `*` for one path segment.
+Still worth a run on ai-base with the real data copy.
+
+The Dockerfile's cargo cache mounts are `sharing=locked`: the server and web stages ran at the
+same time and now and then failed with "failed to unpack package ... File exists".
+
+Next: the gaps listed above (Bandit in chat, journal "finished" posts, house watch, Home
+Assistant, Discord) as their owners land.
 
 ## Workstream: server emulation, saves and add-ons (branch `server-emulation`)
 
