@@ -15,10 +15,10 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 - [~] Installers and disc images: Inno Setup installers (most GOG games) are installed on the server while a download is imported.
 - [~] Updates and DLC are kept on their own page and applied over an installed game with a backup, so they can be undone. _(Rust: client side in `engine::updates`, `lootden apply/undo-update`; no page yet.)_
 - [x] Time to beat from HowLongToBeat, with IGDB's times as the fallback. _(server)_
-- [ ] ProtonDB and Steam Deck badges on Steam games' pages.
-- [ ] Manuals: PDFs that come with a game show as "Read the manual" on its page and open full screen (B closes them).
-- [ ] Organizing: your own tags and custom fields (like "Mods installed"), favourites, hiding games, and Select… on the Library page to tag, favourite, hide, set a...
-- [~] Admins can delete a game from its page. _(Server: `DELETE /api/games/:id`, to .deleted/ or for good; the page's button comes with the UI.)_
+- [x] ProtonDB and Steam Deck badges on Steam games' pages.
+- [x] Manuals: PDFs that come with a game show as "Read the manual" on its page and open full screen (B closes them).
+- [x] Organizing: your own tags and custom fields (like "Mods installed"), favourites, hiding games, and Select… on the Library page to tag, favourite, hide, set a...
+- [x] Admins can delete a game from its page. _(Server: `DELETE /api/games/:id`, to .deleted/ or for good; the button is under Admin.)_
 - [~] (Server done: settings, item lookup and browsing; adding them is the desktop client's.) Steam Workshop items for PC games, added to the game's mods folder by the desktop app (games whose Workshop allows anonymous downloads).
 
 ### Web UI
