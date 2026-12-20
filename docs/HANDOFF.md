@@ -653,8 +653,14 @@ ports peer.test.ts with a ticket signed in the test (`sign_ticket`), since the s
 presence and peer-source routes belong to the family/social workstream; once they land, switch
 the test to get the key from `POST /api/me/presence` and the source from the server.
 
-Next: DLC helpers
-(dlc.ts), play time limits once the family types land, prepared uploads once the server has them.
+DLC found outside LootDen: `engine::dlc` (GOG `goggame-*.info` files, `local_dlc`, `dlc_report`,
+`dlc_files`, `dlc_to_add`) and `lootden-shared::dlc` (`package_names_dlc`). Uploading a PC's
+DLC (`shareDlc`) waits for the server's share-dlc and prepared-upload routes.
+
+Next: play time limits (`playtime.ts`) once the family types land; prepared uploads and DLC
+sharing once the server has their routes; switch `tests/peer.rs` to the server's presence and
+peer-source routes when they're ported; then the desktop app's pages for downloads, updates,
+verify and launch options (Phase 4, with the UI crates).
 
 ## Owner decisions
 
