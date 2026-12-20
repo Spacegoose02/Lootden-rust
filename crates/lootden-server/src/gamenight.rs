@@ -682,6 +682,7 @@ async fn post_create(
     // Posted to the family Discord channel when that's set up (TS `gameNights.onCreated`).
     let (s, n) = (state.clone(), night.clone());
     tokio::spawn(async move { crate::integrations::discord::game_night(&s, &n, None).await });
+    state.tell_pages("playing", false);
     Ok(Json(night))
 }
 
@@ -756,8 +757,9 @@ async fn remove(State(state): State<AppState>, _: Admin, Path(id): Path<String>)
             }
             Ok(json!({ "ok": true }))
         })
-        .await
-        .map(Json)
+        .await?;
+    state.tell_pages("playing", false);
+    Ok(Json(json!({ "ok": true })))
 }
 
 async fn reset_feed(State(state): State<AppState>, _: Admin) -> Result<Json<Value>, AppError> {

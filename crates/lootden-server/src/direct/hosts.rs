@@ -604,6 +604,19 @@ pub fn parse_links(text: &str) -> Vec<String> {
     out
 }
 
+/// Whether LootDen knows the link's host ("known"), knows it can't use it ("unsupported"),
+/// or will try it as a plain download ("generic").
+pub fn host_support(url: &str) -> &'static str {
+    let h = host_of(url);
+    if known_host(&h).is_some() {
+        "known"
+    } else if unsupported_host(&h).is_some() {
+        "unsupported"
+    } else {
+        "generic"
+    }
+}
+
 pub fn host_name(url: &str) -> String {
     let h = host_of(url);
     known_host(&h)

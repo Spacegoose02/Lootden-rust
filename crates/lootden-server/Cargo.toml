@@ -3,7 +3,8 @@ name = "lootden-server"
 description = "The LootDen server: library API over the LootDen SQLite database."
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+# The anthropic SDK needs 1.94.1.
+rust-version = "1.94.1"
 license.workspace = true
 repository.workspace = true
 
@@ -44,6 +45,10 @@ futures-util = { version = "0.3", features = ["sink"] }
 tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
 jiff = "0.2"
 roxmltree = "0.21"
+# Bandit, the AI helper: Anthropic's official SDK (Messages API, streaming, retries).
+# TLS through ring, like the rest of the server (its `rustls` feature would build aws-lc, a C library).
+anthropic = { version = "0.3", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [dev-dependencies]
 lootden-client.workspace = true

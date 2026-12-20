@@ -26,6 +26,7 @@ fn icon(kind: &str) -> &'static str {
 pub fn AlertsBell() -> Element {
     let client = use_context::<Client>();
     let mut reload = use_signal(|| 0u32);
+    let live = crate::live::use_live();
     let mut open = use_signal(|| false);
     let mut read_now = use_signal(|| false);
     let data = use_resource({
@@ -33,6 +34,7 @@ pub fn AlertsBell() -> Element {
         move || {
             let client = client.clone();
             let _ = reload();
+            let _ = live.tick("alerts");
             async move { client.get_json("/api/alerts").await.unwrap_or(Value::Null) }
         }
     });

@@ -89,11 +89,13 @@ pub fn Downloads(query: crate::Query) -> Element {
     let admin = is_admin(&use_me());
     let client = use_context::<Client>();
     let mut reload = use_signal(|| 0u32);
+    let live = crate::live::use_live();
     let list = use_resource({
         let client = client.clone();
         move || {
             let client = client.clone();
             let _ = reload();
+            let _ = live.tick("downloads");
             async move { client.get_json("/api/downloads").await.map_err(|e| e.message()) }
         }
     });

@@ -214,7 +214,7 @@ pub fn Settings(section: String) -> Element {
     rsx! {
         div { class: "settings-page",
             div { class: "settings-head",
-                h1 { "Settings" }
+                h1 { {crate::t("Settings")} }
                 if groups.len() > 1 {
                     div { class: "segmented settings-tabs", role: "tablist", aria_label: "Settings",
                         for (g , s) in groups.iter() {
@@ -231,7 +231,7 @@ pub fn Settings(section: String) -> Element {
                                 },
                                 "{g.title}"
                                 if g.admin {
-                                    small { class: "settings-admin-tag", "Admin" }
+                                    small { class: "settings-admin-tag", {crate::t("Admin")} }
                                 }
                             }
                         }
@@ -271,12 +271,14 @@ pub fn Settings(section: String) -> Element {
                         "downloads" => rsx! { DownloadsSection { say } },
                         "services" => rsx! { ServicesSection { say } },
                         "backups" => rsx! { BackupsSection { say } },
+                        "sources" => rsx! { crate::pages::sources::SourcesSection { say } },
                         "content" => rsx! {
                             section { class: "panel",
                                 p { class: "muted small", "News feeds and video rows are edited in the TypeScript app for now; they come here in a later phase." }
                             }
                             crate::pages::apps::AdminApps { say }
                         },
+                        "helper" => rsx! { crate::bandit::HelperSection { say } },
                         _ => rsx! {
                             section { class: "panel",
                                 p { "This section isn't in the new app yet." }

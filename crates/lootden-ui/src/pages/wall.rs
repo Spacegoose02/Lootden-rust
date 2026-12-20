@@ -55,7 +55,12 @@ pub fn FamilyWall() -> Element {
             });
         }
     });
-    use_hook(move || load.call(()));
+    // At first, and again when someone shares or reacts.
+    let live = crate::live::use_live();
+    use_effect(move || {
+        let _ = live.tick("screenshots");
+        load.call(());
+    });
     let older = {
         let client = client.clone();
         move |_| {

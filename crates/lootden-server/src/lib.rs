@@ -8,6 +8,7 @@ pub mod auth;
 mod auth_routes;
 pub mod avatars;
 pub mod backups;
+pub mod bandit;
 pub mod chat;
 pub mod clients;
 pub mod config;
@@ -25,11 +26,14 @@ pub mod family_gate;
 pub mod files;
 pub mod gamenight;
 pub mod home;
+pub mod housewatch;
 pub mod http;
 pub mod images;
 pub mod integrations;
 pub mod library;
+pub mod live;
 pub mod manage;
+pub mod marks;
 pub mod media;
 pub mod metadata;
 pub mod mfa;
@@ -39,6 +43,7 @@ pub mod nexus;
 pub mod oidc;
 pub mod peek;
 pub mod presence;
+pub mod profiles;
 pub mod push;
 pub mod requests;
 pub mod roblox;
@@ -49,6 +54,7 @@ pub mod screenshots;
 pub mod settings;
 pub mod settings_row;
 pub mod shelves;
+pub mod sources;
 pub mod stardewmods;
 pub mod titles;
 pub mod truckmods;
@@ -91,6 +97,8 @@ pub struct AppState {
     pub library: Arc<Library>,
     pub data_dir: Arc<std::path::PathBuf>,
     pub config: Arc<Config>,
+    /// Bandit, the AI helper: the environment's key and the AI he asks.
+    pub bandit: Arc<bandit::Bandit>,
     /// Encrypts TOTP secrets (and later store keys) in the database.
     pub vault: Arc<mfa::Vault>,
     /// Failed sign-ins and codes per address, in memory as in the TS server.
@@ -146,6 +154,12 @@ pub struct AppState {
     pub nexus: Arc<nexus::Nexus>,
     /// The app downloads hosted for players, and the GitHub release fetch.
     pub clients: Arc<clients::ClientDownloads>,
+    /// Out-of-time alerts already given today (the house watch).
+    pub house: Arc<housewatch::HouseWatch>,
+    /// Server-sent events telling open pages what changed.
+    pub live: Arc<live::Live>,
+    /// Release sources' clients and last runs.
+    pub sources: Arc<sources::Sources>,
     /// The Discord webhook's last failure.
     pub discord: Arc<integrations::discord::Discord>,
     /// The Home Assistant (MQTT) link.
@@ -185,6 +199,9 @@ impl AppState {
             news: Default::default(),
             nexus: Default::default(),
             clients: Arc::new(clients::ClientDownloads::new(&config.data_dir, fetch.clone())),
+            house: Default::default(),
+            live: Default::default(),
+            sources: Default::default(),
             discord: Default::default(),
             home_assistant: Default::default(),
             power: Default::default(),
@@ -199,6 +216,7 @@ impl AppState {
             data_dir: Arc::new(config.data_dir.clone()),
             vault,
             config: Arc::new(config.clone()),
+            bandit: Arc::new(bandit::Bandit::new(config.anthropic_api_key.clone())),
             failures: Default::default(),
             tickets: Default::default(),
             challenges: Default::default(),
@@ -219,6 +237,10 @@ impl AppState {
         };
         state.alerts.listen(|st, a| st.push_on_alert(a));
         state.alerts.listen(|st, a| st.chat_on_alert(a));
+        state.chat.set_helper(Arc::new(|st, as_user, kid_safe, question| {
+            Box::pin(async move { st.bandit_in_chat(as_user, kid_safe, question).await })
+        }));
+        state.alerts.listen(|st, _| st.tell_pages("alerts", true));
         Ok(state)
     }
 
@@ -279,6 +301,7 @@ impl AppState {
             .map_err(|e| AppError::Internal(e.into()))?
             .map_err(|e| AppError::Internal(e.into()))?;
         self.with_db(move |c, lib| Ok(lib.apply(c, games, ms)?)).await?;
+        self.tell_pages("library", false);
         integrations::discord::scanned(self);
         self.peek_archives();
         if self.config.metadata_auto {
@@ -331,6 +354,11 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(direct::routes())
         .merge(scans::routes())
         .merge(clients::routes())
+        .merge(marks::routes())
+        .merge(bandit::routes())
+        .merge(profiles::routes())
+        .merge(live::routes())
+        .merge(sources::routes())
         .route("/api/games", get(list_games))
         .route("/api/home", get(home::home))
         .route(

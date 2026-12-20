@@ -116,6 +116,7 @@ pub fn Profile() -> Element {
                     Link { class: "button secondary", to: Route::Settings { section: "controller".into() }, "Controller & handheld" }
                 }
             }
+            crate::bandit::BanditProfileCard {}
             section { class: "panel profile-card",
                 img { src: client.url(&avatar_url(&user.avatar)), alt: "", width: 112, height: 112, class: "avatar" }
                 div {
@@ -146,6 +147,16 @@ pub fn Profile() -> Element {
                         "@{user.username} · {user.role.as_str()}"
                         if user.kid_mode { " · kid profile" }
                     }
+                }
+            }
+            section { class: "panel",
+                h2 { "Export my library" }
+                p { class: "muted small",
+                    "Everything in your library and on your stores, with play time, status, rating, tags, favourites and your own fields. Open it in a spreadsheet, or keep it as a backup."
+                }
+                div { class: "inline",
+                    a { class: "button", href: client.url("/api/me/export/library.csv"), download: "", "Spreadsheet (CSV)" }
+                    a { class: "button ghost", href: client.url("/api/me/export/library.json"), download: "", "JSON" }
                 }
             }
             section { class: "panel",

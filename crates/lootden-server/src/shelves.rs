@@ -230,7 +230,7 @@ fn rules_json(v: Option<&Value>) -> Option<String> {
     clean_smart_rules(v.unwrap_or(&Value::Null)).map(|r| serde_json::to_string(&r).unwrap_or_default())
 }
 
-fn create(c: &Connection, user_id: i64, admin: bool, b: &Value) -> Result<i64, AppError> {
+pub(crate) fn create(c: &Connection, user_id: i64, admin: bool, b: &Value) -> Result<i64, AppError> {
     let Some(name) = text(b.get("name"), 60) else {
         return Err(bad("Give the shelf a name"));
     };
@@ -394,26 +394,40 @@ async fn add_game(
     let (admin, kid, id) = (p.is_admin(), p.kid_mode, num_id(&id));
     state
         .with_db(move |c, lib| {
-            let g = lib.get(c, &game)?;
-            if g.is_none_or(|g| kid && g.summary.kid_safe != Some(true)) {
-                return Err(AppError::NotFound("No such game".into()));
-            }
-            if editable(c, id, me.id, admin)?.rules.is_some() {
-                return Err(bad("This smart shelf fills itself; change its rules instead"));
-            }
-            let position: i64 = c.query_row(
-                "SELECT COALESCE(MAX(position), 0) + 1 FROM shelf_games WHERE shelf_id = ?",
-                [id],
-                |r| r.get(0),
-            )?;
-            c.execute(
-                "INSERT OR IGNORE INTO shelf_games (shelf_id, game_id, position, added_at) VALUES (?, ?, ?, ?)",
-                params![id, game, position, now()],
-            )?;
+            put_game(c, lib, id, me.id, admin, kid, &game)?;
             get_one(c, lib, id, me.id, kid)
         })
         .await
         .map(Json)
+}
+
+/// Puts a library game on a shelf the person may change (also bulk edit's "add to shelf").
+pub fn put_game(
+    c: &Connection,
+    lib: &Library,
+    id: i64,
+    user: i64,
+    admin: bool,
+    kid: bool,
+    game: &str,
+) -> Result<(), AppError> {
+    let g = lib.get(c, game)?;
+    if g.is_none_or(|g| kid && g.summary.kid_safe != Some(true)) {
+        return Err(AppError::NotFound("No such game".into()));
+    }
+    if editable(c, id, user, admin)?.rules.is_some() {
+        return Err(bad("This smart shelf fills itself; change its rules instead"));
+    }
+    let position: i64 = c.query_row(
+        "SELECT COALESCE(MAX(position), 0) + 1 FROM shelf_games WHERE shelf_id = ?",
+        [id],
+        |r| r.get(0),
+    )?;
+    c.execute(
+        "INSERT OR IGNORE INTO shelf_games (shelf_id, game_id, position, added_at) VALUES (?, ?, ?, ?)",
+        params![id, game, position, now()],
+    )?;
+    Ok(())
 }
 
 async fn remove_game(

@@ -15,17 +15,17 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 - [~] Installers and disc images: Inno Setup installers (most GOG games) are installed on the server while a download is imported.
 - [~] Updates and DLC are kept on their own page and applied over an installed game with a backup, so they can be undone. _(Rust: client side in `engine::updates`, `lootden apply/undo-update`; no page yet.)_
 - [x] Time to beat from HowLongToBeat, with IGDB's times as the fallback. _(server)_
-- [ ] ProtonDB and Steam Deck badges on Steam games' pages.
-- [ ] Manuals: PDFs that come with a game show as "Read the manual" on its page and open full screen (B closes them).
-- [ ] Organizing: your own tags and custom fields (like "Mods installed"), favourites, hiding games, and Select… on the Library page to tag, favourite, hide, set a...
-- [~] Admins can delete a game from its page. _(Server: `DELETE /api/games/:id`, to .deleted/ or for good; the page's button comes with the UI.)_
+- [x] ProtonDB and Steam Deck badges on Steam games' pages.
+- [x] Manuals: PDFs that come with a game show as "Read the manual" on its page and open full screen (B closes them).
+- [x] Organizing: your own tags and custom fields (like "Mods installed"), favourites, hiding games, and Select… on the Library page to tag, favourite, hide, set a...
+- [x] Admins can delete a game from its page. _(Server: `DELETE /api/games/:id`, to .deleted/ or for good; the button is under Admin.)_
 - [~] (Server done: settings, item lookup and browsing; adding them is the desktop client's.) Steam Workshop items for PC games, added to the game's mods folder by the desktop app (games whose Workshop allows anonymous downloads).
 
 ### Web UI
 
-- [~] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), Profile, Updates, Downloads, Emulation, Requests, Wishlist, Game night, Family wall, Library Shelves, Family, Backlog and Stats tabs, Discover, the release calendar, News and videos, admins' alerts bell, store game pages (with journal, achievements, saves, Workshop, artwork), emulator and BIOS setup, in-browser play, Get the app, real URLs and keyboard/controller navigation, in the Rust web build. Not yet: tags and marks, truck and Stardew mod panels (they show "isn't in the new app yet"), favourites/hidden/tags, bulk edit, store games, the More menu's width fitting._
+- [~] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), Profile, Updates, Downloads, Emulation, Requests, Wishlist, Game night, Family wall, Library Shelves, Family, Backlog and Stats tabs, Discover, the release calendar, News and videos, admins' alerts bell, store game pages (with journal, achievements, saves, Workshop, artwork), emulator and BIOS setup, in-browser play, Get the app, real URLs and keyboard/controller navigation, in the Rust web build. Not yet: the truck mod list and load order (they show "isn't in the new app yet"), favourites/hidden/tags, bulk edit, store games, the More menu's width fitting._
 - [~] (Server done: `/api/games/:id/preview`; playing them is the UI's.) Video previews and attract mode: resting on a game in the library plays its trailer muted (from Steam, IGDB or RAWG), and its page shows the trailer.
-- [ ] Other languages: menus and the main pages in Spanish, French, German or Portuguese, picked per device under Settings, Appearance (the default follows the dev...
+- [~] Other languages (`crates/lootden-ui/src/i18n/`; shell, sign-in, Settings done): menus and the main pages in Spanish, French, German or Portuguese, picked per device under Settings, Appearance (the default follows the dev...
 - [ ] Install it as an app: on a phone or PC, Add to Home Screen or Install app in the browser menu.
 
 ### Desktop app (Windows and Linux)
@@ -93,7 +93,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 ### Bandit (AI helper)
 
-- [ ] Bandit, an AI gaming helper (a raccoon, of course) in the corner of every page: tips and hints for the game you're looking at, with kid-safe answers on kid p...
+- [~] _(Server done, branch `bandit`: settings, per-person switches and limits, budget, usage, streaming chat, web search, actions, and his answers in the Dendrop chat channel. Web panel done too: corner chat, Profile switch, Settings and usage. Left: a browser check, compare-servers on ai-base, and controller X.)_ Bandit, an AI gaming helper (a raccoon, of course) in the corner of every page: tips and hints for the game you're looking at, with kid-safe answers on kid p...
 
 ### Chat, smart home and alerts
 
@@ -101,7 +101,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 - [~] Family chat (Dendrop): Share to chat and "Who wants to play?" on game pages, requests with Approve and Decline buttons, kids' more-time asks answered with +1... (server side done; Bandit answering in chat waits for the helper)
 - [~] Home Assistant: sensors over MQTT (with discovery) for who's playing what, games, PCs online and downloads, plus controls: a "games allowed" switch and a +30... _(Rust server: `integrations/homeassistant.rs`, `mqtt.rs` (mqtt:// and mqtts://), `power.rs`; play sessions get their energy; no page yet.)_
 - [~] Discord: a channel webhook gets new games, game nights (with a reminder an hour before), rare achievements and finished games. _(Rust server: `integrations/discord.rs`; new games, new game nights, finished games and achievements are posted. Game night reminders wait for the house watch.)_
-- [ ] More alerts: a game installed on a PC, a kid reaching today's play time while playing, game night starting within the hour, and a save backup that failed.
+- [x] More alerts: a game installed on a PC, a kid reaching today's play time while playing, game night starting within the hour, and a save backup that failed.
 
 ## Server API routes (from packages/server/src/routes)
 
@@ -367,14 +367,17 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### helper.ts
 
-- [ ] `GET /api/helper/settings`
-- [ ] `GET /api/helper/usage`
-- [ ] `GET /api/users/:id/helper`
-- [ ] `PUT /api/users/:id/helper`
-- [ ] `GET /api/me/helper`
-- [ ] `PUT /api/me/helper`
-- [ ] `POST /api/helper/chat`
-- [ ] `POST /api/helper/action`
+_Rust: `crates/lootden-server/src/bandit/` (branch `bandit`); tests in `tests/bandit.rs`._
+
+- [x] `GET /api/helper/settings`
+- [x] `PUT /api/helper/settings` (missing from the generated list)
+- [x] `GET /api/helper/usage`
+- [x] `GET /api/users/:id/helper`
+- [x] `PUT /api/users/:id/helper`
+- [x] `GET /api/me/helper`
+- [x] `PUT /api/me/helper`
+- [x] `POST /api/helper/chat`
+- [x] `POST /api/helper/action`
 
 ### integrations.ts
 
@@ -398,7 +401,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### live.ts
 
-- [ ] `GET /api/events`
+- [x] `GET /api/events`
 
 ### media.ts
 
@@ -418,12 +421,12 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### organize.ts
 
-- [ ] `GET /api/me/marks`
-- [ ] `GET /api/me/tags`
-- [ ] `PATCH /api/me/marks/:key`
-- [ ] `POST /api/me/marks/bulk`
-- [ ] `GET /api/me/export/library.json`
-- [ ] `GET /api/me/export/library.csv`
+- [x] `GET /api/me/marks`
+- [x] `GET /api/me/tags`
+- [x] `PATCH /api/me/marks/:key`
+- [x] `POST /api/me/marks/bulk`
+- [x] `GET /api/me/export/library.json`
+- [x] `GET /api/me/export/library.csv`
 - [x] `GET /api/backups`
 - [x] `PUT /api/backups/settings`
 - [x] `POST /api/backups`
@@ -483,7 +486,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `POST /api/games/:id/saves`
 - [x] `GET /api/games/:id/saves/:saveId`
 - [x] `DELETE /api/games/:id/saves/:saveId`
-- [~] `POST /api/games/:id/saves/failed` _(answers like TS; the admin alert waits for the alerts module)_
+- [x] `POST /api/games/:id/saves/failed`
 - [x] `PUT /api/games/:id/save-path`
 - [x] `GET /api/games/:id/save-path/suggest`
 - [x] `GET /api/store-games/:addon/:id/save-paths`
@@ -509,11 +512,11 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### sources.ts
 
-- [ ] `GET /api/sources`
-- [ ] `POST /api/sources/:id/test`
-- [ ] `GET /api/sources/latest`
-- [ ] `POST /api/sources/download`
-- [ ] `GET /api/sources/for`
+- [x] `GET /api/sources`
+- [x] `POST /api/sources/:id/test`
+- [x] `GET /api/sources/latest`
+- [x] `POST /api/sources/download`
+- [x] `GET /api/sources/for`
 
 ### stardewmods.ts
 
@@ -554,7 +557,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `GET /api/me/sso`
 - [x] `POST /api/me/sso/header`
 - [x] `DELETE /api/me/sso`
-- [ ] `GET /api/me/browser`
+- [x] `GET /api/me/browser`
 - [x] `GET /api/me/tokens`
 - [x] `POST /api/me/tokens`
 - [x] `DELETE /api/me/tokens/:id`
@@ -562,12 +565,12 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `POST /api/me/activity`
 - [x] `POST /api/users`
 - [x] `PATCH /api/users/:id`
-- [ ] `PUT /api/users/:id/browser`
-- [ ] `GET /api/me/export/yamtrack.csv`
+- [x] `PUT /api/users/:id/browser`
+- [x] `GET /api/me/export/yamtrack.csv`
 - [x] `GET /api/users`
-- [ ] `GET /api/users/:id/browser`
-- [ ] `GET /api/users/:id/merge`
-- [ ] `POST /api/users/:id/merge`
+- [x] `GET /api/users/:id/browser`
+- [x] `GET /api/users/:id/merge`
+- [x] `POST /api/users/:id/merge`
 - [x] `DELETE /api/users/:id`
 
 ### wishlist.ts

@@ -106,6 +106,72 @@ Known problems left:
 Next: Step 2, Install / Play / Uninstall / Update / Verify on game pages through
 `lootden-client::engine`, with the download queue and progress, play time, saves sync and kid
 time limits.
+## Workstream: Bandit, the AI helper (branch `bandit`)
+
+Status (2026-12-20): **server and web panel done**; the compare-servers run on ai-base is left. Built in a cloud session (ai-base was full).
+
+What landed (PR 1):
+
+- `crates/lootden-shared/src/helper.rs`: the TS `shared/helper.ts` (models with prices, defaults,
+  kid-safe sites, `HelperSettings`/`HelperStatus`/`HelperAccess`/`HelperUsageReport`,
+  `helper_cost`, `helper_suggestions`). Money serializes like JS numbers (`5`, not `5.0`).
+- `crates/lootden-server/src/bandit/`: `mod.rs` (settings in the `helper` settings row with the key
+  encrypted by the vault, access and limits in `helper_access`, usage in `helper_usage`, the
+  prompts, history cleaning, error wording), `ai.rs` (the provider), `actions.rs` (install, wake,
+  shelf buttons and the house list in the prompt), `routes.rs` (all of `routes/helper.ts`, plus
+  `AppState::bandit_answer` and `bandit_in_chat`, which now answers in the Dendrop helper channel).
+- Config: `LOOTDEN_ANTHROPIC_API_KEY`, `GM_ANTHROPIC_API_KEY` or `ANTHROPIC_API_KEY`.
+- Tests: `tests/bandit.rs` ports all of `helper.test.ts` (fake AI for the routes, and a local fake
+  Messages API for the SDK path: web tools, pause_turn resume, sources, usage), plus a provider
+  failure test (502, the question isn't counted).
+
+Decisions:
+
+- **The official Rust SDK (`anthropic` 0.3, features `rustls-no-provider` + ring installed as the
+  process's rustls provider, so no aws-lc C build) instead of raw
+  reqwest.** The brief assumed there was no official Rust SDK; there is one now. It gives the TS
+  SDK's behaviour for free: 2 retries with backoff, the accumulated final message (needed to send
+  a paused turn back exactly), typed errors. Costs: reqwest 0.13 next to the workspace's 0.12, and
+  `lootden-server` now needs Rust 1.94.1 (`rust-version` set in its Cargo.toml only; CI and the
+  Dockerfile use the latest stable). The SDK is in public beta, so check its CHANGELOG when bumping.
+- The request matches the TS one: beta `server-side-fallback-2026-07-01` with `fallbacks:
+  "default"`, `output_config.effort`, top-level `cache_control`, the system prompt as two blocks,
+  `metadata.user_id = lootden-<id>`, web tools `*_20260209` (Opus/Sonnet) or the basic ones (Haiku).
+- The key is never logged or returned (`HelperPrompt`'s Debug leaves it out; the settings show
+  `********`).
+
+What landed (PR 2, the web panel):
+
+- `crates/lootden-ui/src/bandit.rs`: the corner raccoon and chat (`Bandit`, rendered by `Shell`
+  after the page), streamed answers, greeting, starter questions, the action card (install, wake,
+  shelf, only on the button press), the bigger-chat toggle (`lootden.bandit.big` in prefs), the
+  questions-left pill; `BanditProfileCard` (Profile); `HelperSection` and the usage table
+  (Settings, Bandit (AI helper)). Wording and CSS classes are the TS ones (`.bandit-*` and
+  `.helper-*` are already in `styles.css`).
+- The game on screen: `use_helper_game` in `GameDetail` and `StoreGame` (the TS `helperGame.ts`),
+  kept in a global signal; one chat per game, kept while the app is open.
+- `lootden-client`: `Client::ask_helper` streams `POST /api/helper/chat` (reqwest `stream`
+  feature, native and wasm).
+- Small edits in shared UI files: `layout.rs` (render `Bandit`, `avatar_url` now `pub(crate)`),
+  `settings.rs` (the `helper` section), `profile.rs`, `game.rs`, `store.rs` (one line each).
+
+Not done or not checked:
+
+- Not opened in a browser: the cloud session has no `dx`. Checked with native and wasm clippy
+  and unit tests (answer formatting, the action line, money and month labels). Run
+  `dx serve --platform web --features web` against `cargo run -p lootden-server -- --demo` with an
+  AI key in Settings, and look at the panel on a game page, the Profile card and Settings, Bandit.
+- The controller's X button to open him (TS `HELPER_EVENT`) and the `data-helper` attribute the
+  button hints read are not ported yet; the Profile text leaves out "or X on a controller" until it is.
+- The desktop app gets the panel through `Shell` too, but it hasn't been looked at in Blitz.
+
+Next steps:
+
+1. On ai-base: run `scripts/compare-servers.mjs` for `GET /api/helper/settings`,
+   `/api/helper/usage`, `/api/me/helper` and `/api/users/:id/helper` (not possible from the cloud).
+2. Look at the panel in a browser against a demo server (above), then mark Bandit `[x]` in PARITY.
+3. Controller X to open and close him (`nav.rs`/`nav_web.rs`).
+
 ## Workstream: server-library (library management and leftovers, branch `server-library`)
 
 Workstream D of the parallel plan, worked in a cloud container (Linux). TS read from
@@ -579,6 +645,30 @@ The script on main didn't parse: server-library's library routes and this workst
 declared `const LIBRARY_ROUTES`. This workstream's list is now `PLAY_ROUTES`. The comparison's
 work and build folders on ai-base were deleted afterwards (they held copies of the data).
 
+## Workstream: i18n (other languages, branch `i18n`)
+
+Port of the TS `packages/web/src/i18n.ts`. Same five languages (English, Español, Français,
+Deutsch, Português), the same 74 English-keyed strings and translations, the same fallback to
+English for anything not in the table, and the same per-device choice under the `gm-language`
+key (localStorage on the web, the desktop's pref store there). The default follows the
+browser's `navigator.languages`, or the computer's locales on the desktop (`sys-locale`).
+
+- `crates/lootden-ui/src/i18n/mod.rs`: `t("English text")`, `t_with("After {n} minutes", &[("n", &5)])`,
+  `language()`, `set_language("fr" | "")`, `LANGUAGES`. `strings.rs` is the table, generated
+  from the TS file (copy new keys across when TS adds them).
+- Changing language reloads the page on the web (as TS does). On the desktop `t()` subscribes
+  the component it runs in to a global signal, so the app redraws in place.
+- Settings > You > Appearance has the Language card (`theme.rs`, `LanguageCard`).
+- Strings going through `t()` so far: the top bar and its menus, the section links, sign-in,
+  the Settings heading.
+- Scope: the TS app only translates the strings in its table (menus, sign-in, Home rows, the
+  game page's tabs and buttons, manuals, the in-game menu). Wrapping strings that have no
+  translation changes nothing on screen, so each page PR wraps the strings the table covers.
+
+Next: Home rows, the game page (tabs, Install, Screenshots, Files, Manual, Trailer), the in-game
+menu and attract-mode strings once those are ported; then check each language in headless
+Chrome/Edge against a `--demo` server and mark PARITY `[x]`.
+
 ## Workstream: Phase 2 UI
 
 Branch `phase-2` (ai-base, `C:\Code\lootden-rust`). Other workstreams run in their own worktrees
@@ -792,8 +882,52 @@ For the server routes the emulation and family workstreams merged into main:
   show journal, achievements (Steam, Xbox), saves, Workshop (Steam games) and artwork.
 - **ArtworkPicker** (`pages/game.rs`) is now shared: library games (admins) and store games
   (`?title=` for games known only by title).
-- Not ported yet: tags and marks (no server routes), the truck mod and Stardew mod panels
-  (large; next PR), local screenshots and play sessions on a game's page.
+- **Stardew shared mods** (`pages/stardew.rs`) and **truck mods** (`pages/truck.rs`), web
+  versions: the shared set or server mods, problems, PCs compared, admins' on/off, upload a
+  zip, Download, Delete, Forget a PC. This PC's mod folders, syncing and installing are the
+  desktop app's. Shown on Stardew Valley and ATS/ETS2 pages (library and Steam store games).
+- Not ported yet: tags and marks (no server routes), the truck mod list and load order
+  (`TruckModListPanel`, desktop-heavy), local screenshots and play sessions on a game's page.
+
+### Milestone 9 (2026-12-20): tags and marks, manuals, badges, delete
+
+- **Server: marks** (`marks.rs`, port of `users/marks.ts` and the marks and export half of
+  `routes/organize.ts`): `GET /api/me/marks`, `GET /api/me/tags`, `PATCH /api/me/marks/:key`
+  (library ids or `store:<addon>:<id>`), `POST /api/me/marks/bulk` (up to 2000 games, all or
+  nothing, with a backlog status and a shelf along), `GET /api/me/export/library.{json,csv}`
+  (formula-safe CSV with custom fields). `apply_marks`/`clean_fields` are in
+  `lootden-shared::organize`; `shelves::put_game` is shared by the shelf route and bulk edit.
+  Tests: `tests/marks.rs` (the TS organize cases for marks, export and smart shelves).
+- **UI** (`marks.rs`): marks loaded once by the page frame (`provide_marks` in `Shell`), ♥
+  Favourite and Hide on game and store pages, the tags and fields panel, the Library's tag,
+  favourites and hidden filters (`?tag=`, `?fav=1`, `?hidden=1|only`), Select… with the bulk
+  edit bar (favourite, hide, tags, status, add to shelf), and Export my library on Profile.
+- **Game page**: manuals (reader, admins upload or remove a PDF under Admin), ProtonDB and
+  Steam Deck badges for PC games with a Steam app id, Delete game under Admin.
+
+### Milestone 10 (2026-12-20): PARITY sweep, part 1
+
+- **House watch** (`housewatch.rs`, every minute from `main.rs`): "kid reached today's play
+  time" (once a day per kid, while playing) and game night reminders within the hour (alert,
+  Web Push to the players, Discord). With "installed" and "saveFailed" already sent, the More
+  alerts item is done.
+- **Browser rules** (`profiles.rs`, shared `browser.rs`): `GET /api/me/browser`,
+  `GET/PUT /api/users/:id/browser`. **Merging profiles**: `GET/POST /api/users/:id/merge`
+  (every user-owned row moves; the kept profile's copy wins; sign-in links move; preview rolls
+  back). **Yamtrack export**: `GET /api/me/export/yamtrack.csv`. Tests: `tests/profiles.rs`
+  (the merge test skips the TinyAuth header part, covered in tests/auth.rs).
+- **Live updates** (`live.rs`): `GET /api/events` (SSE, bursts debounced per topic, alerts and
+  downloads admins only, 1 h streams, 25 s keep-alive). Fired by scans, metadata, alerts,
+  presence and family changes, game nights, screenshots and the Download Manager (download
+  client imports don't fire yet). Web (`lootden-ui/src/live.rs`): one EventSource in the page
+  frame; the alerts bell, Library, Downloads and the family wall refetch on their topics. The
+  desktop app has no EventSource yet. Tests: `tests/live.rs`.
+- **Release sources** (`sources/`): GOG new releases, itch.io new games, RSS/Atom and JSON
+  feeds; a host-checked (private addresses refused unless "On my network"), redirect-checked,
+  rate-limited client; `/api/sources` (list, save with a masked key, test), `latest`, `for`,
+  `download` (only links the release listed: file hosts to the Download Manager, magnets to
+  the torrent client); wishlist alerts once per release; a run every 30 minutes. UI: Settings,
+  Release sources and Discover's "From your sources". Tests: `tests/sources.rs`.
 
 To check on Underwood-51 (native desktop, needs the GPU):
 
