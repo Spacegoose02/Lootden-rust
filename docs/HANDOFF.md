@@ -18,7 +18,7 @@ it "works pretty good"; Down in a non-full-screen window moved diagonally, which
 
 ## Workstream: Bandit, the AI helper (branch `bandit`)
 
-Status (2026-12-20): **server done**, web panel next. Built in a cloud session (ai-base was full).
+Status (2026-12-20): **server and web panel done**; the compare-servers run on ai-base is left. Built in a cloud session (ai-base was full).
 
 What landed (PR 1):
 
@@ -50,14 +50,37 @@ Decisions:
 - The key is never logged or returned (`HelperPrompt`'s Debug leaves it out; the settings show
   `********`).
 
+What landed (PR 2, the web panel):
+
+- `crates/lootden-ui/src/bandit.rs`: the corner raccoon and chat (`Bandit`, rendered by `Shell`
+  after the page), streamed answers, greeting, starter questions, the action card (install, wake,
+  shelf, only on the button press), the bigger-chat toggle (`lootden.bandit.big` in prefs), the
+  questions-left pill; `BanditProfileCard` (Profile); `HelperSection` and the usage table
+  (Settings, Bandit (AI helper)). Wording and CSS classes are the TS ones (`.bandit-*` and
+  `.helper-*` are already in `styles.css`).
+- The game on screen: `use_helper_game` in `GameDetail` and `StoreGame` (the TS `helperGame.ts`),
+  kept in a global signal; one chat per game, kept while the app is open.
+- `lootden-client`: `Client::ask_helper` streams `POST /api/helper/chat` (reqwest `stream`
+  feature, native and wasm).
+- Small edits in shared UI files: `layout.rs` (render `Bandit`, `avatar_url` now `pub(crate)`),
+  `settings.rs` (the `helper` section), `profile.rs`, `game.rs`, `store.rs` (one line each).
+
+Not done or not checked:
+
+- Not opened in a browser: the cloud session has no `dx`. Checked with native and wasm clippy
+  and unit tests (answer formatting, the action line, money and month labels). Run
+  `dx serve --platform web --features web` against `cargo run -p lootden-server -- --demo` with an
+  AI key in Settings, and look at the panel on a game page, the Profile card and Settings, Bandit.
+- The controller's X button to open him (TS `HELPER_EVENT`) and the `data-helper` attribute the
+  button hints read are not ported yet; the Profile text leaves out "or X on a controller" until it is.
+- The desktop app gets the panel through `Shell` too, but it hasn't been looked at in Blitz.
+
 Next steps:
 
-1. Web panel (`crates/lootden-ui`, new component file): the corner raccoon, chat with streamed
-   answers, starter questions, action buttons, Profile switch, Settings, Bandit (AI helper) page
-   and the usage table. Port from TS `packages/web/src/components/Bandit.tsx`, `AdminHelper.tsx`
-   and `helperGame.ts`.
-2. On ai-base: run `scripts/compare-servers.mjs` for `GET /api/helper/settings`,
+1. On ai-base: run `scripts/compare-servers.mjs` for `GET /api/helper/settings`,
    `/api/helper/usage`, `/api/me/helper` and `/api/users/:id/helper` (not possible from the cloud).
+2. Look at the panel in a browser against a demo server (above), then mark Bandit `[x]` in PARITY.
+3. Controller X to open and close him (`nav.rs`/`nav_web.rs`).
 
 ## Workstream: server-library (library management and leftovers, branch `server-library`)
 

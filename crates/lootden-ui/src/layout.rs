@@ -78,7 +78,7 @@ fn page_is_on(to: &str, path: &str) -> bool {
         || (to == "/library" && (p.starts_with("/games/") || p.starts_with("/store/") || p.starts_with("/play/")))
 }
 
-fn avatar_url(seed: &str) -> String {
+pub(crate) fn avatar_url(seed: &str) -> String {
     let enc: String = seed
         .bytes()
         .map(|b| match b {
@@ -210,6 +210,7 @@ pub fn Shell() -> Element {
                 }
                 Outlet::<Route> {}
             }
+            crate::bandit::Bandit {}
         }
     }
 }
