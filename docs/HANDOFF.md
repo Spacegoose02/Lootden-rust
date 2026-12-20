@@ -434,10 +434,21 @@ server: main 757bab2 (before PR #17).
 - Script: progress lines every 500 requests; `CARGO_TARGET_DIR` is honoured (a worktree can
   build elsewhere). The first run listed `/api/me/journal`, which isn't a TS route (both
   answered 404 with each framework's own 404 body); it was dropped.
-- **Speed** (not a JSON difference, debug build): on this library some Rust routes take ~3 s
+- **Speed** (not a JSON difference, debug build): on this library some Rust routes took ~3 s
   (`/api/stats/library`) or ~1 s (`/api/store-games`, `/api/family/recap`) where TS answers in
-  0.1–0.6 s, and the run took about an hour. Worth profiling in a release build before the
-  switch-over; `with_db` holds the one connection while they run, so other requests wait.
+  0.1–0.6 s, and the run took about an hour. **Profiled 2026-12-20 (release build, a copy of
+  the scratch database, ~2,500 entries):** stats 30 ms, store games 80–110 ms, family recap
+  150–170 ms (TS 125, 133 and 633 ms); the debug build is ~6× slower, and in the comparison
+  run the TS server shared the CPU. The ~3 s answers were **stalls, not the routes**: every
+  request (even `/api/auth/providers`) waited ~3 s at the wanted pass, 90 s after start. The
+  pass lists the wishlist twice, and each list built a `LibraryMatcher` over every library
+  title (cleaning each with regexes) while holding the database: ~240 ms in release, ~3 s in
+  debug. Fixed: `Library::matcher` caches it with the views (same key, rebuilt only when the
+  library changes); the wishlist and requests use it. `/api/wishlist` 240 ms → 25 ms; after a
+  library write the first read rebuilds it (~250 ms) once. Test:
+  `wishlist_links_follow_library_changes_while_the_title_matcher_is_cached` in
+  `tests/requests.rs`. Store games still match every library title per request (~80 ms of its
+  ~100 ms); it could use the same cache if it ever matters.
 - Not covered: anything reading real game files (placeholders are empty), routes needing the
   network, and writes (only GETs are compared). PR #17 (wishlist prices, Discord, Home
   Assistant) wasn't on main yet: run again once it is.
@@ -597,6 +608,16 @@ For the server routes the emulation and family workstreams merged into main:
   Request it or Search for releases.
 - **Release calendar** (`/calendar`): PC or all platforms, past range, length, months and days,
   "Date to be confirmed", custom dates (add, remove), Request it.
+
+### Milestone 6 (2026-12-20): alerts bell, News
+
+- **Alerts bell** (`alerts.rs`, admins, top bar): unread count, the last 30 alerts with links,
+  marks them read on opening, Alert settings link; read again every 5 minutes (the event
+  stream isn't wired yet).
+- **News** (`pages/news.rs`, `/news`): articles from the RSS feeds, and the Videos tab with
+  rows of YouTube videos that play in a no-cookie frame.
+- Still not ported (no page yet): a store game's page (`/store/:addon/:id`), in-browser
+  emulation (`/play/:id`), emulator and BIOS setup, Apps, Handheld, Browser.
 
 To check on Underwood-51 (native desktop, needs the GPU):
 

@@ -23,7 +23,7 @@ use crate::alerts::AlertMeta;
 use crate::auth::Principal;
 use crate::family::{now_ms, parse_ms};
 use crate::http::{Admin, AppError, Body};
-use crate::library::{GameQuery, Library};
+use crate::library::Library;
 use crate::metadata::http::Req;
 use crate::scanner::now;
 use crate::titles::{LibraryMatcher, list_title, title_key};
@@ -164,8 +164,8 @@ pub fn feeds(c: &Connection) -> rusqlite::Result<Vec<WishFeed>> {
     .collect()
 }
 
-fn matcher(c: &Connection, lib: &Library) -> rusqlite::Result<LibraryMatcher> {
-    Ok(LibraryMatcher::new(&lib.list(c, &GameQuery::default())?))
+fn matcher(c: &Connection, lib: &Library) -> rusqlite::Result<std::sync::Arc<LibraryMatcher>> {
+    lib.matcher(c)
 }
 
 /// Visible entries, newest first, each linked to the library game when there is one.

@@ -15,6 +15,7 @@ use crate::pages::game::GameDetail;
 use crate::pages::gamenight::GameNight;
 use crate::pages::home::Home;
 use crate::pages::library::Library;
+use crate::pages::news::News;
 use crate::pages::not_yet::NotYet;
 use crate::pages::profile::Profile;
 use crate::pages::requests::Requests;
@@ -61,6 +62,8 @@ mod route_enum {
             DiscoverGame { provider: String, id: String },
             #[route("/calendar")]
             Calendar {},
+            #[route("/news")]
+            News {},
             #[route("/updates")]
             Updates {},
             #[route("/profile")]
@@ -223,7 +226,7 @@ mod tests {
             }
         );
         assert_eq!(Route::from_path("/library?tab=all"), Route::library(&[("tab", "all")]));
-        assert!(matches!(Route::from_path("/news"), Route::NotYet { .. }));
+        assert!(matches!(Route::from_path("/apps"), Route::NotYet { .. }));
         assert_eq!(
             Route::library(&[("tab", "all"), ("sort", "added")]).to_string(),
             "/library?sort=added&tab=all"

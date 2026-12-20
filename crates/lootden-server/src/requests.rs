@@ -16,9 +16,9 @@ use serde_json::{Value, json};
 use crate::alerts::AlertMeta;
 use crate::auth::Principal;
 use crate::http::{Admin, AppError, Body, Person};
-use crate::library::{GameQuery, Library};
+use crate::library::Library;
 use crate::scanner::now;
-use crate::titles::{LibraryMatcher, title_key};
+use crate::titles::title_key;
 use crate::{AppState, wishlist};
 
 #[derive(Debug, Clone, Serialize)]
@@ -100,7 +100,7 @@ pub fn list(c: &Connection, lib: &Library, user_id: Option<i64>) -> rusqlite::Re
     if rows.is_empty() {
         return Ok(Vec::new());
     }
-    let in_library = LibraryMatcher::new(&lib.list(c, &GameQuery::default())?);
+    let in_library = lib.matcher(c)?;
     let wishes: HashMap<i64, Option<i64>> = wishlist::list(c, lib)?
         .into_iter()
         .map(|w| (w.id, w.download_id))

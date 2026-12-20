@@ -103,8 +103,14 @@
   },
   {
     "name": "web-not-yet",
-    "path": "/news",
+    "path": "/apps",
     "title": "",
+    "errors": []
+  },
+  {
+    "name": "web-news",
+    "path": "/news",
+    "title": "Gaming news",
     "errors": []
   },
   {

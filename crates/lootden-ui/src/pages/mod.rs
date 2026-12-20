@@ -8,6 +8,7 @@ pub mod game;
 pub mod gamenight;
 pub mod home;
 pub mod library;
+pub mod news;
 pub mod not_yet;
 pub mod profile;
 pub mod requests;

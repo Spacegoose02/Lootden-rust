@@ -184,6 +184,9 @@ pub fn Shell() -> Element {
                     }
                 }
                 div { class: "topbar-right",
+                    if admin {
+                        crate::alerts::AlertsBell {}
+                    }
                     if let Some(u) = user {
                         Link { to: Route::from_path("/profile"), class: "me", aria_label: "Profile",
                             img { src: avatar.unwrap_or_default(), alt: "", width: 36, height: 36, class: "avatar" }
