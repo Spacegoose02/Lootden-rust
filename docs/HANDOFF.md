@@ -417,6 +417,48 @@ Left out of milestone 1 (pick up later):
 - Sorting follows ICU `localeCompare` through `collate::locale_compare` (ICU4X root collation,
   any script; since milestone 12).
 
+## Workstream: Phase 3 client engine (branch `phase-3-client`, ai-base)
+
+Owns `crates/lootden-client` (the `engine` module, native only; the API client part stays
+wasm-friendly) and `crates/lootden-cli`. Ported from the TS `packages/client/src` at 5957aa6.
+
+Milestone 1 (2026-12-20): install, verify, repair, uninstall.
+
+- `engine/` modules, each a port of the TS file of the same name: `config` (the TS
+  `config.json` in `%APPDATA%\lootden` or the legacy `game-manager` folder, same keys, so the
+  TS and Rust CLIs share it; `LOOTDEN_*`/`GM_*` overrides), `throttle` (shared speed limit,
+  download window), `queue` (download queue: order, move, pause/resume, cancel, max at once,
+  overnight window; jobs get a `Signal` and are re-run after `Abort::Hold`), `downloader`
+  (`.part` files resumed with `Range`, 416 restarts, size check), `extractor` (7-Zip found as TS
+  does; `-pgm-no-password`), `installer` (`pick_game`, unsafe-path check, free space, unpack
+  split sets once, delete volumes, hoist a lone wrapper folder with locked-file retries,
+  manifest `.lootden.json`, install report to `POST /api/me/activity`), `installed` (list by
+  manifest incl. legacy `.game-manager.json`, setup/version backfill, exe stamp, find copies
+  and relink by source/title, adopt a folder, uninstall only folders with a manifest, with
+  progress), `verify` (`.lootden-files.json` with head/tail SHA-1 samples, settings files only
+  checked to exist, repair by re-download or unpack-to-one-side), `exeversion` (PE version
+  resource), `rate` (speed/ETA/status line), `activity` (background job board), `drives`.
+  `effective_version` was added to `lootden-shared::packages`.
+- `Signal`/`Abort` replace the TS `AbortSignal`; `engine::Error` keeps the TS messages.
+- CLI (`lootden`): `health`, `login` (now also saves the token to the config file), `whoami`
+  (`me`), `list` (`games`), `info` (`game`), `download`, `install [--dest] [--keep-archives]`,
+  `installed`, `verify [--repair]`, `uninstall`, `drives`, `config [show|path|set]`. Server
+  and token come from the config file, then env, then `--server`/`--token`.
+- Tests: unit tests per module (queue, speed limit and window, rate, config, copies, legacy
+  manifests, uninstall progress, exe version) and `crates/lootden-client/tests/install.rs`
+  against the Rust server on a socket (install.test.ts, verify/repair from
+  downloads-control.test.ts, copies.test.ts's zipped installer). The 7-Zip tests skip when
+  7-Zip is missing.
+- Checked by hand on ai-base: `lootden-server --demo` on port 8097, then `lootden list`,
+  `info`, `install`, `installed`, `verify`, `uninstall`, `drives`, `config`.
+- Not yet: PS3 licence download after install (emulation workstream), `stats`/`rescan` CLI
+  commands (Phase 2 is adding `library_stats`; reuse it).
+
+Next (milestones 2 and 3): launcher (find the exe, launch and track, process tree), launch
+actions, play time and offline allowance, saves and save slots (server save routes are workstream
+C's), `lootden play`, `backup`, `restore`; then updates/DLC (`apply`, `undo-update`), prepare
+(installers, disc images), peer copy between PCs, and the end-to-end demo game run on Windows.
+
 ## Owner decisions
 
 - **UI**: Dioxus for web and desktop (plan doc). Desktop stays on the native renderer (Blitz)
