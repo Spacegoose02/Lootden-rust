@@ -93,7 +93,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 ### Bandit (AI helper)
 
-- [ ] Bandit, an AI gaming helper (a raccoon, of course) in the corner of every page: tips and hints for the game you're looking at, with kid-safe answers on kid p...
+- [~] _(Server done, branch `bandit`: settings, per-person switches and limits, budget, usage, streaming chat, web search, actions, and his answers in the Dendrop chat channel. The web panel is next.)_ Bandit, an AI gaming helper (a raccoon, of course) in the corner of every page: tips and hints for the game you're looking at, with kid-safe answers on kid p...
 
 ### Chat, smart home and alerts
 
@@ -367,14 +367,17 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### helper.ts
 
-- [ ] `GET /api/helper/settings`
-- [ ] `GET /api/helper/usage`
-- [ ] `GET /api/users/:id/helper`
-- [ ] `PUT /api/users/:id/helper`
-- [ ] `GET /api/me/helper`
-- [ ] `PUT /api/me/helper`
-- [ ] `POST /api/helper/chat`
-- [ ] `POST /api/helper/action`
+_Rust: `crates/lootden-server/src/bandit/` (branch `bandit`); tests in `tests/bandit.rs`._
+
+- [x] `GET /api/helper/settings`
+- [x] `PUT /api/helper/settings` (missing from the generated list)
+- [x] `GET /api/helper/usage`
+- [x] `GET /api/users/:id/helper`
+- [x] `PUT /api/users/:id/helper`
+- [x] `GET /api/me/helper`
+- [x] `PUT /api/me/helper`
+- [x] `POST /api/helper/chat`
+- [x] `POST /api/helper/action`
 
 ### integrations.ts
 

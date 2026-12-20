@@ -38,6 +38,10 @@ pub struct Config {
     pub torrent_verify_ms: u64,
     /// Look up metadata for new games automatically (`LOOTDEN_METADATA_AUTO`, on).
     pub metadata_auto: bool,
+    /// Bandit, the AI gaming helper: an Anthropic API key from the environment
+    /// (`LOOTDEN_ANTHROPIC_API_KEY`, `GM_ANTHROPIC_API_KEY` or `ANTHROPIC_API_KEY`); the admin can
+    /// also paste one in Settings.
+    pub anthropic_api_key: String,
     /// Trusted reverse-proxy login (TinyAuth, Authelia, Authentik forward auth).
     pub header_auth: HeaderAuth,
     /// Playing in the browser.
@@ -145,6 +149,9 @@ impl Config {
             },
             torrent_verify_ms: var("TORRENT_VERIFY_MS").and_then(|v| v.parse().ok()).unwrap_or(1000),
             metadata_auto: var("METADATA_AUTO").map(|v| bool_var(&v)).unwrap_or(true),
+            anthropic_api_key: var("ANTHROPIC_API_KEY")
+                .or_else(|| get("ANTHROPIC_API_KEY").filter(|v| !v.is_empty()))
+                .unwrap_or_default(),
             header_auth: HeaderAuth {
                 user_header: var("AUTH_HEADER_USER").unwrap_or_default().to_lowercase(),
                 email_header: var("AUTH_HEADER_EMAIL")

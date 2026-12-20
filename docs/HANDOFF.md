@@ -16,6 +16,49 @@ below), the game page was made readable with desktop-only CSS, and startup is ~1
 [GPU test](#gpu-test-underwood-51-2026-12-19) below. The owner then tested the Xbox controller:
 it "works pretty good"; Down in a non-full-screen window moved diagonally, which is now fixed.
 
+## Workstream: Bandit, the AI helper (branch `bandit`)
+
+Status (2026-12-20): **server done**, web panel next. Built in a cloud session (ai-base was full).
+
+What landed (PR 1):
+
+- `crates/lootden-shared/src/helper.rs`: the TS `shared/helper.ts` (models with prices, defaults,
+  kid-safe sites, `HelperSettings`/`HelperStatus`/`HelperAccess`/`HelperUsageReport`,
+  `helper_cost`, `helper_suggestions`). Money serializes like JS numbers (`5`, not `5.0`).
+- `crates/lootden-server/src/bandit/`: `mod.rs` (settings in the `helper` settings row with the key
+  encrypted by the vault, access and limits in `helper_access`, usage in `helper_usage`, the
+  prompts, history cleaning, error wording), `ai.rs` (the provider), `actions.rs` (install, wake,
+  shelf buttons and the house list in the prompt), `routes.rs` (all of `routes/helper.ts`, plus
+  `AppState::bandit_answer` and `bandit_in_chat`, which now answers in the Dendrop helper channel).
+- Config: `LOOTDEN_ANTHROPIC_API_KEY`, `GM_ANTHROPIC_API_KEY` or `ANTHROPIC_API_KEY`.
+- Tests: `tests/bandit.rs` ports all of `helper.test.ts` (fake AI for the routes, and a local fake
+  Messages API for the SDK path: web tools, pause_turn resume, sources, usage), plus a provider
+  failure test (502, the question isn't counted).
+
+Decisions:
+
+- **The official Rust SDK (`anthropic` 0.3, features `rustls-no-provider` + ring installed as the
+  process's rustls provider, so no aws-lc C build) instead of raw
+  reqwest.** The brief assumed there was no official Rust SDK; there is one now. It gives the TS
+  SDK's behaviour for free: 2 retries with backoff, the accumulated final message (needed to send
+  a paused turn back exactly), typed errors. Costs: reqwest 0.13 next to the workspace's 0.12, and
+  `lootden-server` now needs Rust 1.94.1 (`rust-version` set in its Cargo.toml only; CI and the
+  Dockerfile use the latest stable). The SDK is in public beta, so check its CHANGELOG when bumping.
+- The request matches the TS one: beta `server-side-fallback-2026-07-01` with `fallbacks:
+  "default"`, `output_config.effort`, top-level `cache_control`, the system prompt as two blocks,
+  `metadata.user_id = lootden-<id>`, web tools `*_20260209` (Opus/Sonnet) or the basic ones (Haiku).
+- The key is never logged or returned (`HelperPrompt`'s Debug leaves it out; the settings show
+  `********`).
+
+Next steps:
+
+1. Web panel (`crates/lootden-ui`, new component file): the corner raccoon, chat with streamed
+   answers, starter questions, action buttons, Profile switch, Settings, Bandit (AI helper) page
+   and the usage table. Port from TS `packages/web/src/components/Bandit.tsx`, `AdminHelper.tsx`
+   and `helperGame.ts`.
+2. On ai-base: run `scripts/compare-servers.mjs` for `GET /api/helper/settings`,
+   `/api/helper/usage`, `/api/me/helper` and `/api/users/:id/helper` (not possible from the cloud).
+
 ## Workstream: server-library (library management and leftovers, branch `server-library`)
 
 Workstream D of the parallel plan, worked in a cloud container (Linux). TS read from
