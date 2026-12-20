@@ -23,7 +23,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 
 ### Web UI
 
-- [~] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), Profile, Updates, Downloads, Emulation, Requests, Wishlist, Game night, Family wall, Library Shelves, Family, Backlog and Stats tabs, Discover, the release calendar, News and videos, admins' alerts bell, store game pages (with journal, achievements, saves, Workshop, artwork), emulator and BIOS setup, in-browser play, Get the app, real URLs and keyboard/controller navigation, in the Rust web build. Not yet: the truck mod list and load order (they show "isn't in the new app yet"), favourites/hidden/tags, bulk edit, store games, the More menu's width fitting._
+- [~] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), Profile, Updates, Downloads, Emulation, Requests, Wishlist, Game night, Family wall, Library Shelves, Family, Backlog and Stats tabs, Discover (with its Free games tab), the release calendar, News and videos, admins' alerts bell, store game pages (with journal, achievements, saves, Workshop, artwork), emulator and BIOS setup, in-browser play, Get the app, real URLs and keyboard/controller navigation, in the Rust web build. Not yet: the truck mod list and load order (they show "isn't in the new app yet"), favourites/hidden/tags, bulk edit, store games, the More menu's width fitting._
 - [x] (Rust web UI: `preview.rs`; server `/api/games/:id/preview`; the native desktop renderer has no video.) Video previews and attract mode: resting on a game in the library plays its trailer muted (from Steam, IGDB or RAWG), and its page shows the trailer.
 - [x] Other languages (`crates/lootden-ui/src/i18n/`; strings of features not ported yet, like the in-game menu and attract mode, go through `t()` when they land): menus and the main pages in Spanish, French, German or Portuguese, picked per device under Settings, Appearance (the default follows the dev...
 - [x] (Rust: `pwa.rs`.) Install it as an app: on a phone or PC, Add to Home Screen or Install app in the browser menu.
@@ -247,7 +247,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `POST /api/recomps`
 - [x] `DELETE /api/recomps/:id`
 - [x] `GET /api/emulation/ps2-browser`
-- [~] `GET /api/games/:id/play` (EmulatorJS page and PS2 redirect done; play time limits wait for the family module, see `family_gate.rs`)
+- [x] `GET /api/games/:id/play` (EmulatorJS page, PS2 redirect, and play time limits, bedtime, pauses and games to earn through `family_gate.rs`. Differs on purpose: TS only blocks when limits are set (`limited && !canPlay`), so a paused kid with no limits still plays in the browser there; Rust blocks them as every launcher does.)
 - [x] `PUT /api/emulation/settings`
 - [x] `/emulators/ps2/*` (TabStationToo, cross-origin isolated) and the isolation headers on `/play/:id`
 - [x] `GET /api/emulation/bios`
@@ -334,7 +334,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `GET /api/games` (kid profiles see only kid-safe games). Checked against TS on a copy of the real data (milestone 12): same lists, sorts and filters for an admin and a kid
 - [x] `GET /api/genres`
 - [x] `GET /api/platforms`
-- [~] `GET /api/home` (all rows but "Updates available", which needs the store version check; TS test ported in tests/auth.rs)
+- [x] `GET /api/home` (every row, "Updates available" from `versions.rs`; TS test ported in tests/auth.rs)
 - [x] `GET /api/games/:id` (404 for kid profiles unless kid-safe)
 - [x] `GET /api/games/:id/files/:index` and `GET /api/games/:id/files/:index/:name` (ranges, 416, kid profiles 404)
 - [x] `GET /api/games/:id/updates`

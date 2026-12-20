@@ -67,6 +67,7 @@ const SHOTS = [
   { name: "web-library-backlog", path: "/library?tab=backlog" },
   { name: "web-library-stats", path: "/library?tab=stats" },
   { name: "web-discover", path: "/discover" },
+  { name: "web-discover-free", path: "/discover?tab=free", steps: [{ wait: 8000 }] },
   { name: "web-calendar", path: "/calendar" },
   // Keyboard: three presses of the right arrow and two down from the library, with the selection box.
   // Bandit: Settings without a key (and with one, run against ANTHROPIC_BASE_URL pointing at a

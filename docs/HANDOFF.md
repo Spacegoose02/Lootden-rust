@@ -827,7 +827,7 @@ For the server routes the emulation and family workstreams merged into main:
   (`/api/stats/library`). Not ported: play history charts, other stores' numbers.
 - **Discover** (`pages/discover.rs`, `/discover?q=`): search every game, recently released,
   Request it (non-admins) or Find downloads (admins: opens `/downloads?q=`, which now searches
-  straight away, as TS). The Free games tab says not yet.
+  straight away, as TS). The Free games tab came in Milestone 11.
 - **A game outside the library** (`/discover/:provider/:id`): details, trailer (YouTube
   no-cookie frame, allowed by the page policy, or a video file), screenshots, In your library,
   Request it or Search for releases.
@@ -961,6 +961,16 @@ For the server routes the emulation and family workstreams merged into main:
   Bandit's GET routes (`/api/me/helper`, `/api/helper/settings`, `/api/helper/usage`,
   `/api/users/:id/helper`, a missing user): 240 requests, no problems. `screenshot-web.mjs`
   shots can now click, type and wait (`steps`).
+- **Free games tab** (Discover, `pages/discover.rs` `FreeGames`, from TS
+  `components/FreeGames.tsx`): Epic, Steam, GOG, Prime Gaming and itch.io offers from
+  `/api/discover/free`, with "Free from/until" dates, store errors per section, and admins'
+  "Add to library" for itch.io (`POST /api/discover/free/itch`) once an itch.io key is set.
+- **Play limits in the browser**: `GET /api/games/:id/play` already asked `family_gate`; a
+  route test now covers a pause and a used-up daily limit (`tests/emulation.rs`). One
+  deliberate difference from TS: TS only blocks when limits are set (`limited && !canPlay`),
+  so a kid paused by a grown-up but with no limits can still play in the browser there; Rust
+  blocks them, as every other launcher does. Worth a one-line TS bug fix.
+- PARITY: `/api/home` ticked (the "Updates available" row came with the update checks port).
 
 To check on Underwood-51 (native desktop, needs the GPU):
 

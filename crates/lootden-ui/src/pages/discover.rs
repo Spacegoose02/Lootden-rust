@@ -1,14 +1,13 @@
 //! Discover, a game outside the library, and the release calendar (pages/Discover.tsx,
 //! DiscoverGame.tsx, Calendar.tsx, components/Listing.tsx). Admins find downloads (on the
-//! Downloads page); everyone else, kids too, requests games.
-//!
-//! Not here yet: the Free games tab (its routes aren't ported).
+//! Downloads page); everyone else, kids too, requests games. The Free games tab is
+//! components/FreeGames.tsx.
 
 use dioxus::prelude::*;
 use lootden_client::{Client, encode_component, with_query};
 use serde_json::{Value, json};
 
-use crate::components::{day_month, now_ms};
+use crate::components::{day_month, now_ms, parse_iso_ms};
 use crate::layout::{is_admin, use_me};
 use crate::{Query, Route};
 
@@ -216,11 +215,12 @@ pub fn Discover(query: Query) -> Element {
         div { class: "discover",
             h1 { "Discover" }
             nav { class: "tabs",
-                Link { class: if tab == "search" { "active" } else { "" }, to: Route::Discover { query: Query::default() }, "Find games" }
-                Link { class: if tab == "free" { "active" } else { "" }, to: Route::Discover { query: Query::from_pairs(&[("tab", "free")]) }, "Free games" }
+                // Buttons, as TS: the stylesheet styles `.tabs button`.
+                button { class: if tab == "search" { "active" } else { "" }, onclick: move |_| { navigator().push(Route::Discover { query: Query::default() }); }, "Find games" }
+                button { class: if tab == "free" { "active" } else { "" }, onclick: move |_| { navigator().push(Route::Discover { query: Query::from_pairs(&[("tab", "free")]) }); }, "Free games" }
             }
             if tab == "free" {
-                p { class: "muted", "Free games from the stores come in a later phase of the new app." }
+                FreeGames { admin }
             } else {
                 form { class: "panel inline search-hero", onsubmit: submit,
                     input {
@@ -813,5 +813,182 @@ mod tests {
         assert_eq!(dow("2026-12-20"), "Sun");
         assert_eq!(ymd(0), "1970-01-01");
         assert!(same_game("Hollow Knight: Silksong", "hollow knight silksong"));
+    }
+}
+
+/// The stores on the Free games tab, in order: id, name, what their offers are.
+const STORES: [(&str, &str, &str); 5] = [
+    (
+        "epic",
+        "Epic Games Store",
+        "A new free game every week. Claim it on Epic while it's free and it's yours to keep.",
+    ),
+    ("steam", "Steam", "Paid games that are 100% off for a short time."),
+    (
+        "gog",
+        "GOG",
+        "Giveaways and 100% off games. GOG games are DRM-free installers.",
+    ),
+    ("prime", "Prime Gaming", "Free games every month with Amazon Prime."),
+    ("itch", "itch.io", "Top-rated free games for Windows and Linux."),
+];
+
+/// "Thu, Dec 24" for an ISO time (the web app's `toLocaleDateString` with a short weekday,
+/// month and day, in English).
+fn weekday_date(iso: &str) -> String {
+    const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+    let Some(ms) = parse_iso_ms(iso) else {
+        return iso.to_string();
+    };
+    let days = (ms / 86_400_000.0).floor() as i64;
+    let (day, month) = day_month(iso)
+        .split_once(' ')
+        .map(|(d, m)| (d.to_string(), m.to_string()))
+        .unwrap_or_default();
+    format!("{}, {month} {day}", DAYS[days.rem_euclid(7) as usize])
+}
+
+/// "Free from …", "Free until …", "Always free", or nothing.
+fn free_when(g: &Value) -> Option<String> {
+    let at = |k: &str| g[k].as_str().filter(|v| !v.is_empty());
+    if g["upcoming"] == true
+        && let Some(d) = at("startsAt")
+    {
+        return Some(format!("Free from {}", weekday_date(d)));
+    }
+    if let Some(d) = at("endsAt") {
+        return Some(format!("Free until {}", weekday_date(d)));
+    }
+    (g["kind"] == "free").then(|| "Always free".to_string())
+}
+
+/// Free games to grab from the stores themselves.
+#[component]
+fn FreeGames(admin: bool) -> Element {
+    let client = use_context::<Client>();
+    let data = use_resource({
+        let client = client.clone();
+        move || {
+            let client = client.clone();
+            async move { client.get_json("/api/discover/free").await.map_err(|e| e.message()) }
+        }
+    });
+    let mut adding = use_signal(|| None::<String>);
+    let mut added = use_signal(std::collections::HashMap::<String, String>::new);
+    // A Callback is Copy, so each card's button can hold one.
+    let add = use_callback(move |url: String| {
+        let client = client.clone();
+        spawn(async move {
+            adding.set(Some(url.clone()));
+            let body = json!({ "url": url });
+            let note = match client.send_json("POST", "/api/discover/free/itch", Some(&body)).await {
+                Ok(_) => "Added to the library".to_string(),
+                Err(e) => e.message(),
+            };
+            added.write().insert(url, note);
+            adding.set(None);
+        });
+    });
+    let d = match data.read().clone() {
+        None => return rsx! { p { class: "muted", "Checking the stores…" } },
+        Some(Err(e)) => return rsx! { p { class: "error", "{e}" } },
+        Some(Ok(d)) => d,
+    };
+    let itch_connected = d["itchConnected"] == true;
+    let games: Vec<Value> = d["games"].as_array().cloned().unwrap_or_default();
+    let errors: Vec<Value> = d["errors"].as_array().cloned().unwrap_or_default();
+    rsx! {
+        div { class: "free-games",
+            for (id, name, note) in STORES {
+                {
+                    let mine: Vec<Value> = games.iter().filter(|g| g["store"] == id).cloned().collect();
+                    let err = errors.iter().find(|e| e["store"] == id).map(|e| s(e, "message"));
+                    (!mine.is_empty() || err.is_some()).then(|| rsx! {
+                        section { key: "{id}", class: "row",
+                            div { class: "row-head",
+                                h2 { "{name}" }
+                                span { class: "muted small", "{note}" }
+                            }
+                            if let Some(m) = err {
+                                p { class: "error small", "Couldn't load {name} right now: {m}" }
+                            }
+                            if id == "itch" && admin && !itch_connected {
+                                p { class: "muted small",
+                                    "Add your itch.io API key in "
+                                    Link { to: Route::from_path("/settings/services"), "Settings" }
+                                    " to put these straight into the library."
+                                }
+                            }
+                            div { class: "free-grid",
+                                for g in mine {
+                                    {
+                                        let url = s(&g, "url");
+                                        let upcoming = g["upcoming"] == true;
+                                        let image = s(&g, "image");
+                                        let when = free_when(&g).unwrap_or_else(|| " ".into());
+                                        let label = if upcoming {
+                                            "View".to_string()
+                                        } else if id == "itch" {
+                                            "Download on itch.io".into()
+                                        } else if id == "prime" {
+                                            "Open Prime Gaming".into()
+                                        } else {
+                                            format!("Claim on {}", name.replace(" Games Store", ""))
+                                        };
+                                        let busy = adding.read().is_some() || added.read().contains_key(&url);
+                                        let is_adding = adding.read().as_deref() == Some(url.as_str());
+                                        let result = added.read().get(&url).cloned();
+                                        let u2 = url.clone();
+                                        rsx! {
+                                            div { key: "{url}", class: if upcoming { "free-card upcoming" } else { "free-card" },
+                                                a { href: "{url}", target: "_blank", rel: "noreferrer", class: "free-art",
+                                                    if image.is_empty() {
+                                                        span { class: "free-art-empty", "{name}" }
+                                                    } else {
+                                                        img { src: "{image}", alt: "", loading: "lazy" }
+                                                    }
+                                                }
+                                                div { class: "free-body",
+                                                    strong { {s(&g, "title")} }
+                                                    small { class: "muted", "{when}" }
+                                                    div { class: "inline wrap",
+                                                        a { class: if upcoming { "button small" } else { "button small primary" }, href: "{url}", target: "_blank", rel: "noreferrer", "{label}" }
+                                                        if g["store"] == "itch" && admin && itch_connected {
+                                                            button { class: "small", disabled: busy, onclick: move |_| add.call(u2.clone()),
+                                                                if is_adding { "Adding…" } else { "Add to library" }
+                                                            }
+                                                        }
+                                                    }
+                                                    if let Some(r) = result {
+                                                        small { class: if r == "Added to the library" { "muted" } else { "error" }, "{r}" }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    })
+                }
+            }
+            p { class: "muted small", "Only official store offers are listed. Claiming happens on each store with your own account." }
+        }
+    }
+}
+
+#[cfg(test)]
+mod free_tests {
+    use super::*;
+
+    #[test]
+    fn says_when_a_game_is_free() {
+        assert_eq!(weekday_date("2026-12-24T16:00:00.000Z"), "Thu, Dec 24");
+        let g = json!({ "upcoming": true, "startsAt": "2026-12-26T16:00:00Z", "endsAt": "2027-01-02T16:00:00Z" });
+        assert_eq!(free_when(&g).as_deref(), Some("Free from Sat, Dec 26"));
+        let g = json!({ "upcoming": false, "endsAt": "2027-01-02T16:00:00Z", "kind": "giveaway" });
+        assert_eq!(free_when(&g).as_deref(), Some("Free until Sat, Jan 2"));
+        assert_eq!(free_when(&json!({ "kind": "free" })).as_deref(), Some("Always free"));
+        assert_eq!(free_when(&json!({ "kind": "giveaway" })), None);
     }
 }
