@@ -7,14 +7,15 @@ use clap::{Parser, Subcommand};
 use lootden_client::engine::config::{ClientConfig, config_path, load_config, save_config_value};
 use lootden_client::engine::drives::list_drives;
 use lootden_client::engine::extractor::find_seven_zip;
-use lootden_client::engine::hostname;
 use lootden_client::engine::installed::{InstalledGame, list_installed, uninstall_game};
 use lootden_client::engine::installer::{InstallEvent, InstallOptions, install_game, pick_game};
 use lootden_client::engine::launcher::{LaunchOptions, Os, find_executable, launch_and_track, save_executable};
+use lootden_client::engine::playtime::{PlayEvent, fetch_allowance, watch_play_time};
 use lootden_client::engine::rate::format_size;
 use lootden_client::engine::saves::{backup_saves, expand_save_path, list_saves, restore_saves};
 use lootden_client::engine::updates::{ApplyUpdateOptions, apply_update, undo_update, update_problem};
 use lootden_client::engine::verify::{RepairOptions, repair_game, verify_game};
+use lootden_client::engine::{Abort, Signal, hostname};
 use lootden_client::{Activity, Client};
 
 /// The LootDen client: install, check and remove games from a LootDen server on this PC.
@@ -460,8 +461,39 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
             if g.executable.as_deref() != Some(exe.as_str()) {
                 save_executable(&g.dir, &exe)?;
             }
+            // Play time limits: refuse when time's up, warn, and close the game at a hard stop.
+            let allowance = fetch_allowance(&client).await.filter(|a| a.limited);
+            if let Some(a) = &allowance
+                && !a.can_play
+            {
+                bail!(
+                    "{}",
+                    a.reason.clone().unwrap_or_else(|| "No play time left today".into())
+                );
+            }
             println!("Starting {} ({exe})", g.title);
-            let seconds = launch_and_track(&g.dir, &exe, None, &LaunchOptions::default()).await?;
+            let stop = Signal::new();
+            let watcher = allowance.map(|a| {
+                let c = client.clone();
+                let s = stop.clone();
+                watch_play_time(
+                    a,
+                    Arc::new(move || {
+                        let c = c.clone();
+                        Box::pin(async move { fetch_allowance(&c).await })
+                    }),
+                    Arc::new(move |e| match e {
+                        PlayEvent::Warn(m) => eprintln!("{m} min of play time left"),
+                        PlayEvent::TimeUp(Some(g)) => eprintln!("Play time is up. The game closes in {g} s; save now!"),
+                        PlayEvent::TimeUp(None) => eprintln!("Play time is up."),
+                        PlayEvent::Stop => s.abort(Abort::Stopped),
+                    }),
+                )
+            });
+            let seconds = launch_and_track(&g.dir, &exe, Some(&stop), &LaunchOptions::default()).await?;
+            if let Some(w) = watcher {
+                w.abort();
+            }
             client
                 .report_activity(&Activity {
                     game_id: g.game_id.clone(),

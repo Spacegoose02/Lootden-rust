@@ -4169,6 +4169,7 @@ dependencies = [
  "futures-util",
  "gethostname",
  "hmac",
+ "jiff",
  "lootden-server",
  "lootden-shared",
  "reqwest",

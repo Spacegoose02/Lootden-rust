@@ -13,6 +13,7 @@ pub mod installer;
 pub mod launchactions;
 pub mod launcher;
 pub mod peer;
+pub mod playtime;
 pub mod prepare;
 pub mod queue;
 pub mod rate;

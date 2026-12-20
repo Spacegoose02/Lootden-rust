@@ -747,7 +747,15 @@ DLC found outside LootDen: `engine::dlc` (GOG `goggame-*.info` files, `local_dlc
 `dlc_files`, `dlc_to_add`) and `lootden-shared::dlc` (`package_names_dlc`). Uploading a PC's
 DLC (`shareDlc`) waits for the server's share-dlc and prepared-upload routes.
 
-Next: play time limits (`playtime.ts`) once the family types land; prepared uploads and DLC
+Play time limits: `engine::playtime` ports playtime.ts (`offline_allowance`, the `PlayWatch`
+state machine with warnings at 10/5/1 min, time's up, hard stop after a minute's grace, bonus
+time resetting the heads-ups; `watch_play_time` runs it on a 20 s timer and asks the server
+every 2 min) on `lootden-shared::family`, with family.test.ts's watcher tests. `lootden play`
+refuses when today's time is gone and closes the game at a hard stop. Checked on ai-base: a
+user with a 1-minute limit got the warning, time's up, the game closed after ~2 min, and the
+next `play` was refused with the server's reason.
+
+Next: prepared uploads and DLC
 sharing once the server has their routes; switch `tests/peer.rs` to the server's presence and
 peer-source routes when they're ported; then the desktop app's pages for downloads, updates,
 verify and launch options (Phase 4, with the UI crates).
