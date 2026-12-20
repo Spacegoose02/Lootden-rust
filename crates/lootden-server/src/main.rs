@@ -79,6 +79,15 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
+    // Kids running out of time while playing, and game nights starting within the hour.
+    let house = state.clone();
+    tokio::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            house.house_watch_tick().await;
+        }
+    });
+
     // A newer app release, once an admin has fetched one: 5 minutes after start, then twice a day.
     let clients = state.clone();
     tokio::spawn(async move {

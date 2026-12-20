@@ -25,6 +25,7 @@ pub mod family_gate;
 pub mod files;
 pub mod gamenight;
 pub mod home;
+pub mod housewatch;
 pub mod http;
 pub mod images;
 pub mod integrations;
@@ -40,6 +41,7 @@ pub mod nexus;
 pub mod oidc;
 pub mod peek;
 pub mod presence;
+pub mod profiles;
 pub mod push;
 pub mod requests;
 pub mod roblox;
@@ -147,6 +149,8 @@ pub struct AppState {
     pub nexus: Arc<nexus::Nexus>,
     /// The app downloads hosted for players, and the GitHub release fetch.
     pub clients: Arc<clients::ClientDownloads>,
+    /// Out-of-time alerts already given today (the house watch).
+    pub house: Arc<housewatch::HouseWatch>,
     /// The Discord webhook's last failure.
     pub discord: Arc<integrations::discord::Discord>,
     /// The Home Assistant (MQTT) link.
@@ -186,6 +190,7 @@ impl AppState {
             news: Default::default(),
             nexus: Default::default(),
             clients: Arc::new(clients::ClientDownloads::new(&config.data_dir, fetch.clone())),
+            house: Default::default(),
             discord: Default::default(),
             home_assistant: Default::default(),
             power: Default::default(),
@@ -333,6 +338,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(scans::routes())
         .merge(clients::routes())
         .merge(marks::routes())
+        .merge(profiles::routes())
         .route("/api/games", get(list_games))
         .route("/api/home", get(home::home))
         .route(
