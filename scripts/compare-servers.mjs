@@ -466,6 +466,13 @@ function diff(a, b, p = "", out = []) {
   return out;
 }
 
+/**
+ * Library management and Discover routes (workstream D) that answer from the database alone.
+ * The calendar, Discover lists, videos rows, free games, time to beat and update notes ask the
+ * internet, so they aren't compared.
+ */
+const LIBRARY_ROUTES = ["/api/library/refresh", "/api/library/dlc", "/api/direct", "/api/scans", "/api/videos/groups"];
+
 /** The routes to compare as the admin: the whole list, and every game's detail, cover and first file. */
 async function adminRoutes(base, token) {
   const list = [
@@ -496,6 +503,7 @@ async function adminRoutes(base, token) {
     "/api/downloads",
     "/api/downloads/folder",
     "/api/avatars/compare",
+    ...LIBRARY_ROUTES,
   ];
   const games = (await api(base, "GET", "/api/games", { token })).json ?? [];
   for (const g of games) list.push(`/api/games/${g.id}`, `/api/games/${g.id}/cover`, `/api/games/${g.id}/files/0`);

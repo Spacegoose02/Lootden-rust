@@ -114,6 +114,9 @@ integrations.ts; D takes the import virus scan (`/api/scans*`, the import hold) 
   (Download Manager), each with the TS "Held for review" messages.
 - Tests: `tests/scans.rs` (a fake clamd on a local port), unit test for the output parser.
 
+`scripts/compare-servers.mjs` compares the offline ones (`LIBRARY_ROUTES`: refresh and DLC jobs, the
+Download Manager, scans, video groups); the rest ask the internet.
+
 All of workstream D's routes are ported. Still open for the UI workstreams: the pages for the
 Download Manager, held imports, videos, free games, calendar and Discover; live page updates
 (TS `onChange` for the Download Manager and PC upload jobs).
