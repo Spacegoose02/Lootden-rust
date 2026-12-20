@@ -19,6 +19,7 @@ pub struct GameMarks {
 }
 
 pub const MAX_TAGS: usize = 30;
+pub const MAX_FIELDS: usize = 30;
 
 /// A tag as typed: trimmed, one line, up to 40 characters (UTF-16 units, as JS slices).
 pub fn clean_tag(t: &Value) -> String {
@@ -57,6 +58,75 @@ pub fn clean_tags(input: &Value) -> Vec<String> {
     }
     out.truncate(MAX_TAGS);
     out
+}
+
+/// A value as JavaScript's `String(v ?? "")` writes it.
+fn js_string(v: &Value) -> String {
+    match v {
+        Value::Null => String::new(),
+        Value::String(s) => s.clone(),
+        Value::Bool(b) => b.to_string(),
+        Value::Number(n) => n.to_string(),
+        Value::Array(a) => a
+            .iter()
+            .map(|x| if x.is_null() { String::new() } else { js_string(x) })
+            .collect::<Vec<_>>()
+            .join(","),
+        Value::Object(_) => "[object Object]".into(),
+    }
+}
+
+/// Custom fields as typed: names cleaned like tags, values one trimmed line of up to 500.
+pub fn clean_fields(input: &Value) -> Vec<(String, String)> {
+    let Some(o) = input.as_object() else { return Vec::new() };
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (k, v) in o {
+        let key = clean_tag(&Value::String(k.clone()));
+        if key.is_empty() {
+            continue;
+        }
+        let val = slice_utf16(js_string(v).replace('\0', "").trim(), 500);
+        match out.iter_mut().find(|(x, _)| *x == key) {
+            Some(slot) => slot.1 = val,
+            None => out.push((key, val)),
+        }
+    }
+    out
+}
+
+/// Applies a patch (`favourite`, `hidden`, `tags` replacing all, `addTags`, `removeTags`,
+/// `fields` where an empty value removes the field) to marks (shared `applyMarks`).
+pub fn apply_marks(cur: &GameMarks, patch: &Value) -> Result<GameMarks, String> {
+    let mut tags = match patch.get("tags") {
+        Some(t) if !t.is_null() => clean_tags(t),
+        _ => cur.tags.clone(),
+    };
+    if let Some(add) = patch.get("addTags").filter(|v| !v.is_null()) {
+        let mut all: Vec<Value> = tags.iter().cloned().map(Value::String).collect();
+        all.extend(add.as_array().cloned().unwrap_or_default());
+        tags = clean_tags(&Value::Array(all));
+    }
+    if let Some(remove) = patch.get("removeTags").filter(|v| !v.is_null()) {
+        let drop: Vec<String> = clean_tags(remove).iter().map(|t| t.to_lowercase()).collect();
+        tags.retain(|t| !drop.contains(&t.to_lowercase()));
+    }
+    let mut fields = cur.fields.clone();
+    for (k, v) in clean_fields(patch.get("fields").unwrap_or(&Value::Null)) {
+        if v.is_empty() {
+            fields.remove(&k);
+        } else {
+            fields.insert(k, v);
+        }
+    }
+    if fields.len() > MAX_FIELDS {
+        return Err(format!("At most {MAX_FIELDS} custom fields per game"));
+    }
+    Ok(GameMarks {
+        favourite: patch.get("favourite").and_then(Value::as_bool).unwrap_or(cur.favourite),
+        hidden: patch.get("hidden").and_then(Value::as_bool).unwrap_or(cur.hidden),
+        tags,
+        fields,
+    })
 }
 
 /// A smart shelf's rules: the shelf fills itself with every library game that matches all of them.

@@ -2,7 +2,7 @@
 //! DiscoverGame.tsx, Calendar.tsx, components/Listing.tsx). Admins find downloads (on the
 //! Downloads page); everyone else, kids too, requests games.
 //!
-//! Not here yet: the Free games tab and release sources (their routes aren't ported).
+//! Not here yet: the Free games tab (its routes aren't ported).
 
 use dioxus::prelude::*;
 use lootden_client::{Client, encode_component, with_query};
@@ -291,6 +291,7 @@ pub fn Discover(query: Query) -> Element {
                         }
                     }
                 }
+                crate::pages::sources::SourceReleases { admin }
             }
         }
     }

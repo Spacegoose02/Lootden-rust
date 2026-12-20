@@ -1050,7 +1050,7 @@ impl AppState {
         if question.is_empty() {
             return;
         }
-        // Bandit (the helper) isn't in the Rust server yet; until it is, his channel stays quiet.
+        // Set when the server starts (AppState::with_fetch); without it his channel stays quiet.
         let Some(helper) = self.chat.helper.read().unwrap_or_else(|e| e.into_inner()).clone() else {
             return;
         };

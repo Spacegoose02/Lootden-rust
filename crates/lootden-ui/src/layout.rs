@@ -5,7 +5,7 @@ use dioxus::prelude::*;
 use lootden_client::{Client, Me};
 
 use crate::nav::{Nav, section_of};
-use crate::{BrandLogo, Route, Session};
+use crate::{BrandLogo, Route, Session, t};
 
 /// One link of the main menu; `pages` are the section's pages, shown under the top bar.
 #[derive(Clone, PartialEq)]
@@ -78,7 +78,7 @@ fn page_is_on(to: &str, path: &str) -> bool {
         || (to == "/library" && (p.starts_with("/games/") || p.starts_with("/store/") || p.starts_with("/play/")))
 }
 
-fn avatar_url(seed: &str) -> String {
+pub(crate) fn avatar_url(seed: &str) -> String {
     let enc: String = seed
         .bytes()
         .map(|b| match b {
@@ -108,6 +108,8 @@ pub fn is_admin(me: &Me) -> bool {
 /// The frame around every page.
 #[component]
 pub fn Shell() -> Element {
+    crate::marks::provide_marks();
+    crate::live::provide_live();
     let me = use_me();
     let admin = is_admin(&me);
     let client = use_context::<Client>();
@@ -153,18 +155,18 @@ pub fn Shell() -> Element {
     rsx! {
         div { class: "shell",
             header { class: "topbar",
-                Link { to: Route::Home {}, class: "brand", aria_label: "Home",
+                Link { to: Route::Home {}, class: "brand", aria_label: t("Home"),
                     BrandLogo { size: 36 }
                     span { "LootDen" }
                 }
                 nav { class: "nav", aria_label: "Main",
                     for i in items.iter() {
-                        Link { key: "{i.to}", to: Route::from_path(i.to), class: on(i.to), "{i.label}" }
+                        Link { key: "{i.to}", to: Route::from_path(i.to), class: on(i.to), {t(i.label)} }
                     }
                 }
                 button {
                     class: "nav-burger",
-                    aria_label: "Menu",
+                    aria_label: t("Menu"),
                     aria_haspopup: "menu",
                     aria_expanded: *menu_open.read(),
                     onclick: move |_| menu_open.toggle(),
@@ -177,10 +179,10 @@ pub fn Shell() -> Element {
                                 key: "{i.to}",
                                 to: Route::from_path(i.to),
                                 class: if section_of(&path) == i.to { "nav-menu-fits active" } else { "nav-menu-fits" },
-                                "{i.label}"
+                                {t(i.label)}
                             }
                         }
-                        button { class: "ghost nav-menu-signout", role: "menuitem", onclick: move |_| sign_out.call(()), "Sign out" }
+                        button { class: "ghost nav-menu-signout", role: "menuitem", onclick: move |_| sign_out.call(()), {t("Sign out")} }
                     }
                 }
                 div { class: "topbar-right",
@@ -188,21 +190,21 @@ pub fn Shell() -> Element {
                         crate::alerts::AlertsBell {}
                     }
                     if let Some(u) = user {
-                        Link { to: Route::from_path("/profile"), class: "me", aria_label: "Profile",
+                        Link { to: Route::from_path("/profile"), class: "me", aria_label: t("Profile"),
                             img { src: avatar.unwrap_or_default(), alt: "", width: 36, height: 36, class: "avatar" }
                             span { class: "me-name", "{u.display_name}" }
                         }
                     } else {
-                        span { class: "muted", "Service token" }
+                        span { class: "muted", {t("Service token")} }
                     }
-                    button { class: "ghost topbar-signout", onclick: move |_| sign_out.call(()), "Sign out" }
+                    button { class: "ghost topbar-signout", onclick: move |_| sign_out.call(()), {t("Sign out")} }
                 }
             }
             main {
                 if let Some(hub) = hub.filter(|h| h.pages.len() >= 2) {
                     nav { class: "subnav", aria_label: "{hub.label}",
                         for (to , label) in hub.pages.iter().copied() {
-                            Link { key: "{to}", to: Route::from_path(to), class: if page_is_on(to, &path) { "active" } else { "" }, "{label}" }
+                            Link { key: "{to}", to: Route::from_path(to), class: if page_is_on(to, &path) { "active" } else { "" }, {t(label)} }
                         }
                     }
                 }
@@ -210,6 +212,7 @@ pub fn Shell() -> Element {
             }
             // The desktop app's downloads and messages (nothing in a browser).
             crate::local::LocalDock {}
+            crate::bandit::Bandit {}
         }
     }
 }

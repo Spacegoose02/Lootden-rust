@@ -161,7 +161,8 @@ fn local_date(iso_time: &str, tz: &str) -> String {
     zoned_parts(parse_ms(iso_time).unwrap_or(0), tz).date
 }
 
-fn today(c: &Connection) -> rusqlite::Result<String> {
+/// Today in the household's time zone, YYYY-MM-DD.
+pub fn today(c: &Connection) -> rusqlite::Result<String> {
     Ok(zoned_parts(now_ms(), &time_zone(c)?).date)
 }
 
@@ -1102,6 +1103,7 @@ async fn put_paused(
         })
         .await?;
     crate::integrations::homeassistant::changed(&state);
+    state.tell_pages("playing", false);
     if on {
         state.close_games_of(user_id, "A grown-up paused games for now.").await;
     }

@@ -3,7 +3,7 @@
 //! downloads) and, for admins, Admin (what the entry is, metadata matching, overrides, artwork).
 //!
 //! The desktop app's Install button (download, unpack, install, play) comes in Phase 3. Not
-//! here yet: sessions, tags, manuals, trailers, store updates, saves, Send to PC,
+//! here yet: sessions, trailers, store updates, saves, Send to PC,
 //! streaming, deleting a game.
 
 use dioxus::prelude::*;
@@ -94,6 +94,11 @@ pub fn GameDetail(id: String, query: Query) -> Element {
         }
     }));
     let mut tab = use_signal(|| query.get("tab").unwrap_or("overview").to_string());
+    crate::bandit::use_helper_game(
+        game.read()
+            .as_ref()
+            .map(|g| crate::bandit::HelperGame::library(&g.summary.id, &g.summary.title)),
+    );
     let nav = use_context::<Nav>();
     use_effect(move || nav.set_rows(Vec::new()));
 
@@ -198,8 +203,16 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                         }
                     }
                     Badges { game: s.clone() }
+                    if s.platform == "pc" {
+                        if let Some(app) = g.metadata.as_ref().and_then(|m| m.steam_app_id.clone()) {
+                            crate::pages::extras::CompatBadges { steam_app_id: app }
+                        }
+                    }
                     if me.user.is_some() && !is_addon {
-                        crate::pages::shelves::ShelfButton { game_id: s.id.clone() }
+                        div { class: "inline wrap mark-row",
+                            crate::pages::shelves::ShelfButton { game_id: s.id.clone() }
+                            crate::marks::MarkButtons { game_key: s.id.clone() }
+                        }
                     }
                     if let Some(m) = &m {
                         if !m.age_ratings.is_empty() {
@@ -282,6 +295,9 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                         PackageAdmin { game: g.clone(), on_change }
                     }
                     AdminTools { game: g.clone(), on_change }
+                    if !is_addon {
+                        crate::pages::extras::ManualAdmin { game_id: s.id.clone() }
+                    }
                 },
                 _ => rsx! {
                     if me.user.is_some() && !is_addon {
@@ -290,6 +306,10 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                             path: format!("/api/games/{}/achievements", encode_component(&s.id)),
                             journal_id: Some(s.id.clone()),
                         }
+                        crate::marks::TagsPanel { game_key: s.id.clone() }
+                    }
+                    if !is_addon {
+                        crate::pages::extras::ManualsPanel { game_id: s.id.clone(), title: s.title.clone() }
                     }
                     if let Some(m) = m.filter(|m| !m.screenshots.is_empty()) {
                         section { class: "row",
@@ -307,6 +327,20 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                         crate::pages::extras::ModsPanel { game_id: s.id.clone(), title: s.title.clone() }
                         if !me.user.as_ref().is_some_and(|u| u.kid_mode) {
                             crate::pages::extras::WorkshopPanel { base: format!("/api/games/{}/workshop", encode_component(&s.id)), admin }
+                        }
+                        if me.user.as_ref().is_some_and(|u| !u.kid_mode)
+                            && lootden_shared::stardewmods::is_stardew(
+                                g.metadata.as_ref().and_then(|m| m.steam_app_id.as_deref()),
+                                Some(&s.title),
+                            )
+                        {
+                            crate::pages::stardew::StardewModsPanel { admin }
+                        }
+                        if let Some(tg) = (!me.user.as_ref().is_some_and(|u| u.kid_mode))
+                            .then(|| crate::pages::truck::truck_game_for(g.metadata.as_ref().and_then(|m| m.steam_app_id.as_deref()), &s.title))
+                            .flatten()
+                        {
+                            crate::pages::truck::TruckModsPanel { game: tg }
                         }
                     }
                 },
@@ -773,6 +807,7 @@ fn AdminTools(game: Game, on_change: EventHandler<Game>) -> Element {
                 }
             }
             ArtworkEditor { game: game.clone(), on_change }
+            DeleteGame { game: game.clone() }
         }
     }
 }
@@ -992,6 +1027,78 @@ pub fn ArtworkPicker(
                             img { src: "{o.thumb}", alt: "", loading: "lazy" }
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+/// Admin: take the game out of the library, its files to `.deleted` (or deleted for good).
+#[component]
+fn DeleteGame(game: Game) -> Element {
+    let client = use_context::<Client>();
+    let mut permanent = use_signal(|| false);
+    let mut busy = use_signal(|| false);
+    let mut error = use_signal(String::new);
+    let title = game.summary.title.clone();
+    let id = game.summary.id.clone();
+    let question = if *permanent.read() {
+        format!(
+            "Delete {title} and its files ({}) for good? This can't be undone.",
+            format_bytes(game.summary.size_bytes)
+        )
+    } else {
+        format!(
+            "Remove {title} from the library? Its files move to .deleted in the games folder, so you can put them back or delete them later."
+        )
+    };
+    let remove = move |_| {
+        let client = client.clone();
+        let path = format!(
+            "/api/games/{}{}",
+            encode_component(&id),
+            if *permanent.read() { "?permanent=true" } else { "" }
+        );
+        spawn(async move {
+            busy.set(true);
+            error.set(String::new());
+            match client.send_json("DELETE", &path, None).await {
+                Ok(_) => {
+                    navigator().replace(Route::library(&[]));
+                }
+                Err(e) => {
+                    error.set(e.message());
+                    busy.set(false);
+                }
+            }
+        });
+    };
+    rsx! {
+        div { class: "delete-game",
+            h3 { "Delete game" }
+            if !error.read().is_empty() {
+                p { class: "error", "{error}" }
+            }
+            div { class: "inline",
+                label { class: "check",
+                    input { r#type: "checkbox", checked: *permanent.read(), onchange: move |e| permanent.set(e.checked()) }
+                    "Also delete the files from the games folder"
+                }
+                crate::pages::settings::ConfirmButton {
+                    label: if *permanent.read() { "Delete game and files" } else { "Delete game" },
+                    class: "danger",
+                    disabled: *busy.read(),
+                    question,
+                    onconfirm: remove,
+                }
+            }
+            p { class: "muted small",
+                if *permanent.read() {
+                    "Frees the space now and can't be undone."
+                } else {
+                    "The files go to "
+                    code { ".deleted" }
+                    " in the games folder. Move them back to restore the game with its settings."
                 }
             }
         }

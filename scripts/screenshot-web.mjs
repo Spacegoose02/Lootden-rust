@@ -49,6 +49,7 @@ const SHOTS = [
   { name: "web-not-yet", path: "/nowhere" },
   { name: "web-apps", path: "/apps" },
   { name: "web-settings-content", path: "/settings/content" },
+  { name: "web-settings-sources", path: "/settings/sources" },
   { name: "web-news", path: "/news" },
   { name: "web-profile", path: "/profile" },
   { name: "web-updates", path: "/updates" },
