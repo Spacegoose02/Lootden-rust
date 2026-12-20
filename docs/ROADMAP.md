@@ -61,6 +61,6 @@ this file tracks phases.
 
 ## Switch-over
 
-- [~] Run the Rust server next to the TS one on a copy of /data and the games folder (scripts/compare-servers.mjs); done on a copy of the real /data with placeholder files for the games folder
+- [~] Run the Rust server next to the TS one on a copy of /data and the games folder (scripts/compare-servers.mjs); done on a copy of the real /data with placeholder files for the games folder (2026-12-20: 8,809 requests incl. emulation, saves, add-ons and family routes, no unexplained differences)
 - [ ] Compare API responses until they match
 - [ ] Publish the Rust image under a new tag; make it the default once Phase 5 covers what is used

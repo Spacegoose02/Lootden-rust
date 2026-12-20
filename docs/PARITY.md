@@ -105,6 +105,8 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 ## Server API routes (from packages/server/src/routes)
 
+_Side-by-side check on a copy of the real data folder (2026-12-20, `scripts/compare-servers.mjs`): every GET route the script lists, now including emulation, saves, add-ons, backlog, stats, alerts and the family routes, answers the same as the TS server (8,809 requests, no unexplained differences; details in HANDOFF.md)._
+
 Every route must keep its path, method and JSON shape: the Android app, the Playnite plugin and the TS desktop app call them.
 Also in app.ts: `GET /api/health`, served by Rust already (same `status`, `version`, `apiVersion` as TS, plus `schemaVersion`).
 The Dioxus web UI needs two additions to the TS page policy, both still without `'unsafe-inline'` or `'unsafe-eval'`: `'wasm-unsafe-eval'` (compile the app's WebAssembly) and a `'sha256-…'` hash of each inline script in the built index.html, worked out when the server starts.
