@@ -262,13 +262,15 @@ async fn failed(
     .chars()
     .take(300)
     .collect();
-    // TODO: send through the alerts notifier (kind "saveFailed", link /games/<id>) once
-    // workstream B's alerts.rs is on main; until then the server log has it.
-    tracing::warn!(
-        "Couldn't back up {}'s saves: {} on {device}: {error}",
-        game.summary.title,
-        me.display_name
-    );
+    state
+        .notify(
+            "saveFailed",
+            &format!("Couldn't back up {}'s saves", game.summary.title),
+            Some(&format!("{} on {device}: {error}", me.display_name)),
+            Some(&format!("/games/{}", game.summary.id)),
+            Default::default(),
+        )
+        .await;
     Ok(Json(json!({ "ok": true })))
 }
 
