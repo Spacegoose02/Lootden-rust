@@ -9,13 +9,18 @@ use dioxus::prelude::*;
 
 use crate::layout::Shell;
 use crate::pages::downloads::Downloads;
+use crate::pages::emulation::{Emulation, EmulationSystem};
 use crate::pages::game::GameDetail;
+use crate::pages::gamenight::GameNight;
 use crate::pages::home::Home;
 use crate::pages::library::Library;
 use crate::pages::not_yet::NotYet;
 use crate::pages::profile::Profile;
+use crate::pages::requests::Requests;
 use crate::pages::settings::{Settings, SettingsIndex};
 use crate::pages::updates::Updates;
+use crate::pages::wall::FamilyWall;
+use crate::pages::wishlist::Wishlist;
 
 // dioxus-router 0.7's `Routable` derive expands to code that rustc 1.100+ flags as unreachable.
 // Lint attributes on the enum don't reach the derived impls, so the allow sits on this module.
@@ -35,6 +40,18 @@ mod route_enum {
             Library { query: Query },
             #[route("/games/:id?:..query")]
             GameDetail { id: String, query: Query },
+            #[route("/emulation")]
+            Emulation {},
+            #[route("/emulation/:platform?:..query")]
+            EmulationSystem { platform: String, query: Query },
+            #[route("/game-night")]
+            GameNight {},
+            #[route("/screenshots")]
+            FamilyWall {},
+            #[route("/wishlist")]
+            Wishlist {},
+            #[route("/requests")]
+            Requests {},
             #[route("/downloads")]
             Downloads {},
             #[route("/updates")]
@@ -199,7 +216,7 @@ mod tests {
             }
         );
         assert_eq!(Route::from_path("/library?tab=all"), Route::library(&[("tab", "all")]));
-        assert!(matches!(Route::from_path("/wishlist"), Route::NotYet { .. }));
+        assert!(matches!(Route::from_path("/news"), Route::NotYet { .. }));
         assert_eq!(
             Route::library(&[("tab", "all"), ("sort", "added")]).to_string(),
             "/library?sort=added&tab=all"

@@ -2,7 +2,7 @@
 //! search, filters and sorting kept in the address, four layouts (grid, compact, cover wall,
 //! list) with grouping, and the person's installs.
 //!
-//! Not here yet (their server routes aren't ported): Backlog, Shelves, Family and Stats tabs,
+//! Not here yet (their server routes aren't ported): Backlog and Stats tabs,
 //! favourites, hidden games and tags (marks), bulk editing, and other stores' games.
 
 use std::collections::{HashMap, HashSet};
@@ -329,7 +329,9 @@ pub fn Library(query: Query) -> Element {
         }
         match tab.as_str() {
             "installed" => rsx! { InstalledGames {} },
-            "backlog" | "shelves" | "family" | "stats" => rsx! {
+            "shelves" => rsx! { crate::pages::shelves::ShelvesTab {} },
+            "family" => rsx! { crate::pages::family::FamilyRecap {} },
+            "backlog" | "stats" => rsx! {
                 EmptyState { icon: "🚧", title: "This tab isn't in the new app yet",
                     "It comes in a later phase of the Rust rewrite, with its server routes."
                 }

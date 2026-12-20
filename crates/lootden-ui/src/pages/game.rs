@@ -198,6 +198,9 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                         }
                     }
                     Badges { game: s.clone() }
+                    if me.user.is_some() && !is_addon {
+                        crate::pages::shelves::ShelfButton { game_id: s.id.clone() }
+                    }
                     if let Some(m) = &m {
                         if !m.age_ratings.is_empty() {
                             p { class: "muted small",
