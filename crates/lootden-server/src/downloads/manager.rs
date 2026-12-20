@@ -792,6 +792,14 @@ impl AppState {
             .collect())
     }
 
+    /// Whether a torrent client is set up (release sources only offer magnets then).
+    pub async fn torrent_client_ready(&self) -> bool {
+        let Ok(s) = self.connector_settings().await else {
+            return false;
+        };
+        torrent_client(&s, &self.metadata.fetch).is_ok()
+    }
+
     /// Sends a link to the matching client and starts tracking it.
     pub async fn download_grab(
         &self,

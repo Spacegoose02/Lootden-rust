@@ -79,6 +79,16 @@ async fn main() -> anyhow::Result<()> {
         }
     });
 
+    // Release sources: 2 minutes after start, then every half hour.
+    let src = state.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(2 * 60)).await;
+        loop {
+            src.sources_run().await;
+            tokio::time::sleep(Duration::from_secs(30 * 60)).await;
+        }
+    });
+
     // Kids running out of time while playing, and game nights starting within the hour.
     let house = state.clone();
     tokio::spawn(async move {

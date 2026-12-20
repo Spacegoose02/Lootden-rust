@@ -509,11 +509,11 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### sources.ts
 
-- [ ] `GET /api/sources`
-- [ ] `POST /api/sources/:id/test`
-- [ ] `GET /api/sources/latest`
-- [ ] `POST /api/sources/download`
-- [ ] `GET /api/sources/for`
+- [x] `GET /api/sources`
+- [x] `POST /api/sources/:id/test`
+- [x] `GET /api/sources/latest`
+- [x] `POST /api/sources/download`
+- [x] `GET /api/sources/for`
 
 ### stardewmods.ts
 

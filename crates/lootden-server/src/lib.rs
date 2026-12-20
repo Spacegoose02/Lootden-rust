@@ -53,6 +53,7 @@ pub mod screenshots;
 pub mod settings;
 pub mod settings_row;
 pub mod shelves;
+pub mod sources;
 pub mod stardewmods;
 pub mod titles;
 pub mod truckmods;
@@ -154,6 +155,8 @@ pub struct AppState {
     pub house: Arc<housewatch::HouseWatch>,
     /// Server-sent events telling open pages what changed.
     pub live: Arc<live::Live>,
+    /// Release sources' clients and last runs.
+    pub sources: Arc<sources::Sources>,
     /// The Discord webhook's last failure.
     pub discord: Arc<integrations::discord::Discord>,
     /// The Home Assistant (MQTT) link.
@@ -195,6 +198,7 @@ impl AppState {
             clients: Arc::new(clients::ClientDownloads::new(&config.data_dir, fetch.clone())),
             house: Default::default(),
             live: Default::default(),
+            sources: Default::default(),
             discord: Default::default(),
             home_assistant: Default::default(),
             power: Default::default(),
@@ -346,6 +350,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(marks::routes())
         .merge(profiles::routes())
         .merge(live::routes())
+        .merge(sources::routes())
         .route("/api/games", get(list_games))
         .route("/api/home", get(home::home))
         .route(
