@@ -503,15 +503,24 @@ browser's `navigator.languages`, or the computer's locales on the desktop (`sys-
 - Changing language reloads the page on the web (as TS does). On the desktop `t()` subscribes
   the component it runs in to a global signal, so the app redraws in place.
 - Settings > You > Appearance has the Language card (`theme.rs`, `LanguageCard`).
-- Strings going through `t()` so far: the top bar and its menus, the section links, sign-in,
-  the Settings heading.
-- Scope: the TS app only translates the strings in its table (menus, sign-in, Home rows, the
-  game page's tabs and buttons, manuals, the in-game menu). Wrapping strings that have no
-  translation changes nothing on screen, so each page PR wraps the strings the table covers.
+- Strings going through `t()`: the top bar and its menus, the section links, sign-in, the
+  Settings heading and Language card, Home's rows (server row titles like "Recently added" too,
+  via `GameRow`), the game page's tabs, Install, Screenshots and Files, manuals, and the
+  in-browser player's "Back to the game". That is every string of the TS table whose feature
+  exists in the Rust UI.
+- Scope: the TS app only translates the strings in its table. Wrapping strings that have no
+  translation changes nothing on screen, so this workstream wraps what the table covers.
+- Checked in headless Chrome against a `--demo` server in all five languages (Home, Library,
+  game page, Settings). To build the web UI in the cloud container: `NO_DOWNLOADS=1` with
+  `esbuild`, `wasm-bindgen` (0.2.130) and binaryen's `wasm-opt` on PATH, since dx's own
+  downloads don't trust the proxy's certificate.
 
-Next: Home rows, the game page (tabs, Install, Screenshots, Files, Manual, Trailer), the in-game
-menu and attract-mode strings once those are ported; then check each language in headless
-Chrome/Edge against a `--demo` server and mark PARITY `[x]`.
+Still to translate when their features are ported (the keys are already in the table): the
+in-game menu ("Back to the game", "Family chat", "Send"), attract mode ("Press any button"),
+the Video previews and Attract mode settings ("Off", "After {n} minutes"), the overflowing
+menu's "More ▾", "Ready to play" (desktop Home), "Coming soon" and "Latest news" rows, the
+game Trailer heading, and "Install on this handheld". Use `crate::t("…")`; for a new string
+with no translation, add a line to `strings.rs` (and to the TS table if it ships there).
 
 ## Workstream: Phase 2 UI
 
