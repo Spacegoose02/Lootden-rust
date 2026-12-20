@@ -884,14 +884,14 @@ pub fn ManualsPanel(game_id: String, title: String) -> Element {
     let one = list.len() == 1;
     rsx! {
         section { class: "panel manuals",
-            h2 { "Manual" }
+            h2 { {crate::t("Manual")} }
             div { class: "manual-list",
                 for m in list {
                     {
                         let mm = m.clone();
                         rsx! {
                             button { key: "{s(&m, \"url\")}", class: "secondary", onclick: move |_| open.set(Some(mm.clone())),
-                                if one { "📖 Read the manual" } else { "📖 {s(&m, \"name\")}" }
+                                if one { "📖 " {crate::t("Read the manual")} } else { "📖 {s(&m, \"name\")}" }
                             }
                         }
                     }
@@ -909,8 +909,8 @@ pub fn ManualsPanel(game_id: String, title: String) -> Element {
                     },
                     div { class: "manual-bar",
                         strong { "{title} · {s(&m, \"name\")}" }
-                        a { class: "button ghost", href: client.url(&s(&m, "url")), target: "_blank", rel: "noreferrer", "Open in a new tab" }
-                        button { class: "secondary", autofocus: true, onclick: move |_| open.set(None), "Close" }
+                        a { class: "button ghost", href: client.url(&s(&m, "url")), target: "_blank", rel: "noreferrer", {crate::t("Open in a new tab")} }
+                        button { class: "secondary", autofocus: true, onclick: move |_| open.set(None), {crate::t("Close")} }
                     }
                     iframe { src: client.url(&s(&m, "url")), title: "{s(&m, \"name\")}" }
                 }
@@ -943,7 +943,7 @@ pub fn ManualAdmin(game_id: String) -> Element {
                     Err(e) => Err(e.to_string()),
                 };
                 note.set(match r {
-                    Ok(_) => "Manual saved.".into(),
+                    Ok(_) => crate::t("Manual saved."),
                     Err(e) => e,
                 });
                 busy.set(false);
@@ -954,7 +954,7 @@ pub fn ManualAdmin(game_id: String) -> Element {
         let (client, path) = (client.clone(), path.clone());
         spawn(async move {
             note.set(match client.send_json("DELETE", &path, None).await {
-                Ok(_) => "Uploaded manual removed.".into(),
+                Ok(_) => crate::t("Uploaded manual removed."),
                 Err(e) => e.message(),
             });
         });
@@ -962,14 +962,14 @@ pub fn ManualAdmin(game_id: String) -> Element {
     let b = *busy.read();
     rsx! {
         section { class: "panel",
-            h2 { "Manual" }
-            p { class: "muted small", "PDFs in the game's own files show up by themselves. Upload one here for games that don't come with it." }
+            h2 { {crate::t("Manual")} }
+            p { class: "muted small", {crate::t("PDFs in the game's own files show up by themselves. Upload one here for games that don't come with it.")} }
             div { class: "row-actions",
                 label { class: "button secondary",
-                    if b { "Uploading…" } else { "Upload a PDF" }
+                    if b { {crate::t("Uploading…")} } else { {crate::t("Upload a PDF")} }
                     input { r#type: "file", accept: "application/pdf,.pdf", hidden: true, disabled: b, onchange: upload }
                 }
-                button { class: "ghost", disabled: b, onclick: remove, "Remove the uploaded one" }
+                button { class: "ghost", disabled: b, onclick: remove, {crate::t("Remove the uploaded one")} }
             }
             if !note.read().is_empty() {
                 p { class: "muted small", "{note}" }

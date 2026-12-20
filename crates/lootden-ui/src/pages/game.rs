@@ -234,7 +234,7 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                         aria_selected: open == t,
                         class: if open == t { "active" },
                         onclick: move |_| tab.set(t.to_string()),
-                        "{label}"
+                        {crate::t(label)}
                     }
                 }
             }
@@ -265,7 +265,7 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                 },
                 "files" => rsx! {
                     section { class: "panel",
-                        h2 { "Files" }
+                        h2 { {crate::t("Files")} }
                         table { class: "table",
                             tbody {
                                 for f in g.files.iter() {
@@ -308,7 +308,7 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                     }
                     if let Some(m) = m.filter(|m| !m.screenshots.is_empty()) {
                         section { class: "row",
-                            h2 { "Screenshots" }
+                            h2 { {crate::t("Screenshots")} }
                             div { class: "row-track shots",
                                 for shot in m.screenshots.iter() {
                                     a { key: "{shot}", href: client.url(shot), target: "_blank", rel: "noreferrer",
@@ -379,7 +379,7 @@ fn InstallPanel(game: Game) -> Element {
     let cmd = command.clone();
     rsx! {
         div { class: "install panel",
-            a { class: "button primary", href: "lootden://install/{s.id}", "Install on this PC" }
+            a { class: "button primary", href: "lootden://install/{s.id}", {crate::t("Install on this PC")} }
             p { class: "muted small",
                 "Opens the LootDen app. Or run "
                 code {
