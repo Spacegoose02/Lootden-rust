@@ -19,7 +19,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 - [ ] Manuals: PDFs that come with a game show as "Read the manual" on its page and open full screen (B closes them).
 - [ ] Organizing: your own tags and custom fields (like "Mods installed"), favourites, hiding games, and Select… on the Library page to tag, favourite, hide, set a...
 - [ ] Admins can delete a game from its page.
-- [ ] Steam Workshop items for PC games, added to the game's mods folder by the desktop app (games whose Workshop allows anonymous downloads).
+- [~] (Server done: settings, item lookup and browsing; adding them is the desktop client's.) Steam Workshop items for PC games, added to the game's mods folder by the desktop app (games whose Workshop allows anonymous downloads).
 
 ### Web UI
 
@@ -36,10 +36,10 @@ in on its own sign-in page (first-run setup, password, two-step code, pairing co
 token between starts and signs out, checked on Underwood-51. None of the features below exist
 yet; the renderer verdict and its limits are in HANDOFF.md._
 
-- [ ] Desktop app for Windows and Linux: download with resume, unpack zip/7z/rar, delete the archives, play, track play time, uninstall.
-- [ ] Download queue, speed limit and overnight downloads (desktop app, Profile, This computer): downloads run one at a time (or two or three), can be moved to the...
+- [~] Desktop app for Windows and Linux: download with resume, unpack zip/7z/rar, delete the archives, play, track play time, uninstall. _(Rust: client engine downloads with resume, unpacks, deletes archives and uninstalls (`lootden-client::engine`, `lootden install/uninstall`); play and the desktop pages still to come.)_
+- [~] Download queue, speed limit and overnight downloads (desktop app, Profile, This computer): downloads run one at a time (or two or three), can be moved to the... _(Rust: `engine::queue` and `engine::throttle` with the TS tests; not wired to a page yet.)_
 - [ ] Copy games between PCs at home: when another PC in the house has a game installed (at the library's version) and was last signed in by an admin or by you, th...
-- [ ] Verify files and Repair: a game's page checks every file against the list made when it was installed, and downloads only the missing or damaged ones again.
+- [~] Verify files and Repair: a game's page checks every file against the list made when it was installed, and downloads only the missing or damaged ones again. _(Rust: `engine::verify`, `lootden verify [--repair]`, TS tests ported; no page yet.)_
 - [ ] Windows games on Linux: the app downloads Proton-GE from GitHub (checked against its SHA-512) and starts each Windows game through Proton or Wine with its ow...
 - [ ] Add to Steam: puts the PC's LootDen games in Steam as non-Steam games with their covers, so they show in Big Picture and the Steam Deck's Game Mode.
 - [ ] Launch options (desktop app, per PC): extra ways to start a game, such as SMAPI for Stardew Valley or a mod launcher that has to wait for GTA V to load first...
@@ -50,14 +50,14 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 ### Android, command line and Playnite
 
 - [ ] Android app for handhelds like the Retroid Pocket: installs console games and plays them in RetroArch or standalone emulators, RetroArch saves shared with yo...
-- [ ] `lootden` command-line client and a Playnite plugin.
+- [~] `lootden` command-line client and a Playnite plugin. _(Rust CLI: login, whoami, list, info, install, installed, verify, uninstall, drives, config; play, saves and updates to come; no Playnite plugin.)_
 
 ### Emulation
 
-- [ ] Emulation: console games in their own section.
-- [ ] ROM checks: upload No-Intro and Redump DATs under Emulation, Emulators and BIOS, and each console game gets a "Verified dump" badge when its files match a kn...
-- [ ] Save states follow you: in the browser player, Save State and Load State use a slot on your profile, so a state saved on the laptop loads on the TV.
-- [ ] Recomps: native PC versions of console games (Zelda 64: Recompiled, Star Fox 64: Recompiled).
+- [~] Emulation: console games in their own section. (Server: systems, emulators, BIOS uploads, in-browser play pages, PS2 via TabStationToo, PS3 licences, linked arcade races; the UI comes in Phase 2.)
+- [~] (Server done: DATs, checks, results; the badge waits for the UI.) ROM checks: upload No-Intro and Redump DATs under Emulation, Emulators and BIOS, and each console game gets a "Verified dump" badge when its files match a kn...
+- [~] (Server done: `runner=state:browser` backups kept apart.) Save states follow you: in the browser player, Save State and Load State use a slot on your profile, so a state saved on the laptop loads on the TV.
+- [~] (Server done: list, admin-added recomps, GitHub release cache; installing them is the desktop client's.) Recomps: native PC versions of console games (Zelda 64: Recompiled, Star Fox 64: Recompiled).
 
 ### Family, kids and PCs
 
@@ -72,8 +72,8 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 ### Saves, achievements and play history
 
-- [ ] Save backups to the server when a game closes, restored on another PC.
-- [ ] Save backups for other stores' games: the app finds Steam, GOG, Epic, Rockstar and other games' saves through Ludusavi's list of save locations, backs them u...
+- [~] (Server done: backups per player, pruning, save paths with PCGamingWiki suggestions; the backing up is the desktop client's.) Save backups to the server when a game closes, restored on another PC.
+- [~] (Server done: Ludusavi manifest lookups and store-game backups.) Save backups for other stores' games: the app finds Steam, GOG, Epic, Rockstar and other games' saves through Ludusavi's list of save locations, backs them u...
 - [ ] Game achievements from Steam, Xbox (OpenXBL) and RetroAchievements (for emulated games) on each game's page, with rarity, a profile summary and a family "Ach...
 - [ ] Play history: every session per game (when, which PC, how long), and charts of play time per day, weekday, hour, genre and PC on Library, Stats.
 
@@ -138,9 +138,9 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### arcade.ts
 
-- [ ] `GET /api/arcade/link/:id`
-- [ ] `POST /api/arcade/link/:id/join`
-- [ ] `POST /api/arcade/link/:id/leave`
+- [x] `GET /api/arcade/link/:id`
+- [x] `POST /api/arcade/link/:id/join`
+- [x] `POST /api/arcade/link/:id/leave`
 
 ### auth.ts
 
@@ -228,24 +228,26 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### emulation.ts
 
-- [ ] `GET /api/emulation`
-- [ ] `GET /api/recomps`
-- [ ] `GET /api/recomps/:id/release`
-- [ ] `GET /api/recomps/:id/file`
-- [ ] `POST /api/recomps`
-- [ ] `DELETE /api/recomps/:id`
-- [ ] `GET /api/emulation/ps2-browser`
-- [ ] `GET /api/games/:id/play`
-- [ ] `GET /api/emulation/bios`
-- [ ] `GET /api/emulation/bios/:name`
-- [ ] `PUT /api/emulation/bios/:name`
-- [ ] `DELETE /api/emulation/bios/:name`
-- [ ] `GET /api/emulation/dats`
-- [ ] `POST /api/emulation/dats`
-- [ ] `DELETE /api/emulation/dats/:id`
-- [ ] `POST /api/emulation/rom-check`
-- [ ] `GET /api/games/:id/rom-check`
-- [ ] `POST /api/games/:id/rom-check`
+- [x] `GET /api/emulation`
+- [x] `GET /api/recomps`
+- [x] `GET /api/recomps/:id/release`
+- [x] `GET /api/recomps/:id/file`
+- [x] `POST /api/recomps`
+- [x] `DELETE /api/recomps/:id`
+- [x] `GET /api/emulation/ps2-browser`
+- [~] `GET /api/games/:id/play` (EmulatorJS page and PS2 redirect done; play time limits wait for the family module, see `family_gate.rs`)
+- [x] `PUT /api/emulation/settings`
+- [x] `/emulators/ps2/*` (TabStationToo, cross-origin isolated) and the isolation headers on `/play/:id`
+- [x] `GET /api/emulation/bios`
+- [x] `GET /api/emulation/bios/:name`
+- [x] `PUT /api/emulation/bios/:name`
+- [x] `DELETE /api/emulation/bios/:name`
+- [x] `GET /api/emulation/dats`
+- [x] `POST /api/emulation/dats`
+- [x] `DELETE /api/emulation/dats/:id`
+- [x] `POST /api/emulation/rom-check`
+- [x] `GET /api/games/:id/rom-check`
+- [x] `POST /api/games/:id/rom-check`
 
 ### extras.ts
 
@@ -375,10 +377,10 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### licences.ts
 
-- [ ] `GET /api/games/:id/licences`
-- [ ] `GET /api/games/:id/licences/:name`
-- [ ] `PUT /api/games/:id/licences/:name`
-- [ ] `DELETE /api/games/:id/licences/:name`
+- [x] `GET /api/games/:id/licences`
+- [x] `GET /api/games/:id/licences/:name`
+- [x] `PUT /api/games/:id/licences/:name`
+- [x] `DELETE /api/games/:id/licences/:name`
 
 ### live.ts
 
@@ -462,19 +464,19 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### saves.ts
 
-- [ ] `GET /api/saves`
-- [ ] `GET /api/games/:id/saves`
-- [ ] `POST /api/games/:id/saves`
-- [ ] `GET /api/games/:id/saves/:saveId`
-- [ ] `DELETE /api/games/:id/saves/:saveId`
-- [ ] `POST /api/games/:id/saves/failed`
-- [ ] `PUT /api/games/:id/save-path`
-- [ ] `GET /api/games/:id/save-path/suggest`
-- [ ] `GET /api/store-games/:addon/:id/save-paths`
-- [ ] `GET /api/store-games/:addon/:id/saves`
-- [ ] `POST /api/store-games/:addon/:id/saves`
-- [ ] `GET /api/store-games/:addon/:id/saves/:saveId`
-- [ ] `DELETE /api/store-games/:addon/:id/saves/:saveId`
+- [x] `GET /api/saves`
+- [x] `GET /api/games/:id/saves`
+- [x] `POST /api/games/:id/saves`
+- [x] `GET /api/games/:id/saves/:saveId`
+- [x] `DELETE /api/games/:id/saves/:saveId`
+- [~] `POST /api/games/:id/saves/failed` _(answers like TS; the admin alert waits for the alerts module)_
+- [x] `PUT /api/games/:id/save-path`
+- [x] `GET /api/games/:id/save-path/suggest`
+- [x] `GET /api/store-games/:addon/:id/save-paths`
+- [x] `GET /api/store-games/:addon/:id/saves`
+- [x] `POST /api/store-games/:addon/:id/saves`
+- [x] `GET /api/store-games/:addon/:id/saves/:saveId`
+- [x] `DELETE /api/store-games/:addon/:id/saves/:saveId`
 
 ### screenshots.ts
 
@@ -501,32 +503,33 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### stardewmods.ts
 
-- [ ] `GET /api/stardew-mods`
-- [ ] `POST /api/stardew-mods`
-- [ ] `GET /api/stardew-mods/:id/file`
-- [ ] `PATCH /api/stardew-mods/:id`
-- [ ] `DELETE /api/stardew-mods/:id`
-- [ ] `PUT /api/stardew-mods/report`
-- [ ] `DELETE /api/stardew-mods/pcs/:device`
+- [x] `GET /api/stardew-mods`
+- [x] `POST /api/stardew-mods`
+- [x] `GET /api/stardew-mods/:id/file`
+- [x] `PATCH /api/stardew-mods/:id`
+- [x] `DELETE /api/stardew-mods/:id`
+- [x] `PUT /api/stardew-mods/report`
+- [x] `DELETE /api/stardew-mods/pcs/:device`
 
 ### truckmodlist.ts
 
-- [ ] `GET /api/truck-mod-list`
-- [ ] `POST /api/truck-mod-list/import`
-- [ ] `POST /api/truck-mod-list/workshop`
-- [ ] `POST /api/truck-mod-list/check-workshop`
-- [ ] `DELETE /api/truck-mod-list/:id`
-- [ ] `GET /api/truck-load-orders`
-- [ ] `PUT /api/truck-load-orders`
-- [ ] `DELETE /api/truck-load-orders/:id`
+- [x] `GET /api/truck-mod-list`
+- [x] `POST /api/truck-mod-list/import`
+- [x] `POST /api/truck-mod-list/workshop`
+- [x] `POST /api/truck-mod-list/check-workshop`
+- [x] `PATCH /api/truck-mod-list/:id`
+- [x] `DELETE /api/truck-mod-list/:id`
+- [x] `GET /api/truck-load-orders`
+- [x] `PUT /api/truck-load-orders`
+- [x] `DELETE /api/truck-load-orders/:id`
 
 ### truckmods.ts
 
-- [ ] `GET /api/truck-mods`
-- [ ] `POST /api/truck-mods`
-- [ ] `GET /api/truck-mods/:id/file`
-- [ ] `PATCH /api/truck-mods/:id`
-- [ ] `DELETE /api/truck-mods/:id`
+- [x] `GET /api/truck-mods`
+- [x] `POST /api/truck-mods`
+- [x] `GET /api/truck-mods/:id/file`
+- [x] `PATCH /api/truck-mods/:id`
+- [x] `DELETE /api/truck-mods/:id`
 
 ### users.ts
 
@@ -565,8 +568,8 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### workshop.ts
 
-- [ ] `GET /api/games/:id/workshop`
-- [ ] `PUT /api/games/:id/workshop`
-- [ ] `GET /api/games/:id/workshop/items`
-- [ ] `GET /api/store-games/steam/:appId/workshop`
-- [ ] `GET /api/store-games/steam/:appId/workshop/items`
+- [x] `GET /api/games/:id/workshop`
+- [x] `PUT /api/games/:id/workshop`
+- [x] `GET /api/games/:id/workshop/items`
+- [x] `GET /api/store-games/steam/:appId/workshop`
+- [x] `GET /api/store-games/steam/:appId/workshop/items`

@@ -344,6 +344,8 @@ fn finish(mut res: Response, path: &str, csp: &str) -> Response {
         .is_some_and(|ct| ct.starts_with("text/html"));
     if html
         && !path.starts_with("/api/")
+        // TabStationToo's own page runs WebAssembly threads under its own rules.
+        && !path.starts_with(crate::emulation::play::PS2_WEB_PREFIX)
         && let Ok(v) = HeaderValue::from_str(csp)
     {
         h.insert("content-security-policy", v);
