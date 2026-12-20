@@ -3,6 +3,7 @@
 //! Matches are stored in the `metadata` table the TS server uses, and images are cached under
 //! `<data>/covers`, `<data>/backgrounds` and `<data>/screenshots` with the TS file names.
 
+pub mod details;
 pub mod http;
 pub mod launchbox;
 pub mod retro;

@@ -8,6 +8,7 @@
 pub mod archives;
 pub mod collate;
 pub mod emulation;
+pub mod gameinfo;
 pub mod licences;
 pub mod links;
 pub mod packages;

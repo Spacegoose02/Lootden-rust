@@ -24,7 +24,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 ### Web UI
 
 - [~] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), real URLs and keyboard/controller navigation, in the Rust web build. Not yet: release calendar, news, videos, Discover and the other pages (they show "isn't in the new app yet"), favourites/hidden/tags, bulk edit, store games, the More menu's width fitting._
-- [ ] Video previews and attract mode: resting on a game in the library plays its trailer muted (from Steam, IGDB or RAWG), and its page shows the trailer.
+- [~] (Server done: `/api/games/:id/preview`; playing them is the UI's.) Video previews and attract mode: resting on a game in the library plays its trailer muted (from Steam, IGDB or RAWG), and its page shows the trailer.
 - [ ] Other languages: menus and the main pages in Spanish, French, German or Portuguese, picked per device under Settings, Appearance (the default follows the dev...
 - [ ] Install it as an app: on a phone or PC, Add to Home Screen or Install app in the browser menu.
 
@@ -388,12 +388,12 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### media.ts
 
-- [ ] `GET /api/games/:id/manuals`
-- [ ] `GET /api/games/:id/manual`
-- [ ] `GET /api/games/:id/manuals/:index/:name`
-- [ ] `PUT /api/games/:id/manual`
-- [ ] `DELETE /api/games/:id/manual`
-- [ ] `GET /api/games/:id/preview`
+- [x] `GET /api/games/:id/manuals`
+- [x] `GET /api/games/:id/manual`
+- [x] `GET /api/games/:id/manuals/:index/:name`
+- [x] `PUT /api/games/:id/manual`
+- [x] `DELETE /api/games/:id/manual`
+- [x] `GET /api/games/:id/preview`
 
 ### news.ts
 
