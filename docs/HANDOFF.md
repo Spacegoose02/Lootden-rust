@@ -478,6 +478,17 @@ server: main 757bab2 (before PR #17).
   network, and writes (only GETs are compared). PR #17 (wishlist prices, Discord, Home
   Assistant) wasn't on main yet: run again once it is.
 
+### Comparison rerun after PR #17 (2026-12-20)
+
+Same scratch copy and throwaway sign-ins; TS `origin/main` 5dae14d, Rust main 69999cd (with
+PR #17). **8,819 requests, 0 unexplained differences** (12 differ only in listed ways). Added
+to the admin list: `/api/wishlist/prices`, `/api/discord`, `/api/homeassistant`,
+`/api/homeassistant/pcs`; the kid also asks `/api/wishlist/prices`. All identical.
+
+The script on main didn't parse: server-library's library routes and this workstream's both
+declared `const LIBRARY_ROUTES`. This workstream's list is now `PLAY_ROUTES`. The comparison's
+work and build folders on ai-base were deleted afterwards (they held copies of the data).
+
 ## Workstream: Phase 2 UI
 
 Branch `phase-2` (ai-base, `C:\Code\lootden-rust`). Other workstreams run in their own worktrees
