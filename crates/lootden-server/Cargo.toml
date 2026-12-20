@@ -32,9 +32,10 @@ tokio-util = { version = "0.7", features = ["io"] }
 p256 = { version = "0.13", features = ["ecdsa", "pkcs8"] }
 rsa = { version = "0.9", default-features = false, features = ["std", "sha2"] }
 ed25519-dalek = { version = "2", default-features = false, features = ["std", "pkcs8", "alloc"] }
-reqwest = { workspace = true, features = ["rustls-tls"] }
+reqwest = { workspace = true, features = ["rustls-tls", "stream"] }
 md-5 = "0.10"
 flate2 = "1"
+crc32fast = "1"
 futures-util = "0.3"
 
 [dev-dependencies]

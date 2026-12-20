@@ -7,10 +7,14 @@
 
 pub mod archives;
 pub mod collate;
+pub mod emulation;
+pub mod licences;
 pub mod links;
 pub mod packages;
 pub mod platforms;
 pub mod raccoon;
+pub mod recomps;
+pub mod romcheck;
 
 use serde::{Deserialize, Serialize};
 

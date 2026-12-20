@@ -1,0 +1,48 @@
+[
+  {
+    "id": "zelda64recomp",
+    "name": "Zelda 64: Recompiled",
+    "game": "The Legend of Zelda: Majora's Mask",
+    "repo": "Zelda64Recomp/Zelda64Recomp",
+    "platform": "n64",
+    "titles": [
+      "majorasmask"
+    ],
+    "rom": {
+      "romId": "mm.n64.us.1.0",
+      "header": "ZELDA MAJORA'S MASK",
+      "country": "E",
+      "label": "the USA release of Majora's Mask (.z64, .n64 or .v64)"
+    },
+    "programs": [
+      "Zelda64Recompiled"
+    ],
+    "mods": {
+      "thunderstore": "zelda-64-recompiled",
+      "data": "Zelda64Recompiled",
+      "gamebanana": 21763,
+      "loader": "nrm"
+    },
+    "note": "Needs the USA ROM. Mods from Thunderstore install from the game's page; widescreen and high frame rates are in the game's own menu."
+  },
+  {
+    "id": "starfox64recomp",
+    "name": "Star Fox 64: Recompiled",
+    "game": "Star Fox 64",
+    "repo": "sonicdcer/Starfox64Recomp",
+    "platform": "n64",
+    "titles": [
+      "starfox64"
+    ],
+    "rom": {
+      "romId": "sf64.n64.us.1.1",
+      "header": "STARFOX64",
+      "country": "E",
+      "label": "the USA 1.1 release of Star Fox 64 (.z64, .n64 or .v64)"
+    },
+    "programs": [
+      "Starfox64Recompiled"
+    ],
+    "note": "Needs the USA 1.1 ROM (Lylat Wars and 1.0 aren't supported by the recomp)."
+  }
+]

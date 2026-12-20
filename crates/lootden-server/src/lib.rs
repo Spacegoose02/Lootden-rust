@@ -10,6 +10,8 @@ pub mod db;
 pub mod demo;
 pub mod disk;
 pub mod downloads;
+pub mod emulation;
+pub mod family_gate;
 pub mod files;
 pub mod http;
 pub mod images;
@@ -19,6 +21,7 @@ pub mod mfa;
 pub mod oidc;
 pub mod scanner;
 pub mod settings;
+pub mod settings_row;
 pub mod titles;
 mod user_routes;
 pub mod users;
@@ -74,6 +77,8 @@ pub struct AppState {
     pub metadata: Arc<metadata::MetadataService>,
     /// Imports in flight from the download clients and the downloads folder.
     pub downloads: Arc<downloads::DownloadManager>,
+    /// Emulation: recomp downloads, ROM check progress, arcade races.
+    pub emulation: Arc<emulation::Emulation>,
     /// One scan at a time; callers that arrive during a scan wait for the next one.
     scan_lock: Arc<tokio::sync::Mutex<()>>,
 }
@@ -87,8 +92,10 @@ impl AppState {
     /// Like [`Self::new`], with outgoing HTTP answered by `fetch` (tests use a fake).
     pub fn with_fetch(conn: Connection, config: &Config, fetch: metadata::http::SharedFetch) -> anyhow::Result<Self> {
         let live = settings::Live::load(&conn, config)?;
-        let meta = metadata::MetadataService::new(fetch, &live.get(), &config.data_dir);
+        let meta = metadata::MetadataService::new(fetch.clone(), &live.get(), &config.data_dir);
+        emulation::bios::refile(&conn);
         Ok(Self {
+            emulation: Arc::new(emulation::Emulation::new(config, fetch)),
             metadata: Arc::new(meta),
             downloads: Default::default(),
             settings: Arc::new(live),
@@ -184,6 +191,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(metadata::routes::routes())
         .merge(backups::routes())
         .merge(downloads::routes())
+        .merge(emulation::routes())
         .route("/api/games", get(list_games))
         .route("/api/games/{id}", get(get_game).patch(patch_game))
         .route("/api/games/{id}/package", put(put_package))
@@ -198,11 +206,19 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .route("/api/library/rescan", post(rescan))
         .route("/api/{*rest}", any(|| async { AppError::NotFound("Not found".into()) }))
         .with_state(state.clone());
+    let api = match emulation::ps2_site(&state) {
+        Some(site) => api.merge(site),
+        None => api,
+    };
     let api = match web_dir {
         Some(dir) => api.fallback_service(ServeDir::new(dir).fallback(ServeFile::new(dir.join("index.html")))),
         None => api,
     };
-    api.layer(middleware::from_fn_with_state(state, http::authenticate))
+    api.layer(middleware::from_fn_with_state(
+        state.clone(),
+        emulation::play_page_isolation,
+    ))
+    .layer(middleware::from_fn_with_state(state, http::authenticate))
 }
 
 async fn health(State(state): State<AppState>) -> Result<Json<Health>, AppError> {
@@ -269,7 +285,7 @@ impl AppState {
     }
 }
 
-fn game_not_found() -> AppError {
+pub(crate) fn game_not_found() -> AppError {
     AppError::NotFound("Game not found".into())
 }
 
