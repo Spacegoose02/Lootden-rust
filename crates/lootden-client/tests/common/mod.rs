@@ -64,3 +64,10 @@ pub fn seven(s: &SevenZip, args: &[&std::ffi::OsStr]) {
         .success();
     assert!(ok, "7-Zip failed");
 }
+
+/// Makes the first admin and answers a personal token for them (routes that need a person).
+pub async fn admin_token(url: &str) -> String {
+    let anon = lootden_client::Client::new(url);
+    anon.setup("dad", "password1").await.unwrap();
+    anon.login("dad", "password1", "test", None).await.unwrap().token
+}
