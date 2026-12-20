@@ -2183,12 +2183,20 @@ button.small,
 .wanted-line .found {
   display: flex;
   flex-direction: column;
+  align-self: stretch;
   min-width: 0;
+  max-width: 100%;
 }
 .wanted-line .found small {
+  overflow-wrap: anywhere;
+}
+/* Release names are long and often unbroken: wrap them inside the box and clamp to three lines; the full name is in the tooltip. */
+.wanted-line .found .found-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .good {
   color: var(--good);
@@ -5042,6 +5050,7 @@ html[data-lootden-frame] .lightbox {
 .launch-options { margin-top: 0.75rem; }
 .launch-options > summary { cursor: pointer; padding: 0.25rem 0; }
 .launch-options h4 { margin: 1rem 0 0.4rem; font-size: 0.95rem; }
+.launch-program .grow { flex: 1 1 18rem; min-width: 10rem; }
 .recomp-settings { margin-top: 0.75rem; }
 .recomp-settings > summary { cursor: pointer; padding: 0.25rem 0; }
 .recomp-settings label { display: block; margin: 0.4rem 0; }
@@ -5820,4 +5829,18 @@ html[data-lootden-frame] .lightbox {
 .detail-skeleton-cover {
   width: min(260px, 40vw);
   flex: none;
+}
+/* Wishlist entries whose game is already in the library: an accent outline and an "Open game" button. */
+.wish-card.owned {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent) inset;
+}
+.wish-body .wish-owned {
+  align-self: stretch;
+  text-align: center;
+}
+.badge.out-now {
+  border-color: var(--good);
+  color: var(--good);
+  font-weight: 700;
 }

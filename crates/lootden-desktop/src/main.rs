@@ -24,6 +24,11 @@ fn main() {
         lootden_ui::set_token(token);
     }
     lootden_ui::set_token_saver(save_token);
+    // Theme, layout and other device choices live in the same file as the sign-in.
+    lootden_ui::set_pref_store(lootden_ui::PrefStore {
+        get: load_pref,
+        set: save_pref,
+    });
     lootden_ui::set_native_renderer();
     // reqwest needs a Tokio runtime around the futures Dioxus polls.
     let rt = tokio::runtime::Builder::new_multi_thread()
@@ -64,33 +69,63 @@ fn saved_tokens() -> std::collections::BTreeMap<String, String> {
 
 /// Keeps (or with None, forgets) this server's token. Errors only cost a sign-in next start.
 fn save_token(token: Option<&str>) {
-    let (Some(file), Some(server)) = (token_file(), SERVER.get()) else {
-        return;
-    };
+    let Some(server) = SERVER.get() else { return };
+    let mut v = settings_json();
     let mut tokens = saved_tokens();
     match token {
         Some(t) => tokens.insert(server.clone(), t.to_string()),
         None => tokens.remove(server),
     };
+    v["tokens"] = serde_json::json!(tokens);
+    write_settings(&v);
+}
+
+/// The settings file as JSON (empty when missing or unreadable).
+fn settings_json() -> serde_json::Value {
+    token_file()
+        .and_then(|f| std::fs::read_to_string(f).ok())
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(|| serde_json::json!({}))
+}
+
+fn write_settings(v: &serde_json::Value) {
+    let Some(file) = token_file() else { return };
     if let Some(dir) = file.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let text = serde_json::json!({ "tokens": tokens }).to_string();
+    write_private(&file, &v.to_string());
+}
+
+/// A device choice (theme, layout...) the UI saved, under "prefs".
+fn load_pref(key: &str) -> Option<String> {
+    settings_json()["prefs"][key].as_str().map(String::from)
+}
+
+fn save_pref(key: &str, value: &str) {
+    let mut v = settings_json();
+    if !v["prefs"].is_object() {
+        v["prefs"] = serde_json::json!({});
+    }
+    v["prefs"][key] = value.into();
+    write_settings(&v);
+}
+
+/// Writes the settings file, readable by this user only on Unix (the token signs in as them).
+fn write_private(file: &std::path::Path, text: &str) {
     #[cfg(unix)]
     {
         use std::io::Write;
         use std::os::unix::fs::OpenOptionsExt;
-        // Readable by this user only: the token signs in as them.
         let _ = std::fs::OpenOptions::new()
             .write(true)
             .create(true)
             .truncate(true)
             .mode(0o600)
-            .open(&file)
+            .open(file)
             .and_then(|mut f| f.write_all(text.as_bytes()));
     }
     #[cfg(not(unix))]
-    let _ = std::fs::write(&file, text);
+    let _ = std::fs::write(file, text);
 }
 
 /// Fixes for what the native renderer draws differently from a browser.
@@ -107,7 +142,8 @@ fn App() -> Element {
     }
 }
 
-/// Turns controller d-pad and A/B presses into [`NavKey`]s. gilrs reads XInput /
+/// Turns controller presses into [`NavKey`]s: d-pad, A, B, Y, the bumpers (LB/RB: sections),
+/// the triggers (LT/RT: tabs), R3 (top) and the guide button (Home), as the web app maps them. gilrs reads XInput /
 /// Windows.Gaming.Input on Windows and evdev on Linux, on its own thread.
 #[component]
 fn Gamepad() -> Element {
@@ -128,6 +164,13 @@ fn Gamepad() -> Element {
                         EventType::ButtonPressed(Button::DPadDown, _) => NavKey::Down,
                         EventType::ButtonPressed(Button::South, _) => NavKey::Select,
                         EventType::ButtonPressed(Button::East, _) => NavKey::Back,
+                        EventType::ButtonPressed(Button::North, _) => NavKey::SwitchZone,
+                        EventType::ButtonPressed(Button::LeftTrigger, _) => NavKey::PrevSection,
+                        EventType::ButtonPressed(Button::RightTrigger, _) => NavKey::NextSection,
+                        EventType::ButtonPressed(Button::LeftTrigger2, _) => NavKey::PrevTab,
+                        EventType::ButtonPressed(Button::RightTrigger2, _) => NavKey::NextTab,
+                        EventType::ButtonPressed(Button::RightThumb, _) => NavKey::Top,
+                        EventType::ButtonPressed(Button::Mode, _) => NavKey::Home,
                         _ => continue,
                     };
                     if tx.unbounded_send(key).is_err() {
