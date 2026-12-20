@@ -265,10 +265,28 @@ commit. The TS app was read from Spacegoose02/lootden `origin/main` at 5957aa6.
   live events yet, so they don't. `sync_all` runs from main.rs 10 minutes after start, then every
   12 hours, as the TS index.ts does.
 
-**Next:** milestone 3, part 3, now that workstream B's wishlist, presence and alerts are on
-main: wishlist prices (`/api/wishlist/prices*`, `/api/wishlist/:id/target`), Home
-Assistant/MQTT, power, Discord, `/api/alerts`, the save-failed alert through `alerts.rs`, and
-the remaining extras.ts routes.
+### Milestone 3, part 3a (alerts, journal, update checks, mods): done
+
+- `src/extras.rs`: `/api/alerts`, `/read`, `/test` (Apprise), the journal (`/api/games/:id/journal`,
+  entries; store games as `store:<addon>:<id>`), `/api/backlog`, `/api/backlog/roulette`,
+  `/api/stats/library`. Port of `users/journal.ts` and those parts of `routes/extras.ts`.
+- Saves: a failed backup now sends the "saveFailed" alert (`state.notify`).
+- `src/news.rs`: Steam's news feed (`GameUpdates::for_steam_app`, 3-hour cache at
+  `AppState::news`, `steam_markup_to_text`). Workstream D reuses it for `/api/games/:id/updates`.
+- `src/versions.rs`: the update check (`news/version-check.ts`): itch.io upload notes, GOG's
+  installer version, Steam patch notes; `/api/updates`, `GET`/`POST /api/games/:id/version`;
+  "updates" alert when a game newly falls behind; daily pass from main.rs (10 minutes after
+  start, then every 24 hours). Home's "Updates available" row is back for admins.
+- `src/nexus.rs`: NexusMods trending mods and the key test (`news/nexus.ts`).
+- Tests: `tests/extras.rs`, `tests/versions.rs`, `tests/nexus.rs`, unit tests in each module.
+- Known gap: the journal's onStatus hook (posting "finished" to chat and Discord when a game
+  becomes done or completed) waits for the chat/Discord port.
+- Split agreed with workstream D: D takes virus scans (`/api/scans*`, the import hold) and
+  time to beat; C keeps the rest of extras.ts and integrations.ts.
+
+**Next:** milestone 3, part 3b: integrations.ts (wishlist prices through ITAD
+`/api/wishlist/prices*` and `/api/wishlist/:id/target`, Home Assistant/MQTT and power,
+Discord), then the journal's "finished" hook.
 
 ## Workstream: Phase 2 UI
 

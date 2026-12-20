@@ -257,9 +257,9 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 
 ### extras.ts
 
-- [ ] `GET /api/alerts`
-- [ ] `POST /api/alerts/read`
-- [ ] `POST /api/alerts/test`
+- [x] `GET /api/alerts`
+- [x] `POST /api/alerts/read`
+- [x] `POST /api/alerts/test`
 - [ ] `GET /api/scans`
 - [ ] `POST /api/scans/:id`
 - [ ] `POST /api/scans/test`
@@ -268,19 +268,19 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `POST /api/wishlist/:id/search`
 - [x] `POST /api/wishlist/:id/grab`
 - [x] `PUT /api/wishlist/steam/auto`
-- [ ] `GET /api/updates`
-- [ ] `GET /api/games/:id/version` (the daily store version check behind `storeVersion`; until it is ported, `storeVersion` only changes when the TS server writes `game_updates`)
-- [ ] `POST /api/games/:id/version`
-- [ ] `GET /api/games/:id/journal`
-- [ ] `PUT /api/games/:id/journal`
-- [ ] `POST /api/games/:id/journal/entries`
-- [ ] `DELETE /api/journal/entries/:id`
-- [ ] `GET /api/backlog`
-- [ ] `GET /api/backlog/roulette`
+- [x] `GET /api/updates`
+- [x] `GET /api/games/:id/version` (the daily store version check behind `storeVersion`: `versions.rs`, GOG, itch.io and Steam patch notes)
+- [x] `POST /api/games/:id/version`
+- [x] `GET /api/games/:id/journal`
+- [x] `PUT /api/games/:id/journal`
+- [x] `POST /api/games/:id/journal/entries`
+- [x] `DELETE /api/journal/entries/:id`
+- [x] `GET /api/backlog`
+- [x] `GET /api/backlog/roulette`
 - [ ] `GET /api/games/:id/time-to-beat`
-- [ ] `GET /api/games/:id/mods`
-- [ ] `POST /api/mods/test`
-- [ ] `GET /api/stats/library`
+- [x] `GET /api/games/:id/mods`
+- [x] `POST /api/mods/test`
+- [x] `GET /api/stats/library`
 
 ### family.ts
 
