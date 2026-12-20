@@ -242,16 +242,55 @@ Done in milestone 5 (sign-in screen):
 - dx's index.html imports the Inter font from Google Fonts, which the CSP blocks (harmless:
   styles.css has its own font stack).
 
-**To check on Underwood-51 (GPU, native app)** — not run here:
+**Checked on Underwood-51 (GPU, native app), 2026-12-20: all pass** after the fixes below.
+Release build, `lootden-server --demo` on a fresh data folder (port 8099), window 1400×900,
+input sent as real Windows key and mouse events. Screenshots in [phase-1/](phase-1/)
+(`desktop-*.png`).
 
-1. Typing in the username, password and code `input`s works in Blitz (focus by click, text
-   entry, Backspace, Enter submits the form). The root `onkeydown` navigation isn't mounted on
-   the sign-in page, so Backspace shouldn't act as Back there.
-2. The raccoon `BrandLogo` draws (inline SVG through `dangerous_inner_html`, colours from CSS
-   variables in `style` attributes; may need fixed colours in native.css if Blitz ignores var()).
-3. Sign in, quit, start again: it stays signed in (desktop.json), and Sign out returns to the
-   sign-in page. With two-step sign-in, the code field appears after the password.
-4. The `.login` page layout (centred panel, background) in Blitz.
+- First-run "Create the admin account" ([desktop-first-run-setup.png](phase-1/desktop-first-run-setup.png)):
+  username autofocused; typing, Backspace, Tab to the password, Enter submits
+  ([desktop-setup-typed.png](phase-1/desktop-setup-typed.png)) and lands in the library.
+- Sign out returns to the sign-in page and removes the server's entry from
+  `%APPDATA%\LootDen\desktop.json`. A wrong password shows "Wrong username or password"; the
+  right one signs in, by Enter or by clicking Sign in.
+- Two-step: with an authenticator turned on, the password leads to the Code step
+  ([desktop-two-step-code.png](phase-1/desktop-two-step-code.png)); a wrong code shows "That
+  code isn't right", the right one signs in.
+- "Sign in with a code" ([desktop-pairing-code.png](phase-1/desktop-pairing-code.png)): a
+  pairing code from `POST /api/auth/pair` signs in and the token is saved.
+- Closing and reopening the app stays signed in (token in desktop.json).
+- Server stopped: "Can't reach LootDen" with the error and address
+  ([desktop-cant-reach.png](phase-1/desktop-cant-reach.png)); after starting the server, Try
+  again goes to the library.
+- The raccoon logo draws, the `.login` panel is centred on the page background.
+- Library grid and keys re-checked after sign-in ([desktop-library-signed-in.png](phase-1/desktop-library-signed-in.png),
+  [desktop-library-keyboard.png](phase-1/desktop-library-keyboard.png), [desktop-game-page.png](phase-1/desktop-game-page.png)):
+  arrows, Enter, Esc work. **The controller was not re-tested** (no one at the PC); its code
+  path (gilrs → `Nav::press`) is unchanged since the owner's test.
+- Minimising and restoring the window no longer crashes the app (patch below).
+
+Fixed for this (desktop only; the web page is unchanged):
+
+- **Password shown in the clear**: Blitz 0.2 ignores `type="password"`. On the native renderer
+  (`lootden_ui::set_native_renderer()`, called by the desktop) the field's text is drawn
+  transparent with a span of bullets over it (`.masked-field` in native.css). Swapping the value
+  for bullets would move the caret to the start on every key.
+- **Enter / Sign in did nothing**: Blitz sends no `submit` event, so on the native renderer the
+  button's click and Enter in any field call the same submit code (guarded against double
+  submits by `busy`). The web keeps the browser's form submission.
+- **Black logo**: inline SVG in Blitz is drawn as its own document and doesn't see the page's CSS
+  variables, so the native renderer gets the default (Wavelength) theme's colours written in.
+  When themes come (Phase 2) the desktop logo needs the theme's colours passed in.
+- **Window title** "Dioxus App" → "LootDen" (`WindowAttributes` in the desktop `main`).
+- **Crash on minimise** ("failed to get surface texture: Outdated"): `wgpu_context` 0.1.2
+  `expect`ed a surface texture; a minimised (0×0) window makes the surface Outdated on Windows.
+  `patches/wgpu_context` is that crate with the frame skipped instead (`[patch.crates-io]` in
+  the workspace Cargo.toml; see patches/README.md for when to drop it).
+
+Small things left: the masked password's caret sits a little right of the bullets (it follows
+the transparent real text, which is wider); the "Can't reach" panel shows reqwest's technical
+error text; the thin stray lines Blitz draws (see Known problems) also show under the heading
+and labels of the sign-in panel.
 
 Done in milestone 4 (settings):
 
@@ -485,7 +524,8 @@ Blitz 0.2 CSS found unsupported or different so far (write desktop CSS to avoid 
 `filter` (blur, brightness), `mask-image`, `transform` on positioned layers (translate),
 `position: fixed` + `z-index: -1` backgrounds, `::after` on the art layer did not paint, `top`
 offsets on that layer land lower than in a browser, `onmouseenter` does not fire, and `onresize`
-is never sent (nor `onmounted` data). `document::Style` sheets go to `<head>` later than a `<style>` in the body, so
+is never sent (nor `onmounted` data); `type="password"` is drawn in the clear, forms send no
+`submit` event, and inline SVG doesn't see the page's CSS variables. `document::Style` sheets go to `<head>` later than a `<style>` in the body, so
 cascade order differs from the browser (use specificity, e.g. `#main ...`, to win).
 
 ### Recommendation (before the GPU test)
@@ -526,7 +566,7 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
 
 ## Next steps (in order)
 
-0. On Underwood-51: the native sign-in checks listed under milestone 5. On ai-base: port the
+0. (Done 2026-12-20: the native sign-in checks under milestone 5.) On ai-base: port the
    file-host Download Manager and the store version check (`/api/games/:id/version`, then drop
    its `KNOWN` entry); then the rest of PARITY.md. Rerun the real-data comparison (milestone 12)
    after each ported area and add its routes to the script's lists. A copy of (part of) the real

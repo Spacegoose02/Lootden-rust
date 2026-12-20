@@ -34,7 +34,7 @@ this file tracks phases.
 
 ## Phase 2. UI core (6 to 8 weeks)
 
-- [~] Sign-in, Home, Library (grid, cover wall, list, filters), game page, Settings (sign-in page done in Phase 1: setup, password, two-step code, pairing code, sign out; passkey and SSO buttons come with those milestones)
+- [~] Sign-in, Home, Library (grid, cover wall, list, filters), game page, Settings (sign-in page done in Phase 1: setup, password, two-step code, pairing code, sign out; passkey and SSO buttons come with those milestones; checked in the native desktop app on Underwood-51 on 2026-12-20)
 - [ ] Router with real URLs (dioxus-router) on web; history on desktop
 - [ ] Themes: all 50 from packages/web, with the theme picker
 - [ ] Controller navigation (spatial focus, scrolling into view) shared by web and desktop
