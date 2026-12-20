@@ -4154,6 +4154,7 @@ dependencies = [
  "anyhow",
  "clap",
  "lootden-client",
+ "lootden-shared",
  "serde_json",
  "tokio",
 ]
@@ -4163,14 +4164,19 @@ name = "lootden-client"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "fs4",
+ "futures-util",
  "gethostname",
+ "hmac",
+ "jiff",
  "lootden-server",
  "lootden-shared",
  "reqwest",
  "serde",
  "serde_json",
  "sha1",
+ "sha2",
  "tempfile",
  "thiserror 2.0.21",
  "time",

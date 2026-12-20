@@ -13,7 +13,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 - [x] Scans and watches a games folder, one folder or archive per game.
 - [x] Pulls covers, descriptions, genres, age ratings and controller support from IGDB, RAWG, Steam, PCGamingWiki and SteamGridDB, and for console games ScreenScra...
 - [~] Installers and disc images: Inno Setup installers (most GOG games) are installed on the server while a download is imported.
-- [ ] Updates and DLC are kept on their own page and applied over an installed game with a backup, so they can be undone.
+- [~] Updates and DLC are kept on their own page and applied over an installed game with a backup, so they can be undone. _(Rust: client side in `engine::updates`, `lootden apply/undo-update`; no page yet.)_
 - [ ] Time to beat from HowLongToBeat, with IGDB's times as the fallback.
 - [ ] ProtonDB and Steam Deck badges on Steam games' pages.
 - [ ] Manuals: PDFs that come with a game show as "Read the manual" on its page and open full screen (B closes them).
@@ -36,13 +36,13 @@ in on its own sign-in page (first-run setup, password, two-step code, pairing co
 token between starts and signs out, checked on Underwood-51. None of the features below exist
 yet; the renderer verdict and its limits are in HANDOFF.md._
 
-- [~] Desktop app for Windows and Linux: download with resume, unpack zip/7z/rar, delete the archives, play, track play time, uninstall. _(Rust: client engine downloads with resume, unpacks, deletes archives and uninstalls (`lootden-client::engine`, `lootden install/uninstall`); play and the desktop pages still to come.)_
+- [~] Desktop app for Windows and Linux: download with resume, unpack zip/7z/rar, delete the archives, play, track play time, uninstall. _(Rust: client engine downloads with resume, unpacks, deletes archives and uninstalls (`lootden-client::engine`, `lootden install/uninstall`); `lootden play` launches, records play time and keeps to play time limits; the desktop pages still to come.)_
 - [~] Download queue, speed limit and overnight downloads (desktop app, Profile, This computer): downloads run one at a time (or two or three), can be moved to the... _(Rust: `engine::queue` and `engine::throttle` with the TS tests; not wired to a page yet.)_
-- [ ] Copy games between PCs at home: when another PC in the house has a game installed (at the library's version) and was last signed in by an admin or by you, th...
+- [~] Copy games between PCs at home: when another PC in the house has a game installed (at the library's version) and was last signed in by an admin or by you, th... _(Rust: client side in `engine::peer` with peer.test.ts ported; the server's presence and peer-source routes are not ported yet.)_
 - [~] Verify files and Repair: a game's page checks every file against the list made when it was installed, and downloads only the missing or damaged ones again. _(Rust: `engine::verify`, `lootden verify [--repair]`, TS tests ported; no page yet.)_
 - [ ] Windows games on Linux: the app downloads Proton-GE from GitHub (checked against its SHA-512) and starts each Windows game through Proton or Wine with its ow...
 - [ ] Add to Steam: puts the PC's LootDen games in Steam as non-Steam games with their covers, so they show in Big Picture and the Steam Deck's Game Mode.
-- [ ] Launch options (desktop app, per PC): extra ways to start a game, such as SMAPI for Stardew Valley or a mod launcher that has to wait for GTA V to load first...
+- [~] Launch options (desktop app, per PC): extra ways to start a game, such as SMAPI for Stardew Valley or a mod launcher that has to wait for GTA V to load first... _(Rust: `lootden-shared::launch` and `engine::launchactions` with the TS tests; no page yet.)_
 - [ ] Discord status, launch splash and pause: show what you're playing on Discord, cover the screen with the game's art while it loads (handheld mode or always), ...
 - [ ] Philips Hue Sync while you play (Windows): LootDen opens the Hue Sync PC app when a game starts and closes it when the last game closes, so the lights sync o...
 - [ ] Screenshots on this PC: a game's Steam and Xbox Game Bar screenshots show on its page in the app, one click from the family wall.
@@ -50,7 +50,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 ### Android, command line and Playnite
 
 - [ ] Android app for handhelds like the Retroid Pocket: installs console games and plays them in RetroArch or standalone emulators, RetroArch saves shared with yo...
-- [~] `lootden` command-line client and a Playnite plugin. _(Rust CLI: login, whoami, list, info, install, installed, verify, uninstall, drives, config; play, saves and updates to come; no Playnite plugin.)_
+- [~] `lootden` command-line client and a Playnite plugin. _(Rust CLI: login, whoami, list, info, install, installed, verify, uninstall, play, saves, backup, restore, updates, apply, undo-update, drives, config; emulators to come; no Playnite plugin.)_
 
 ### Emulation
 

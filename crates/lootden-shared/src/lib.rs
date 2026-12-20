@@ -8,10 +8,12 @@
 pub mod addons;
 pub mod archives;
 pub mod collate;
+pub mod dlc;
 pub mod emulation;
 pub mod family;
 pub mod gameinfo;
 pub mod integrations;
+pub mod launch;
 pub mod licences;
 pub mod links;
 pub mod organize;
