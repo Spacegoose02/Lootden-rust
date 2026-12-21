@@ -466,3 +466,17 @@ pub(crate) fn set_pc_key(key: &str) {
         write_settings(&v);
     }
 }
+
+/// Linux: the runner chosen for a Windows game (`wine` or a Proton build), kept per game.
+pub(crate) fn runner_for(game_id: &str) -> Option<String> {
+    settings_json()["runners"][game_id].as_str().map(String::from)
+}
+
+pub(crate) fn set_runner(game_id: &str, runner: &str) {
+    let mut v = settings_json();
+    if !v["runners"].is_object() {
+        v["runners"] = serde_json::json!({});
+    }
+    v["runners"][game_id] = runner.into();
+    write_settings(&v);
+}

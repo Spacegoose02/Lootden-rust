@@ -24,6 +24,20 @@ serde_json.workspace = true
 # The same winit as dioxus-native's, for the full-screen window in handheld mode.
 winit = "0.30"
 
+# `cargo deb -p lootden-desktop` (desktop-release.yml): the Linux package.
+[package.metadata.deb]
+name = "lootden-native"
+maintainer = "LootDen"
+copyright = "LootDen contributors"
+extended-description = "The LootDen desktop app: install, play and keep games from your household's LootDen server."
+section = "games"
+depends = "$auto"
+assets = [
+    ["target/release/lootden-desktop", "usr/bin/lootden-native", "755"],
+    ["../../packaging/linux/lootden-native.desktop", "usr/share/applications/", "644"],
+    ["../lootden-server/assets/pwa/icon-512.png", "usr/share/icons/hicolor/512x512/apps/lootden-native.png", "644"],
+]
+
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
 mslnk = "0.1"

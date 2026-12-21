@@ -28,6 +28,8 @@ pub struct LocalGame {
     /// Downloaded, but still an installer or disc image that has to be run once.
     pub needs_setup: bool,
     pub executable: Option<String>,
+    /// Linux: what starts this Windows game ("wine" or a Proton build), when chosen.
+    pub runner: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,6 +118,13 @@ pub enum LocalCommand {
     RestartToUpdate,
     /// Full screen with big controls (a TV or a handheld PC); the app restarts.
     SetHandheld(bool),
+    /// Linux: start this Windows game with Wine or a Proton build.
+    SetRunner {
+        game_id: String,
+        runner: String,
+    },
+    /// Linux: download the newest Proton-GE build.
+    GetProton,
 }
 
 /// What the desktop app tells the UI.
@@ -150,6 +159,9 @@ pub struct AppState {
     pub start_with_windows: bool,
     /// Full screen with big controls.
     pub handheld: bool,
+    /// Linux: Windows games need Wine or Proton; the Proton builds installed for LootDen.
+    pub linux: bool,
+    pub runners: Vec<String>,
     /// A newer build: its version, and whether it's downloaded and ready.
     pub update: Option<(String, bool)>,
     /// What the last update check said.
@@ -460,6 +472,9 @@ pub fn LocalPanel(game: GameDetail) -> Element {
                 code { "{g.dir}" }
                 if let Some(v) = &g.version { " · v{v}" }
             }
+            if local.app.read().linux && g.platform == "pc" {
+                RunnerChoice { game: g.clone() }
+            }
             if let Some(j) = job.clone() { JobProgress { job: j } }
             if let Some(n) = notice.clone() {
                 p { class: if n.error { "error small" } else { "muted small" },
@@ -611,6 +626,39 @@ fn AppUpdateLine() -> Element {
         div { class: "local-notice",
             span { class: "small", "LootDen {v} is ready." }
             button { class: "secondary small", onclick: move |_| local.send(LocalCommand::RestartToUpdate), "Restart to update" }
+        }
+    }
+}
+
+/// Linux: what starts a Windows game (TS LinuxSteam.tsx `GameRunner`): Wine, or a Proton build
+/// LootDen downloaded (Proton-GE), each game in its own prefix.
+#[component]
+fn RunnerChoice(game: LocalGame) -> Element {
+    let Some(local) = use_local() else { return rsx! {} };
+    let runners = local.app.read().runners.clone();
+    let chosen = game
+        .runner
+        .clone()
+        .or_else(|| runners.first().cloned())
+        .unwrap_or_else(|| "wine".into());
+    let options: Vec<(String, String)> = runners
+        .iter()
+        .map(|r| (r.clone(), r.clone()))
+        .chain(std::iter::once(("wine".to_string(), "Wine".to_string())))
+        .collect();
+    let id = game.game_id.clone();
+    rsx! {
+        div { class: "inline small",
+            "Runs with "
+            crate::Select {
+                aria_label: "Runs with",
+                value: chosen,
+                options,
+                onchange: move |runner: String| local.send(LocalCommand::SetRunner { game_id: id.clone(), runner }),
+            }
+            if runners.is_empty() {
+                button { class: "secondary small", onclick: move |_| local.send(LocalCommand::GetProton), "Get Proton-GE" }
+            }
         }
     }
 }

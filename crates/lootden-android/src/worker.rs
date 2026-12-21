@@ -97,6 +97,7 @@ fn local_game(g: &Installed) -> LocalGame {
         version: g.version.clone(),
         needs_setup: false,
         executable: Some(g.rom.clone()),
+        runner: None,
     }
 }
 
@@ -229,7 +230,10 @@ impl Worker {
                     let w = self.clone();
                     tokio::spawn(async move { w.install_update().await });
                 }
-                LocalCommand::StartWithWindows(_) | LocalCommand::SetHandheld(_) => {}
+                LocalCommand::StartWithWindows(_)
+                | LocalCommand::SetHandheld(_)
+                | LocalCommand::SetRunner { .. }
+                | LocalCommand::GetProton => {}
             }
         }
     }

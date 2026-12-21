@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=LootDen
+Comment=Your household's game library
+Exec=lootden-native %u
+Icon=lootden-native
+Terminal=false
+Categories=Game;
+MimeType=x-scheme-handler/lootden;x-scheme-handler/gamemanager;
