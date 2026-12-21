@@ -69,7 +69,8 @@ this file tracks phases.
 - [x] Step 3: Settings (install folder, emulators, BIOS, change server) and RetroArch saves
 - [x] Step 4a: PS3 licences and packages, heartbeat (Playing now, parents' messages, Send to handheld)
 - [x] Step 4b: Android games (APKs), On this handheld
-- [ ] Step 5: offline library, app updates, built-in browser, PS2 player
+- [x] Step 5a: app updates from the server
+- [ ] Step 5b: offline library, built-in browser, PS2 player
 
 ## Switch-over
 

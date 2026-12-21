@@ -18,7 +18,7 @@ use crate::android;
 use crate::app::{save_settings, with_settings};
 use crate::emulators::{self, Device};
 use crate::install::{self, Installed, Library, Progress};
-use crate::{apk, presence, ps3, saves};
+use crate::{apk, presence, ps3, saves, update};
 
 /// Moonlight and its forks, for streaming PC games from a PC with Sunshine.
 const MOONLIGHT: &[&str] = &[
@@ -45,6 +45,7 @@ pub fn start(rt: &tokio::runtime::Handle, server: String, files: PathBuf) {
         let w = Worker {
             server,
             library: Arc::new(Library::new(&files)),
+            files,
             tx,
             state: Arc::new(Mutex::new(State::default())),
         };
@@ -58,6 +59,10 @@ struct State {
     cancels: HashMap<String, Signal>,
     /// The game started from LootDen.
     session: Option<Session>,
+    /// The app's version and update, for Settings, This PC and the dock.
+    app: AppState,
+    /// A downloaded newer APK of the app.
+    update_apk: Option<PathBuf>,
 }
 
 /// A RetroArch game's ROM and its save files' times before playing.
@@ -77,6 +82,8 @@ struct Session {
 struct Worker {
     server: String,
     library: Arc<Library>,
+    /// The app's private files folder.
+    files: PathBuf,
     tx: UnboundedSender<LocalUpdate>,
     state: Arc<Mutex<State>>,
 }
@@ -161,11 +168,15 @@ impl Worker {
     }
 
     async fn run(self, mut rx: UnboundedReceiver<LocalCommand>) {
-        self.send(LocalUpdate::App(AppState {
+        self.state().app = AppState {
             version: android::version_name(),
             installed: true,
             ..Default::default()
-        }));
+        };
+        self.publish_app();
+        // At start-up: a newer APK on the server is downloaded, ready to install.
+        let w = self.clone();
+        tokio::spawn(async move { w.check_update(false).await });
         // The heartbeat: Playing now, this handheld on the PCs page, messages from parents.
         let w = self.clone();
         tokio::spawn(async move {
@@ -210,7 +221,15 @@ impl Worker {
                 LocalCommand::RunSetup(id) | LocalCommand::Apply(id) => {
                     self.notice(Some(&id), "That's for PC games, on a PC's LootDen app.", true)
                 }
-                LocalCommand::StartWithWindows(_) | LocalCommand::CheckForUpdate | LocalCommand::RestartToUpdate => {}
+                LocalCommand::CheckForUpdate => {
+                    let w = self.clone();
+                    tokio::spawn(async move { w.check_update(true).await });
+                }
+                LocalCommand::RestartToUpdate => {
+                    let w = self.clone();
+                    tokio::spawn(async move { w.install_update().await });
+                }
+                LocalCommand::StartWithWindows(_) => {}
             }
         }
     }
@@ -478,6 +497,75 @@ impl Worker {
                 Ok(None) => {}
                 Err(e) => self.notice(Some(&id), format!("Couldn't back up the save: {e}"), true),
             }
+        }
+    }
+
+    fn publish_app(&self) {
+        let app = self.state().app.clone();
+        self.send(LocalUpdate::App(app));
+    }
+
+    fn app_note(&self, note: impl Into<String>) {
+        self.state().app.update_note = Some(note.into());
+        self.publish_app();
+    }
+
+    /// Looks on the server for a newer APK of the app and downloads it. `manual`: the player
+    /// pressed Check, so "up to date" and problems are worth saying.
+    async fn check_update(&self, manual: bool) {
+        if self.state().app.update.as_ref().is_some_and(|(_, ready)| *ready) {
+            return self.publish_app();
+        }
+        let client = self.client();
+        let current = self.state().app.version.clone();
+        match update::check(&client, &current).await {
+            Ok(None) => {
+                if manual {
+                    self.app_note("LootDen is up to date.");
+                }
+            }
+            Ok(Some(a)) => {
+                self.state().app.update = Some((a.version.clone(), false));
+                self.publish_app();
+                match update::download(&client, &a, &self.files).await {
+                    Ok(apk) => {
+                        {
+                            let mut s = self.state();
+                            s.app.update = Some((a.version.clone(), true));
+                            s.update_apk = Some(apk);
+                        }
+                        self.app_note(format!("LootDen {} is ready: install it to update.", a.version));
+                    }
+                    Err(e) => {
+                        self.state().app.update = None;
+                        self.app_note(format!("Couldn't download LootDen {}: {e}", a.version));
+                    }
+                }
+            }
+            Err(e) => {
+                if manual {
+                    self.app_note(format!("Couldn't check for updates: {e}"));
+                }
+            }
+        }
+    }
+
+    /// Hands the downloaded APK to Android's installer, which asks the player and then
+    /// restarts the app as the new version.
+    async fn install_update(&self) {
+        let Some(apk) = self.state().update_apk.clone() else {
+            return;
+        };
+        if self.state().session.is_some() {
+            return self.notice(None, "Close the game first, then install the update.", true);
+        }
+        if !android::can_install_apks() {
+            return self.app_note(
+                "Allow LootDen to install apps (\"Install unknown apps\"), then press Install update again.",
+            );
+        }
+        if let Err(e) = android::install_apks(update::APP_ID, &[apk]).await {
+            self.app_note(format!("Couldn't update: {e}"));
         }
     }
 

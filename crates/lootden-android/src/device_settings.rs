@@ -27,6 +27,7 @@ pub fn DeviceSettings() -> Element {
         GamesCard {}
         EmulatorsCard {}
         BiosCard {}
+        UpdatesCard {}
         ServerCard {}
     }
 }
@@ -193,6 +194,33 @@ fn BiosCard() -> Element {
                         p { class: "muted small", "{n}" }
                     }
                 },
+            }
+        }
+    }
+}
+
+/// The app's version and updates (APKs from the server's Get the app page).
+#[component]
+fn UpdatesCard() -> Element {
+    let Some(local) = use_local() else { return rsx! {} };
+    let app = local.app.read().clone();
+    rsx! {
+        Card { title: "App updates",
+            p { "LootDen {app.version}" }
+            match &app.update {
+                Some((v, true)) => rsx! {
+                    p { "LootDen {v} is downloaded." }
+                    button { class: "primary", onclick: move |_| local.send(LocalCommand::RestartToUpdate), "Install update" }
+                },
+                Some((v, false)) => rsx! {
+                    p { class: "muted", "Downloading LootDen {v}…" }
+                },
+                None => rsx! {
+                    button { class: "secondary", onclick: move |_| local.send(LocalCommand::CheckForUpdate), "Check for app updates" }
+                },
+            }
+            if let Some(n) = &app.update_note {
+                p { class: "muted small", "{n}" }
             }
         }
     }
