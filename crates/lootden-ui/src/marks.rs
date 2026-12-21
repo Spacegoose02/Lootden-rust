@@ -327,35 +327,39 @@ pub fn BulkBar(keys: Vec<String>, on_clear: EventHandler<()>) -> Element {
                     "− Tag"
                 }
             }
-            select {
+            crate::Select {
                 aria_label: "Set status",
                 disabled: b,
-                onchange: move |e| {
-                    let v = e.value();
+                value: String::new(),
+                options: std::iter::once((String::new(), "Set status…".to_string()))
+                    .chain(BACKLOG.iter().map(|(s, label)| (s.to_string(), label.to_string())))
+                    .chain(std::iter::once(("none".to_string(), "No status".to_string())))
+                    .collect::<Vec<_>>(),
+                onchange: move |v: String| {
                     if !v.is_empty() {
                         let status = if v == "none" { Value::Null } else { json!(v) };
                         run.call((json!({ "status": status }), "Status set".into()));
                     }
                 },
-                option { value: "", selected: true, "Set status…" }
-                for (s , label) in BACKLOG {
-                    option { key: "{s}", value: "{s}", "{label}" }
-                }
-                option { value: "none", "No status" }
             }
             if !shelves.is_empty() {
-                select {
+                crate::Select {
                     aria_label: "Add to shelf",
                     disabled: b,
-                    onchange: move |e| {
-                        if let Ok(id) = e.value().parse::<i64>() {
+                    value: String::new(),
+                    options: std::iter::once((String::new(), "Add to shelf…".to_string()))
+                        .chain(shelves.iter().map(|s| {
+                            (
+                                s["id"].to_string(),
+                                format!("{} {}", s["emoji"].as_str().unwrap_or_default(), s["name"].as_str().unwrap_or_default()),
+                            )
+                        }))
+                        .collect::<Vec<_>>(),
+                    onchange: move |v: String| {
+                        if let Ok(id) = v.parse::<i64>() {
                             run.call((json!({ "shelfId": id }), "Added to the shelf".into()));
                         }
                     },
-                    option { value: "", selected: true, "Add to shelf…" }
-                    for s in shelves {
-                        option { key: "{s[\"id\"]}", value: "{s[\"id\"]}", "{s[\"emoji\"].as_str().unwrap_or_default()} {s[\"name\"].as_str().unwrap_or_default()}" }
-                    }
                 }
             }
             button { class: "ghost small", onclick: move |_| on_clear.call(()), "Done" }

@@ -11,6 +11,7 @@ use dioxus::prelude::*;
 use futures_util::StreamExt;
 use lootden_ui::{LootDen, Nav, NavKey};
 
+mod first_run;
 mod links;
 mod local;
 mod setup;
@@ -70,8 +71,20 @@ fn main() {
         .find(|a| a.starts_with("http://") || a.starts_with("https://"))
         .cloned()
         .or_else(|| std::env::var("LOOTDEN_SERVER").ok())
-        .or_else(|| settings_json()["server"].as_str().map(String::from))
-        .unwrap_or_else(|| "http://localhost:8080".into());
+        .or_else(|| settings_json()["server"].as_str().map(String::from));
+    // A fresh install that wasn't told its server asks for it first.
+    let Some(server) = server else {
+        let window = dioxus_native::WindowAttributes::default()
+            .with_title("LootDen")
+            .with_inner_size(dioxus_native::LogicalSize::new(720.0, 520.0));
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+        let _guard = rt.enter();
+        dioxus_native::launch_cfg(first_run::FirstRun, vec![], vec![Box::new(window)]);
+        return;
+    };
     let mut v = settings_json();
     if v["server"].as_str() != Some(server.as_str()) {
         v["server"] = server.clone().into();
