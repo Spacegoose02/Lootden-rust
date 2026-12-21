@@ -233,6 +233,29 @@ drop-down's list isn't reachable with the d-pad yet (A opens it; the list's opti
 buttons, so the d-pad can reach them once it's open, but B doesn't close it). Not yet tried
 with the real controller.
 
+## Workstream: Android app (branch `android-*`, plan in [ANDROID.md](ANDROID.md))
+
+The TS Kotlin app is ported as `crates/lootden-android`: the shared Dioxus UI in Android's
+WebView (Dioxus mobile, wry), with `lootden-client`'s engine behind it, built into an APK by
+`scripts/build-android.sh` (dioxus-cli 0.7.10, then Gradle) and in CI (job "Android app (APK)").
+
+### Step 1 (2026-12-21): the app shell
+
+- `lootden-android` crate: a lib (settings, address checks; builds and is tested on every
+  platform) and a bin that runs only on Android. `src/settings.rs` keeps the server, a token per
+  server and the UI's device choices in `files/lootden.json`; `src/app.rs` shows a connect
+  screen (checked against `/api/health` like the TS connect page), then `lootden_ui::LootDen`
+  with the native navigation model and the WebView's width for the grid; `src/android.rs` is
+  the JNI helper (files folder, version, toasts).
+- `android/`: the manifest (landscape, no system bars, cleartext to the LAN server),
+  `MainActivity.kt` (WebView setup, controller buttons to keys, calls for Rust), and the app
+  module's `build.gradle.kts` (version code from Cargo.toml, signing from
+  `LOOTDEN_ANDROID_KEYSTORE*` env vars, minify off so JNI names survive).
+- Checked: `cargo clippy -p lootden-android --target aarch64-linux-android -D warnings` and the
+  settings tests; the APK is built by CI. Not run on a device yet.
+- Next: step 2 in ANDROID.md (installs to the ROMs folder and emulator launches through
+  `lootden_ui::local`).
+
 ## Workstream: Bandit, the AI helper (branch `bandit`)
 
 Status (2026-12-20): **server and web panel done**; the compare-servers run on ai-base is left. Built in a cloud session (ai-base was full).
