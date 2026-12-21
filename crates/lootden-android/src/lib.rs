@@ -6,12 +6,17 @@
 //! crate's `android/` project). Off Android only the plain logic (settings, addresses) builds,
 //! so it is tested on every CI runner.
 
+pub mod emulators;
+pub mod install;
+pub mod platforms;
 pub mod settings;
 
 #[cfg(target_os = "android")]
 mod android;
 #[cfg(target_os = "android")]
 mod app;
+#[cfg(target_os = "android")]
+mod worker;
 
 /// Starts the app (Android), or says it only runs there.
 pub fn run() {

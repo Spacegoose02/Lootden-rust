@@ -19,6 +19,13 @@ pub struct Settings {
     /// The UI's device choices, by the web app's localStorage keys.
     #[serde(default)]
     pub prefs: BTreeMap<String, String>,
+    /// Where games go (`<folder>/<platform>/<game>`); empty means `ROMs` on shared storage.
+    #[serde(default)]
+    pub install_dir: String,
+    /// The emulator picked per platform ("ask" for Android's Open with…); none means the best
+    /// one installed.
+    #[serde(default)]
+    pub emulators: BTreeMap<String, String>,
 }
 
 impl Settings {

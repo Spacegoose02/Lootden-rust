@@ -221,8 +221,15 @@ WebView (Dioxus mobile, wry), with `lootden-client`'s engine behind it, built in
   `LOOTDEN_ANDROID_KEYSTORE*` env vars, minify off so JNI names survive).
 - Checked: `cargo clippy -p lootden-android --target aarch64-linux-android -D warnings` and the
   settings tests; the APK is built by CI. Not run on a device yet.
-- Next: step 2 in ANDROID.md (installs to the ROMs folder and emulator launches through
-  `lootden_ui::local`).
+
+### Step 2 (2026-12-21): installs and emulator launches
+
+- Console games install, play and uninstall from the game page's panel (the desktop's
+  `LocalPanel`, answered by `src/worker.rs`). Details in ANDROID.md, "How step 2 works".
+- Tests: platform and emulator rules (13 unit tests), `tests/install.rs` against a real server
+  (a SNES ROM, a zipped PS1 cue/bin unpacked, a PC game refused, cancel).
+- Next: Settings screen for the install folder and emulators (needs a small hook in
+  `lootden-ui`'s Settings, "This PC", for the Android cards), then step 3 (saves, BIOS, PS3).
 
 ## Workstream: Bandit, the AI helper (branch `bandit`)
 
