@@ -9,11 +9,17 @@ use crate::Route;
 /// `/handheld`: the Android app's list of what's installed on the device.
 #[component]
 pub fn Handheld() -> Element {
+    let page = crate::local::handheld_page();
     // After the first render: changing the route while rendering isn't allowed.
-    use_effect(|| {
-        navigator().replace(Route::library(&[]));
+    use_effect(move || {
+        if page.is_none() {
+            navigator().replace(Route::library(&[]));
+        }
     });
-    rsx! {}
+    match page {
+        Some(page) => page(),
+        None => rsx! {},
+    }
 }
 
 /// `/browser`: the desktop app's built-in web browser.

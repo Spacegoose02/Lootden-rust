@@ -79,6 +79,7 @@ fn configure_ui(server: &str) {
     // desktop: the browser-only paths (web-sys) aren't there outside wasm.
     lootden_ui::set_native_renderer();
     lootden_ui::local::set_device_settings(crate::device_settings::DeviceSettings);
+    lootden_ui::local::set_handheld_page(crate::handheld::DeviceApps);
 }
 
 pub fn run() {

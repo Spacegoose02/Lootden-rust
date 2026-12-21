@@ -18,7 +18,7 @@ use crate::android;
 use crate::app::{save_settings, with_settings};
 use crate::emulators::{self, Device};
 use crate::install::{self, Installed, Library, Progress};
-use crate::{presence, ps3, saves};
+use crate::{apk, presence, ps3, saves};
 
 /// Moonlight and its forks, for streaming PC games from a PC with Sunshine.
 const MOONLIGHT: &[&str] = &[
@@ -60,6 +60,9 @@ struct State {
     session: Option<Session>,
 }
 
+/// A RetroArch game's ROM and its save files' times before playing.
+type SavesBefore = Option<(PathBuf, BTreeMap<PathBuf, u128>)>;
+
 struct Session {
     game_id: String,
     started: Instant,
@@ -67,7 +70,7 @@ struct Session {
     /// LootDen's resume count when the game started: a higher count means the player is back.
     resumes: i32,
     /// RetroArch's saves before playing, to back up the one that changed.
-    saves_before: Option<(PathBuf, BTreeMap<PathBuf, u128>)>,
+    saves_before: SavesBefore,
 }
 
 #[derive(Clone)]
@@ -174,7 +177,10 @@ impl Worker {
         });
         while let Some(c) = rx.next().await {
             match c {
-                LocalCommand::Refresh => self.refresh(),
+                LocalCommand::Refresh => {
+                    self.forget_removed().await;
+                    self.refresh();
+                }
                 LocalCommand::Install { game_id, title } => self.install(game_id, title),
                 LocalCommand::Cancel(id) | LocalCommand::Pause(id) => {
                     if let Some(s) = self.state().cancels.get(&id) {
@@ -283,7 +289,12 @@ impl Worker {
                     Progress::Warning(m) => w.notice(Some(&id), m, false),
                 }
             };
-            let result = install::install(&w.client(), &game_id, &dir, &device.name, &signal, &progress).await;
+            let mut result = install::install(&w.client(), &game_id, &dir, &device.name, &signal, &progress).await;
+            if let Ok(record) = &result
+                && record.platform == apk::PLATFORM
+            {
+                result = w.finish_apk(record.clone(), &device).await;
+            }
             w.state().cancels.remove(&game_id);
             match result {
                 Ok(record) => {
@@ -331,13 +342,55 @@ impl Worker {
         if self.state().session.is_some() {
             self.end_session(None).await;
         }
+        // An Android game opens like any app; the rest start in an emulator.
+        let started = if g.platform == apk::PLATFORM {
+            android::launch_app(g.package.as_deref().unwrap_or_default())
+                .map(|()| (format!("Started {}", g.title), None))
+        } else {
+            self.start_emulator(&g, game_id).await
+        };
+        let (what, saves_before) = match started {
+            Ok(v) => v,
+            Err(e) => return self.notice(Some(game_id), e, true),
+        };
+        self.notice(Some(game_id), what, false);
+        let resumes = android::resumes();
+        self.state().session = Some(Session {
+            game_id: game_id.to_string(),
+            started: Instant::now(),
+            started_at: now_iso(),
+            resumes,
+            saves_before,
+        });
+        self.send(LocalUpdate::Running(Some(game_id.to_string())));
+        self.beat_soon();
+        // The session ends when the player comes back to LootDen.
+        let w = self.clone();
+        let id = game_id.to_string();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                let since = match &w.state().session {
+                    Some(s) if s.game_id == id => s.resumes,
+                    _ => return,
+                };
+                if android::resumes() > since {
+                    w.end_session(Some(&id)).await;
+                    return;
+                }
+            }
+        });
+    }
+
+    /// Starts a console game in its emulator (RetroArch saves restored first): what to tell the
+    /// player, and RetroArch's saves before playing.
+    async fn start_emulator(&self, g: &Installed, game_id: &str) -> Result<(String, SavesBefore), String> {
         let rom = PathBuf::from(&g.rom);
         if !rom.exists() {
-            return self.notice(
-                Some(game_id),
-                format!("The game's file is missing: {}. Uninstall and install it again.", g.rom),
-                true,
-            );
+            return Err(format!(
+                "The game's file is missing: {}. Uninstall and install it again.",
+                g.rom
+            ));
         }
         let device = self.device();
         let picked = with_settings(|s| s.emulators.get(&g.platform).cloned());
@@ -372,38 +425,9 @@ impl Worker {
             save_settings();
             launch = Ok(l);
         }
-        let started = launch.and_then(|l| android::launch(&l));
-        if let Err(e) = started {
-            return self.notice(Some(game_id), e, true);
-        }
+        launch.and_then(|l| android::launch(&l))?;
         let what = choice.map_or("Open with…", |e| e.name);
-        self.notice(Some(game_id), format!("Started in {what}"), false);
-        let resumes = android::resumes();
-        self.state().session = Some(Session {
-            game_id: game_id.to_string(),
-            started: Instant::now(),
-            started_at: now_iso(),
-            resumes,
-            saves_before,
-        });
-        self.send(LocalUpdate::Running(Some(game_id.to_string())));
-        self.beat_soon();
-        // The session ends when the player comes back to LootDen.
-        let w = self.clone();
-        let id = game_id.to_string();
-        tokio::spawn(async move {
-            loop {
-                tokio::time::sleep(Duration::from_secs(1)).await;
-                let since = match &w.state().session {
-                    Some(s) if s.game_id == id => s.resumes,
-                    _ => return,
-                };
-                if android::resumes() > since {
-                    w.end_session(Some(&id)).await;
-                    return;
-                }
-            }
-        });
+        Ok((format!("Started in {what}"), saves_before))
     }
 
     /// The game's session is over: its play time goes to the server.
@@ -547,9 +571,62 @@ impl Worker {
         next
     }
 
+    /// An Android game's files are here: its data goes where the game looks for it, and
+    /// Android's package installer installs the APKs (the player confirms).
+    async fn finish_apk(&self, mut record: Installed, device: &Device) -> Result<Installed, String> {
+        let id = record.game_id.clone();
+        if !android::can_install_apks() {
+            return Err(
+                "Allow LootDen to install apps (\"Install unknown apps\"), then press Install again. The download is kept."
+                    .into(),
+            );
+        }
+        let apks = apk::apks_in(Path::new(&record.dir));
+        let parsed = android::apk_packages(&apks)?;
+        let pkg = apk::one_package(&parsed, apks.first().map(PathBuf::as_path))?;
+        if let Err(e) = apk::copy_obbs(Path::new(&record.dir), Path::new(&device.sdcard), &pkg) {
+            self.notice(Some(&id), e, false);
+        }
+        self.update_job(&id, |j| {
+            j.speed = None;
+            j.step = "Installing on this handheld: confirm in Android's installer".into();
+        });
+        android::install_apks(&pkg, &apks).await?;
+        record.package = Some(pkg);
+        install::report_installed(&self.client(), &record, &device.name).await;
+        Ok(record)
+    }
+
+    /// Android games LootDen installed that were uninstalled outside LootDen: no longer here.
+    async fn forget_removed(&self) {
+        let gone: Vec<Installed> = self
+            .library
+            .all()
+            .into_iter()
+            .filter(|g| g.platform == apk::PLATFORM && g.package.as_deref().is_some_and(|p| !android::is_installed(p)))
+            .collect();
+        for g in gone {
+            self.forget(&g).await;
+        }
+    }
+
     async fn uninstall(&self, game_id: &str) {
         let Some(g) = self.library.get(game_id) else { return };
-        if let Err(e) = install::remove_files(&g) {
+        // An Android game: Android asks the player to confirm removing the app itself.
+        if let Some(pkg) = g
+            .package
+            .as_deref()
+            .filter(|p| g.platform == apk::PLATFORM && android::is_installed(p))
+        {
+            android::uninstall_app(pkg);
+        }
+        self.forget(&g).await;
+    }
+
+    /// Removes the game's files and record, and tells the server.
+    async fn forget(&self, g: &Installed) {
+        let game_id = g.game_id.as_str();
+        if let Err(e) = install::remove_files(g) {
             return self.notice(Some(game_id), e, true);
         }
         if let Err(e) = self.library.remove(game_id) {

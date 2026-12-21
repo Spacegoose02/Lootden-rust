@@ -525,6 +525,19 @@ pub fn set_device_settings(cards: fn() -> Element) {
     let _ = DEVICE_SETTINGS.set(cards);
 }
 
+static HANDHELD_PAGE: OnceLock<fn() -> Element> = OnceLock::new();
+
+/// The Android app's On this handheld page (`/handheld`): its games and apps. Call once,
+/// before launching; the Library's menu shows the page from then on.
+pub fn set_handheld_page(page: fn() -> Element) {
+    let _ = HANDHELD_PAGE.set(page);
+}
+
+/// The Android app's On this handheld page, when this is the Android app.
+pub fn handheld_page() -> Option<fn() -> Element> {
+    HANDHELD_PAGE.get().copied()
+}
+
 /// Settings, You, This PC (the desktop app): where games go, start-up and app updates.
 #[component]
 pub fn ThisPcSettings() -> Element {

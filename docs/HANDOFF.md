@@ -275,7 +275,17 @@ WebView (Dioxus mobile, wry), with `lootden-client`'s engine behind it, built in
   ARMSX3's installer once), `src/presence.rs` (heartbeat body and commands: Playing now,
   parents' messages, Send to handheld). Details in ANDROID.md, "How step 4 works".
 - Tests: 30 unit tests, plus the step 2 and 3 server tests.
-- Next: the rest of step 4 (Android games: APK install and On this handheld), then step 5 (offline library, app updates from `/api/clients`, browser, PS2 player).
+
+### Step 4, second half (2026-12-21): Android games, On this handheld
+
+- `src/apk.rs` (bundles, base APK, one package per folder, .obb copy, installer answers),
+  the worker's `finish_apk` (Android's package installer through `MainActivity.kt`), play,
+  uninstall and forget-removed for Android games; `src/handheld.rs` is On this handheld,
+  through a new `lootden-ui` hook (`local::set_handheld_page`; the Library menu shows the page
+  only when it is set). Details in ANDROID.md.
+- Tests: 34 unit tests; `tests/install.rs` also installs an XAPK. The package installer itself
+  is only reachable on a device.
+- Next: step 5 (offline library, app updates from `/api/clients`, browser, PS2 player).
 
 ## Workstream: Bandit, the AI helper (branch `bandit`)
 

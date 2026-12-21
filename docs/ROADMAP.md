@@ -68,7 +68,7 @@ this file tracks phases.
 - [x] Step 2: installs to the ROMs folder and emulator launches
 - [x] Step 3: Settings (install folder, emulators, BIOS, change server) and RetroArch saves
 - [x] Step 4a: PS3 licences and packages, heartbeat (Playing now, parents' messages, Send to handheld)
-- [ ] Step 4b: Android games (APKs), On this handheld
+- [x] Step 4b: Android games (APKs), On this handheld
 - [ ] Step 5: offline library, app updates, built-in browser, PS2 player
 
 ## Switch-over

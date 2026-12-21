@@ -15,6 +15,7 @@ use lootden_shared::archives::safe_folder_name;
 use lootden_shared::packages::PackageKind;
 use serde::{Deserialize, Serialize};
 
+use crate::apk;
 use crate::platforms::{pick_rom, platform_by_id};
 
 /// A game installed on this handheld, as the TS app kept it (the desktop app's InstalledGame
@@ -29,8 +30,11 @@ pub struct Installed {
     pub platform: String,
     #[serde(default)]
     pub version: Option<String>,
-    /// The file the emulator opens.
+    /// The file the emulator opens (an Android game's base APK).
     pub rom: String,
+    /// An Android game's package, to open and uninstall it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<String>,
 }
 
 /// `installed.json` in the app's files folder.
@@ -185,13 +189,13 @@ pub async fn install(
     if s.kind != PackageKind::Game {
         return Err("Updates and DLC are for PC games".into());
     }
-    if s.platform == lootden_shared::platforms::ANDROID_PLATFORM {
-        return Err(
-            "Android games install with a later update of this app. Use the LootDen Android app for now.".into(),
-        );
-    }
-    let platform = platform_by_id(&s.platform)
-        .ok_or_else(|| format!("LootDen can't play {} games on Android yet", s.platform.to_uppercase()))?;
+    let android = s.platform == apk::PLATFORM;
+    let platform = (if android {
+        Some(&apk::APK_PLATFORM)
+    } else {
+        platform_by_id(&s.platform)
+    })
+    .ok_or_else(|| format!("LootDen can't play {} games on Android yet", s.platform.to_uppercase()))?;
 
     let game_dir = install_dir.join(platform.id).join(safe_folder_name(&s.title));
     std::fs::create_dir_all(&game_dir).map_err(|e| {
@@ -272,6 +276,30 @@ pub async fn install(
         let _ = std::fs::remove_file(&zip);
     }
 
+    // An Android game: its APKs, with the bundles unpacked. Android's package installer
+    // finishes the install (the worker's job, as it needs Android), then reports it.
+    if android {
+        for bundle in apk::bundles_in(&game_dir) {
+            signal.check().map_err(|_| "Cancelled".to_string())?;
+            on(Progress::Extract {
+                archive: bundle.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            });
+            tokio::task::spawn_blocking(move || apk::unpack_bundle(&bundle))
+                .await
+                .map_err(|e| e.to_string())??;
+        }
+        let base = apk::base_apk(&apk::apks_in(&game_dir)).ok_or("The download has no .apk in it")?;
+        return Ok(Installed {
+            game_id: s.id.clone(),
+            title: s.title.clone(),
+            dir: game_dir.to_string_lossy().into_owned(),
+            installed_at: lootden_client::engine::now_iso(),
+            platform: platform.id.to_string(),
+            version: s.version.clone(),
+            rom: base.to_string_lossy().into_owned(),
+            package: None,
+        });
+    }
     let files = files_under(&game_dir);
     let rom = pick_rom(&files, platform)
         .or_else(|| {
@@ -289,10 +317,17 @@ pub async fn install(
         platform: platform.id.to_string(),
         version: s.version.clone(),
         rom: game_dir.join(&rom).to_string_lossy().into_owned(),
+        package: None,
     };
+    report_installed(client, &record, device).await;
+    Ok(record)
+}
+
+/// Tells the server this handheld has the game (its Installed on list).
+pub async fn report_installed(client: &Client, record: &Installed, device: &str) {
     client
         .report_activity(&Activity {
-            game_id: s.id.clone(),
+            game_id: record.game_id.clone(),
             device: device.to_string(),
             event: "installed".into(),
             install_path: Some(record.dir.clone()),
@@ -301,7 +336,6 @@ pub async fn install(
             moved: false,
         })
         .await;
-    Ok(record)
 }
 
 /// Removes the game's own folder (never a ROMs folder someone pointed the record at).
@@ -358,6 +392,7 @@ mod tests {
             platform: "snes".into(),
             version: None,
             rom: "/roms/snes/Mario/Mario.sfc".into(),
+            package: None,
         };
         lib.put(g.clone()).unwrap();
         lib.put(Installed {
@@ -389,6 +424,7 @@ mod tests {
             platform: "snes".into(),
             version: None,
             rom: String::new(),
+            package: None,
         };
         // A record pointing at the platform folder itself: left alone.
         remove_files(&g).unwrap();
