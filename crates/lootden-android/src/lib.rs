@@ -6,15 +6,19 @@
 //! crate's `android/` project). Off Android only the plain logic (settings, addresses) builds,
 //! so it is tested on every CI runner.
 
+pub mod bios;
 pub mod emulators;
 pub mod install;
 pub mod platforms;
+pub mod saves;
 pub mod settings;
 
 #[cfg(target_os = "android")]
 mod android;
 #[cfg(target_os = "android")]
 mod app;
+#[cfg(target_os = "android")]
+mod device_settings;
 #[cfg(target_os = "android")]
 mod worker;
 

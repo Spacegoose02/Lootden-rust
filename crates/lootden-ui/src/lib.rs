@@ -23,7 +23,7 @@ pub mod prefs;
 mod preview;
 mod router;
 mod select;
-mod settings_ui;
+pub mod settings_ui;
 pub mod theme;
 
 use std::sync::OnceLock;

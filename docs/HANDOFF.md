@@ -260,8 +260,16 @@ WebView (Dioxus mobile, wry), with `lootden-client`'s engine behind it, built in
   `LocalPanel`, answered by `src/worker.rs`). Details in ANDROID.md, "How step 2 works".
 - Tests: platform and emulator rules (13 unit tests), `tests/install.rs` against a real server
   (a SNES ROM, a zipped PS1 cue/bin unpacked, a PC game refused, cancel).
-- Next: Settings screen for the install folder and emulators (needs a small hook in
-  `lootden-ui`'s Settings, "This PC", for the Android cards), then step 3 (saves, BIOS, PS3).
+
+### Step 3 (2026-12-21): handheld settings, BIOS, RetroArch saves
+
+- Settings, This PC shows the app's own cards through a new `lootden-ui` hook
+  (`local::set_device_settings`); install folder, emulator per system, BIOS from the server,
+  Change server. RetroArch saves are restored before play and backed up after. Details in
+  ANDROID.md, "How step 3 works".
+- Tests: 25 unit tests, `tests/install.rs` and `tests/saves.rs` against a real server.
+- Next: step 4 (PS3 licences and packages, the presence heartbeat, Android games and On this
+  handheld), then step 5 (offline library, app updates from `/api/clients`, browser, PS2 player).
 
 ## Workstream: Bandit, the AI helper (branch `bandit`)
 
