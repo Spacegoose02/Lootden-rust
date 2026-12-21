@@ -326,7 +326,11 @@ pub fn Library(query: Query) -> Element {
             }
         }
         match tab.as_str() {
-            "installed" => rsx! { InstalledGames {} },
+            "installed" => rsx! {
+                    InstalledGames {}
+                    // The desktop app: games other stores' launchers put on this PC.
+                    crate::local::StoreGamesOnPc {}
+                },
             "shelves" => rsx! { crate::pages::shelves::ShelvesTab {} },
             "family" => rsx! { crate::pages::family::FamilyRecap {} },
             "backlog" => rsx! { crate::pages::views::Backlog {} },
