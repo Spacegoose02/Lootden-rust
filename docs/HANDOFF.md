@@ -310,6 +310,18 @@ install or where Steam or GOG put it, and afterwards the app reports what SMAPI 
 Stardew install is real user data); the sync is covered by the test. Not ported yet: syncing by
 itself before playing, the strict mode switch, truck mods (ETS2/ATS) and their load order.
 
+### Step 4i (2026-12-21): truck mods on this PC
+
+`lootden-client` `engine::truckmods` (port of the install, list and remove parts of TS
+`truckmods.ts`, with a test): a household mod from `/api/truck-mods/{id}/file` goes into the
+game's mod folder (Documents\<game>\mod, or ~/.local/share/<game>/mod), a .scs as it is, an
+archive unpacked to its .scs files (7-Zip), a zipped mod as it is; installing again replaces
+it; LootDen's own files are listed in `.lootden-mods.json` so it only ever removes those.
+Settings, This PC lists the household's ATS and ETS2 mods with "Put on this PC" / "Remove from
+this PC". Not run against the real mod folders here (Underwood-51's ETS2/ATS folders are real
+user data). Not ported yet: reading manifests and game-version fit, the load order (profile.sii)
+and the mod list page's desktop parts.
+
 ## Workstream: Android app (branch `android-*`, plan in [ANDROID.md](ANDROID.md))
 
 The TS Kotlin app is ported as `crates/lootden-android`: the shared Dioxus UI in Android's

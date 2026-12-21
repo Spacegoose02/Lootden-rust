@@ -23,6 +23,7 @@ pub mod saves;
 pub mod stardew;
 pub mod stores;
 pub mod throttle;
+pub mod truckmods;
 pub mod updates;
 pub mod verify;
 

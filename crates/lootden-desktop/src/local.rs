@@ -299,6 +299,19 @@ impl Worker {
             LocalCommand::GetProton => self.get_proton().await,
             LocalCommand::ScanStores => self.scan_stores().await,
             LocalCommand::SyncStardewMods => self.sync_stardew().await,
+            LocalCommand::ListTruckMods => self.list_truck_mods().await,
+            LocalCommand::InstallTruckMod { game, id } => self.install_truck_mod(&game, id).await,
+            LocalCommand::RemoveTruckMod { game, id } => {
+                use lootden_client::engine::truckmods;
+                if let Some(g) = lootden_shared::truckmods::TruckGame::parse(&game) {
+                    let dir = truckmods::truck_mods_folder(g, None);
+                    match truckmods::remove_truck_mod(&dir, &format!("server:{id}")) {
+                        Ok(()) => self.notice(None, "Removed the mod from this PC.", false),
+                        Err(e) => self.notice(None, e.to_string(), true),
+                    }
+                }
+                self.list_truck_mods().await;
+            }
             LocalCommand::LaunchStore(url) => {
                 // Only store launchers' own links, so nothing else can be run this way.
                 if stores::is_store_launch_url(&url) {
@@ -538,6 +551,85 @@ impl Worker {
                 Some(&serde_json::json!({ "device": hostname(), "mods": mods })),
             )
             .await;
+    }
+
+    /// The household's truck mods for both games, marked when they're in this PC's mod folder.
+    async fn list_truck_mods(&self) {
+        use lootden_client::engine::truckmods;
+        use lootden_shared::truckmods::{TruckGame, TruckMod};
+        let client = self.client();
+        let mut rows = Vec::new();
+        for game in [TruckGame::Ats, TruckGame::Ets2] {
+            let Ok(v) = client.get_json(&format!("/api/truck-mods?game={}", game.id())).await else {
+                continue;
+            };
+            let mods: Vec<TruckMod> = serde_json::from_value(v).unwrap_or_default();
+            let here: Vec<Option<i64>> = truckmods::list_truck_mods(&truckmods::truck_mods_folder(game, None))
+                .into_iter()
+                .map(|m| m.server_id)
+                .collect();
+            rows.extend(mods.into_iter().map(|m| lootden_ui::local::TruckModRow {
+                game: game.id().into(),
+                installed: here.contains(&Some(m.id)),
+                id: m.id,
+                title: m.title,
+            }));
+        }
+        self.send(LocalUpdate::TruckMods(rows));
+    }
+
+    /// Downloads one of the household's truck mods and puts it in the game's mod folder.
+    async fn install_truck_mod(&self, game: &str, id: i64) {
+        use lootden_client::engine::truckmods;
+        use lootden_shared::truckmods::{TruckGame, TruckMod};
+        let Some(g) = TruckGame::parse(game) else { return };
+        let client = self.client();
+        let mods: Vec<TruckMod> = match client.get_json(&format!("/api/truck-mods?game={game}")).await {
+            Ok(v) => serde_json::from_value(v).unwrap_or_default(),
+            Err(e) => return self.notice(None, e.message(), true),
+        };
+        let Some(m) = mods.into_iter().find(|m| m.id == id) else {
+            return;
+        };
+        let work = std::env::temp_dir().join(format!("lootden-truck-{id}-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&work);
+        let file = work.join(m.file_name.replace(['/', '\\'], "_"));
+        let result = async {
+            let mut req = reqwest::Client::new().get(client.url(&format!("/api/truck-mods/{id}/file")));
+            if let Some(t) = client.token() {
+                req = req.bearer_auth(t);
+            }
+            let res = req.send().await.map_err(|e| e.to_string())?;
+            if !res.status().is_success() {
+                return Err(format!("The server answered {}", res.status()));
+            }
+            std::fs::write(&file, res.bytes().await.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            let seven = find_seven_zip(&self.config().seven_zip_path).ok().flatten();
+            truckmods::install_truck_mod(
+                &file,
+                &truckmods::truck_mods_folder(g, None),
+                truckmods::TruckModInfo {
+                    server_id: Some(m.id),
+                    title: &m.title,
+                    file_name: &m.file_name,
+                    source_url: m.source_url.as_deref(),
+                },
+                seven.as_ref(),
+            )
+            .await
+            .map_err(|e| e.to_string())
+        }
+        .await;
+        let _ = std::fs::remove_dir_all(&work);
+        match result {
+            Ok(_) => self.notice(
+                None,
+                format!("{} is in the {} mod folder.", m.title, game.to_uppercase()),
+                false,
+            ),
+            Err(e) => self.notice(None, format!("Couldn't put {} on this PC: {e}", m.title), true),
+        }
+        self.list_truck_mods().await;
     }
 
     /// Looks for other stores' games on this PC (off the UI thread: it reads many files).
