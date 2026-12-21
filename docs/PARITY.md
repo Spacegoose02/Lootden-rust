@@ -51,7 +51,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 ### Android, command line and Playnite
 
-- [ ] Android app for handhelds like the Retroid Pocket: installs console games and plays them in RetroArch or standalone emulators, RetroArch saves shared with yo...
+- [~] Android app for handhelds like the Retroid Pocket: installs console games and plays them in RetroArch or standalone emulators, RetroArch saves shared with yo...
 - [~] `lootden` command-line client and a Playnite plugin. _(Rust CLI: login, whoami, list, info, install, installed, verify, uninstall, play, saves, backup, restore, updates, apply, undo-update, drives, config; emulators to come; no Playnite plugin.)_
 
 ### Emulation

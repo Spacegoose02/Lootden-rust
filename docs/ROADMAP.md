@@ -62,6 +62,14 @@ this file tracks phases.
 - [~] Emulation, family features, requests, mods, achievements, integrations, Bandit, and the rest of the TS FEATURES.md (see PARITY.md). Server side, branch `server-family`: milestone 1 (play time limits, bonus time, levels, celebrations, recap, shelves, requests, wishlist and wanted list, alerts) done; milestone 2 (Now Playing and parents' controls, PCs and Wake-on-LAN, Send to PC, LAN copies, streaming hosts, screenshot wall, family wall, game night, Den Duty link) done; milestone 3 (game achievements, play history, Dendrop family chat link) done; milestone 4 (Web Push notifications, news feeds) done Bandit, branch `bandit`: server done (settings, limits, budget, usage, streaming chat through the official `anthropic` SDK, web search, actions, chat channel) and web panel done; compare-servers run and controller X left.
 - [~] Server parity, workstream C (emulation, saves, add-ons; branch `server-emulation`): milestone 1 done (emulation, arcade, recomps, ROM checks, BIOS, PS2 in the browser, PS3 licences); milestone 2 done (save sync with Ludusavi and PCGamingWiki paths, Steam Workshop, Stardew mods, truck mods and the truck mod list); milestone 3 part 1 done (manuals, trailer previews, ProtonDB and Steam Deck badges); milestone 3 part 2 done (the ten store add-ons, store accounts and sync, Steam sign-in, store game pages and artwork, Roblox); milestone 3 part 3a done (alerts, journal, backlog, library stats, update checks, NexusMods); milestone 3 part 3b done (wishlist prices, Discord, Home Assistant over MQTT, smart plug power)
 
+## Android app (plan in ANDROID.md)
+
+- [x] Step 1: Rust app shell (connect screen, shared UI in the WebView, controller keys), APK in CI
+- [ ] Step 2: installs to the ROMs folder and emulator launches
+- [ ] Step 3: RetroArch saves, BIOS, PS3 licences, play time and Playing now
+- [ ] Step 4: Android games (APKs) and On this handheld
+- [ ] Step 5: offline library, app updates, built-in browser, PS2 player
+
 ## Switch-over
 
 - [~] Run the Rust server next to the TS one on a copy of /data and the games folder (scripts/compare-servers.mjs); done on a copy of the real /data with placeholder files for the games folder (2026-12-20: 8,819 requests incl. emulation, saves, add-ons, family, prices, Discord and Home Assistant routes, no unexplained differences)

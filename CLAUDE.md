@@ -60,6 +60,7 @@ The Rust server replaces the TS server in place, so:
 | `crates/lootden-cli` | the `lootden` binary (clap). |
 | `crates/lootden-ui` | Dioxus 0.7 components shared by web and desktop. `assets/styles.css`, `fx.css` and `fun.css` are copied verbatim from the TS `packages/web/src` (refresh them from `origin/main` when TS fixes CSS); Rust-only CSS lives in `assets/spike.css`. Binary `lootden-web` (feature `web`) is the browser app. `router.rs` (pages and URLs, dioxus-router), `layout.rs` (top bar), `pages/` (home, library, game, settings, not_yet), `components.rs` (cards, covers, badges), `theme.rs` (50 themes, picker), `prefs.rs` (device choices: localStorage or the desktop's file), `nav.rs` + `nav_web.rs` (keys and controllers). |
 | `crates/lootden-desktop` | native desktop app: `dioxus-native` (Blitz: stylo + taffy + vello/wgpu), no webview; gilrs for controllers. `assets/native.css` holds desktop-only CSS fixes for what Blitz draws differently (see HANDOFF.md for the unsupported CSS list). |
+| `crates/lootden-android` | the Android app: `lootden-ui` in Android's WebView (Dioxus mobile), engine from `lootden-client`, JNI to a small Kotlin `MainActivity` (`android/`). Build with `scripts/build-android.sh`; see docs/ANDROID.md. |
 
 ## Build, test, run
 

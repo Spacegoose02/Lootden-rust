@@ -45,6 +45,42 @@ jobs:
       - name: Web UI compiles for the browser
         run: cargo clippy -p lootden-ui --features web --target wasm32-unknown-unknown --locked
 
+
+  android:
+    name: Android app (APK)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: aarch64-linux-android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android
+      - name: Clippy for Android
+        run: |
+          bin="$ANDROID_NDK_LATEST_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_aarch64_linux_android="$bin/aarch64-linux-android26-clang"
+          export AR_aarch64_linux_android="$bin/llvm-ar"
+          cargo clippy -p lootden-android --target aarch64-linux-android --locked -- -D warnings
+      - uses: cargo-bins/cargo-binstall@main
+      - name: dioxus-cli
+        run: cargo binstall -y --force dioxus-cli@0.7.10
+      - name: Build the APK
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          scripts/build-android.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lootden-android-apk
+          path: target/android/*.apk
+          if-no-files-found: error
+
   docker:
     runs-on: ubuntu-latest
     steps:

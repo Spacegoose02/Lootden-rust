@@ -1,0 +1,20 @@
+# The Android app, built by scripts/build-android.sh: `dx build --platform android` makes the
+# Rust library, the WebView glue (wry) and a Gradle project; the script then swaps in
+# android/build.gradle.kts (version code, release signing) and builds the APK with Gradle.
+[application]
+name = "lootden-android"
+default_platform = "android"
+android_manifest = "android/AndroidManifest.xml"
+android_main_activity = "android/MainActivity.kt"
+android_min_sdk_version = 26
+
+[bundle]
+# Apart from the TS app's app.lootden.android, so both can be installed while the Rust app
+# catches up, and neither ever "updates" to the other.
+identifier = "app.lootden.next"
+publisher = "LootDen"
+
+[android]
+min_sdk = 26
+target_sdk = 35
+compile_sdk = 35
