@@ -558,6 +558,11 @@ async function adminRoutes(base, token) {
     "/api/discord",
     "/api/homeassistant",
     "/api/homeassistant/pcs",
+    // Bandit, the AI helper (no key: what each switch and limit says, and the usage table).
+    ...HELPER_ROUTES,
+    "/api/helper/settings",
+    "/api/helper/usage",
+    "/api/users/999999/helper",
   ];
   const games = (await api(base, "GET", "/api/games", { token })).json ?? [];
   for (const g of games) list.push(`/api/games/${g.id}`, `/api/games/${g.id}/cover`, `/api/games/${g.id}/files/0`);
@@ -566,7 +571,7 @@ async function adminRoutes(base, token) {
   for (const g of pick) for (const r of ["journal", "rom-check", "licences", "workshop", "saves"]) list.push(`/api/games/${g.id}/${r}`);
   for (const g of games.slice(0, 3)) for (const r of ["earners", "lock", "shelves", "sessions", "achievements", "stream-hosts"]) list.push(`/api/games/${g.id}/${r}`);
   const users = (await api(base, "GET", "/api/users", { token })).json ?? [];
-  for (const u of users) list.push(`/api/users/${u.id}/limits`, `/api/users/${u.id}/card`);
+  for (const u of users) list.push(`/api/users/${u.id}/limits`, `/api/users/${u.id}/card`, `/api/users/${u.id}/helper`);
   const backups = (await api(base, "GET", "/api/backups", { token })).json?.backups ?? [];
   for (const b of backups) list.push(`/api/backups/${encodeURIComponent(b.name)}`);
   return list;
@@ -582,6 +587,9 @@ const PLAY_ROUTES = [
   "/api/backlog",
   "/api/stats/library",
 ];
+
+/** Bandit routes everyone's app asks for. */
+const HELPER_ROUTES = ["/api/me/helper"];
 
 /** Family and social routes everyone's apps ask for (workstream B). */
 const FAMILY_ROUTES = [
@@ -606,7 +614,7 @@ const FAMILY_ROUTES = [
 
 /** What a kid's app asks for, and an admin-only route the kid must be refused. */
 async function kidRoutes(base, token) {
-  const list = ["/api/me", "/api/me/games", "/api/games", "/api/genres", "/api/platforms", "/api/library/stats", "/api/users", "/api/connectors", ...FAMILY_ROUTES, ...PLAY_ROUTES, "/api/chat", "/api/pcs", "/api/alerts", "/api/emulation/bios", "/api/wishlist/prices"];
+  const list = ["/api/me", "/api/me/games", "/api/games", "/api/genres", "/api/platforms", "/api/library/stats", "/api/users", "/api/connectors", ...FAMILY_ROUTES, ...PLAY_ROUTES, ...HELPER_ROUTES, "/api/helper/settings", "/api/chat", "/api/pcs", "/api/alerts", "/api/emulation/bios", "/api/wishlist/prices"];
   const games = (await api(base, "GET", "/api/games", { token })).json ?? [];
   for (const g of games) list.push(`/api/games/${g.id}`, `/api/games/${g.id}/lock`, `/api/games/${g.id}/sessions`);
   return list;

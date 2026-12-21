@@ -108,7 +108,13 @@ impl Bandit {
     pub fn new(env_key: String) -> Self {
         Self {
             env_key,
-            ai: RwLock::new(Arc::new(AnthropicAi::default())),
+            // ANTHROPIC_BASE_URL, as the TS server's Anthropic SDK reads it (a proxy, or a
+            // stand-in API for screenshots and checks).
+            ai: RwLock::new(Arc::new(AnthropicAi::new(
+                std::env::var("ANTHROPIC_BASE_URL")
+                    .ok()
+                    .filter(|v| !v.trim().is_empty()),
+            ))),
         }
     }
 

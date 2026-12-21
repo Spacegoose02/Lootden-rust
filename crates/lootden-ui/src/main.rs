@@ -2,6 +2,10 @@
 //! server (Dioxus.toml), so it talks to the page's own origin.
 
 fn main() {
+    // A panic in wasm otherwise shows only as "unreachable": print what went wrong.
+    std::panic::set_hook(Box::new(|info| {
+        web_sys::console::error_1(&format!("LootDen crashed: {info}").into());
+    }));
     let origin = web_sys::window()
         .and_then(|w| w.location().origin().ok())
         .unwrap_or_default();

@@ -228,6 +228,12 @@
     "errors": []
   },
   {
+    "name": "web-discover-free",
+    "path": "/discover?tab=free",
+    "title": "Discover",
+    "errors": []
+  },
+  {
     "name": "web-calendar",
     "path": "/calendar",
     "title": "Release calendar",

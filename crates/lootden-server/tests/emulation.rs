@@ -469,6 +469,38 @@ async fn says_so_when_the_server_has_no_ps2_emulator() {
         app.get(&format!("/api/games/{}/play", pc.id), &kid).await.json()["error"],
         "This game can't be played in the browser"
     );
+
+    // Play time limits and a grown-up's pause count in the browser too. (TS checks
+    // `limited && !canPlay`, so a paused kid with no limits set still plays there; the Rust
+    // server blocks them as every other launcher does.)
+    let boss = app.person("boss", Role::Admin).await;
+    let kid_id = app.get("/api/me", &kid).await.json()["user"]["id"].as_i64().unwrap();
+    let pause = |on: bool| {
+        let (app, boss) = (&app, &boss);
+        async move {
+            app.req(Method::PUT, &format!("/api/users/{kid_id}/paused"))
+                .auth(boss)
+                .json(json!({ "paused": on }))
+                .send()
+                .await
+                .status
+        }
+    };
+    assert_eq!(pause(true).await, StatusCode::OK);
+    let paused = app.get(&format!("/api/games/{}/play", mario.id), &kid).await;
+    assert_eq!(paused.status, StatusCode::FORBIDDEN);
+    assert_eq!(paused.json()["error"], "A grown-up paused games for now.");
+    assert_eq!(pause(false).await, StatusCode::OK);
+    let limits = app
+        .req(Method::PUT, &format!("/api/users/{kid_id}/limits"))
+        .auth(&boss)
+        .json(json!({ "weekdayMinutes": 0, "weekendMinutes": 0 }))
+        .send()
+        .await;
+    assert_eq!(limits.status, StatusCode::OK, "{}", limits.text());
+    let out = app.get(&format!("/api/games/{}/play", mario.id), &kid).await;
+    assert_eq!(out.status, StatusCode::FORBIDDEN);
+    assert!(out.json()["error"].as_str().is_some_and(|e| !e.is_empty()));
 }
 
 /// The start of a PS3 package: magic, then its content id at 0x30.

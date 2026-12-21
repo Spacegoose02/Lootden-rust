@@ -371,7 +371,10 @@ fn BanditChat(name: String, status: HelperStatus, on_close: EventHandler<()>) ->
                 class: "bandit-form",
                 onsubmit: move |e| {
                     e.prevent_default();
-                    send.call(text.peek().clone());
+                    // Copied out first: a `peek()` in the call's argument stays borrowed for the
+                    // whole call, and `send` empties `text` (a panic, then a page reload).
+                    let q = text.peek().clone();
+                    send.call(q);
                 },
                 textarea {
                     rows: 2,
@@ -385,7 +388,8 @@ fn BanditChat(name: String, status: HelperStatus, on_close: EventHandler<()>) ->
                     onkeydown: move |e| {
                         if e.key() == Key::Enter && !e.modifiers().shift() {
                             e.prevent_default();
-                            send.call(text.peek().clone());
+                            let q = text.peek().clone();
+                    send.call(q);
                         }
                     },
                 }
