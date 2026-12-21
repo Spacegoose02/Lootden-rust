@@ -19,11 +19,11 @@ use lootden_client::engine::launcher::{LaunchOptions, Os, find_executable, launc
 use lootden_client::engine::playtime::{PlayEvent, fetch_allowance, watch_play_time};
 use lootden_client::engine::prepare::{LocalSetup, installer_args, run_local_setup};
 use lootden_client::engine::queue::{DownloadQueue, Move, QueueItem, QueueOptions, QueueState};
-use lootden_client::engine::runners;
 use lootden_client::engine::saves::{backup_saves, expand_save_path, list_saves, restore_saves};
 use lootden_client::engine::updates::{ApplyUpdateOptions, apply_update};
 use lootden_client::engine::verify::{RepairOptions, repair_game, verify_game};
 use lootden_client::engine::{Abort, Signal, hostname};
+use lootden_client::engine::{runners, stores};
 use lootden_client::{Activity, Client};
 use lootden_ui::local::{AppState, Job, JobKind, JobState, LocalCommand, LocalGame, LocalUpdate, set_local_bridge};
 
@@ -297,6 +297,15 @@ impl Worker {
                 self.refresh();
             }
             LocalCommand::GetProton => self.get_proton().await,
+            LocalCommand::ScanStores => self.scan_stores().await,
+            LocalCommand::LaunchStore(url) => {
+                // Only store launchers' own links, so nothing else can be run this way.
+                if stores::is_store_launch_url(&url) {
+                    crate::open_in_browser(&url);
+                } else {
+                    self.notice(None, "That isn't a store launcher's link", true);
+                }
+            }
             LocalCommand::SetHandheld(on) => {
                 if self.lock().running.is_some() {
                     return self.notice(None, "Close the game first, then switch handheld mode.", true);
@@ -444,6 +453,24 @@ impl Worker {
             Err(e) => self.notice(None, format!("Couldn't get Proton-GE: {e}"), true),
         }
         self.refresh();
+    }
+
+    /// Looks for other stores' games on this PC (off the UI thread: it reads many files).
+    async fn scan_stores(&self) {
+        let found = tokio::task::spawn_blocking(|| stores::scan_store_games(&[], &[]))
+            .await
+            .unwrap_or_default();
+        let mut games: Vec<lootden_ui::local::StoreGame> = found
+            .into_iter()
+            .map(|g| lootden_ui::local::StoreGame {
+                store: g.store.unwrap_or(g.addon),
+                title: g.title,
+                install_dir: g.install_dir,
+                launch_url: g.launch_url,
+            })
+            .collect();
+        games.sort_by_key(|g| g.title.to_lowercase());
+        self.send(LocalUpdate::StoreGames(games));
     }
 
     /// The app's own state for Settings, This PC.

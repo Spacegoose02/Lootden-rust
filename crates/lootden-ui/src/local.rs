@@ -125,6 +125,10 @@ pub enum LocalCommand {
     },
     /// Linux: download the newest Proton-GE build.
     GetProton,
+    /// Start a store game through its launcher's link (steam://, heroic://...).
+    LaunchStore(String),
+    /// Look for other stores' games again.
+    ScanStores,
 }
 
 /// What the desktop app tells the UI.
@@ -147,6 +151,18 @@ pub enum LocalUpdate {
     },
     /// The app itself: its version, how it was installed, start-up, and a newer build.
     App(AppState),
+    /// Games other stores' launchers installed on this PC.
+    StoreGames(Vec<StoreGame>),
+}
+
+/// A game another store's launcher installed on this PC.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct StoreGame {
+    pub store: String,
+    pub title: String,
+    pub install_dir: String,
+    /// The launcher's link that starts it, when there is one.
+    pub launch_url: Option<String>,
 }
 
 /// The desktop app's own state, for Settings, This PC.
@@ -202,6 +218,7 @@ pub struct Local {
     pub install_dir: Signal<(String, Option<u64>)>,
     pub notices: Signal<Vec<Notice>>,
     pub app: Signal<AppState>,
+    pub store_games: Signal<Vec<StoreGame>>,
 }
 
 impl Local {
@@ -235,6 +252,7 @@ pub(crate) fn provide_local() -> Option<Local> {
             install_dir: Signal::new((String::new(), None)),
             notices: Signal::new(Vec::new()),
             app: Signal::new(AppState::default()),
+            store_games: Signal::new(Vec::new()),
         })
     });
     use_context_provider(|| local);
@@ -253,6 +271,7 @@ pub(crate) fn provide_local() -> Option<Local> {
                     LocalUpdate::Running(r) => l.running.set(r),
                     LocalUpdate::InstallDir { dir, free } => l.install_dir.set((dir, free)),
                     LocalUpdate::App(a) => l.app.set(a),
+                    LocalUpdate::StoreGames(g) => l.store_games.set(g),
                     LocalUpdate::Notice { game_id, text, error } => {
                         next_key += 1;
                         let mut n = l.notices.write();
@@ -658,6 +677,39 @@ fn RunnerChoice(game: LocalGame) -> Element {
             }
             if runners.is_empty() {
                 button { class: "secondary small", onclick: move |_| local.send(LocalCommand::GetProton), "Get Proton-GE" }
+            }
+        }
+    }
+}
+
+/// The Library's My installs tab in the desktop app: games other stores' launchers installed on
+/// this PC (TS InstalledGames' store rows), each started through its launcher.
+#[component]
+pub fn StoreGamesOnPc() -> Element {
+    let Some(local) = use_local() else { return rsx! {} };
+    use_hook(move || local.send(LocalCommand::ScanStores));
+    let games = local.store_games.read().clone();
+    if games.is_empty() {
+        return rsx! {};
+    }
+    rsx! {
+        section { class: "row store-games-on-pc",
+            div { class: "row-head",
+                h2 { "From other stores on this PC" }
+                button { class: "ghost small", onclick: move |_| local.send(LocalCommand::ScanStores), "Look again" }
+            }
+            ul { class: "pkg-list",
+                for g in games {
+                    li { key: "{g.store}:{g.install_dir}",
+                        div { class: "pkg-title",
+                            strong { "{g.title}" }
+                            span { class: "badge badge-muted", "{g.store}" }
+                        }
+                        if let Some(url) = g.launch_url.clone() {
+                            button { class: "primary small", onclick: move |_| local.send(LocalCommand::LaunchStore(url.clone())), "Play" }
+                        }
+                    }
+                }
             }
         }
     }

@@ -233,7 +233,9 @@ impl Worker {
                 LocalCommand::StartWithWindows(_)
                 | LocalCommand::SetHandheld(_)
                 | LocalCommand::SetRunner { .. }
-                | LocalCommand::GetProton => {}
+                | LocalCommand::GetProton
+                | LocalCommand::LaunchStore(_)
+                | LocalCommand::ScanStores => {}
             }
         }
     }
