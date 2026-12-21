@@ -215,6 +215,24 @@ Not done or not checked yet:
   `Select` too: a plain `select {}` never opens in the native app.
 - Fixed the spacing in the disk note below.
 
+### Step 4b (2026-12-21): controller navigation everywhere
+
+The d-pad (and arrow keys) now move focus over every button, link, field and drop-down on any
+page by where they are on screen, scrolling as needed, and A (Enter) clicks the focused one;
+B, the bumpers, triggers, R3 and the guide button keep their jobs in `Nav`. Before, only game
+cards in rows were reachable. How: `lootden_ui::set_spatial_navigation` (the desktop's
+`spatial_key`) hands d-pad and A to the patched dioxus-native-dom's `spatial` module, and
+blitz-dom now lets links take focus (see patches/README.md). The focused element gets a ring
+in the theme's colour (native.css). Checked with the test driver: Library filters → game card
+→ A opens the game → down through the journal, tags and screenshots with the page scrolling
+([phase-4/native-pad-focus-library.jpg](phase-4/native-pad-focus-library.jpg),
+[native-pad-focus-game.jpg](phase-4/native-pad-focus-game.jpg)).
+
+Known problems: left/right inside a text field move focus away instead of the caret; a
+drop-down's list isn't reachable with the d-pad yet (A opens it; the list's options are
+buttons, so the d-pad can reach them once it's open, but B doesn't close it). Not yet tried
+with the real controller.
+
 ## Workstream: Bandit, the AI helper (branch `bandit`)
 
 Status (2026-12-20): **server and web panel done**; the compare-servers run on ai-base is left. Built in a cloud session (ai-base was full).

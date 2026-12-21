@@ -58,3 +58,15 @@ CPU core on an idle page on Underwood-51, on `main` too):
 
 With both (and the Featured banner's scan line turned off in native.css) an idle page uses
 ~0 ms of CPU over 5 s.
+
+## Controller focus (dioxus-native-dom `spatial.rs`, blitz-dom `mutator.rs`), 2026-12-21
+
+- **dioxus-native-dom**: a new `spatial` module. The app queues `SpatialCmd::Move(dir)`,
+  `Activate` or `Reset` (`dioxus_native::spatial::request`); `DioxusDocument::poll` carries them
+  out: focus moves to the nearest focusable element that way (by layout position, in-line
+  elements first), the window scrolls it into view under the top bar, and Activate sends the
+  focused element a click. Components can't see element positions, so this can't live in the app.
+- **blitz-dom**: `set_attribute` / `clear_attribute` work out `is_focussable` again when `href`,
+  `tabindex` or `disabled` change. It was only worked out when an element was created, and
+  dioxus-native creates elements before setting attributes, so links and `tabindex` elements
+  never took focus (the Phase 0 keyboard workaround's cause).

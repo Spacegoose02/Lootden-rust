@@ -181,20 +181,30 @@ impl Document for DioxusDocument {
     }
 
     fn poll(&mut self, cx: Option<TaskContext>) -> bool {
-        {
+        let ready = {
             let fut = self.vdom.wait_for_work();
             pin_mut!(fut);
 
             static NOOP_WAKER: LazyLock<Waker> = LazyLock::new(noop_waker);
             let mut cx = cx.unwrap_or_else(|| TaskContext::from_waker(&NOOP_WAKER));
-            match fut.poll_unpin(&mut cx) {
-                std::task::Poll::Ready(_) => {}
-                std::task::Poll::Pending => return false,
-            }
+            fut.poll_unpin(&mut cx).is_ready()
+        };
+        if !ready {
+            // LootDen patch: controller navigation queued from outside the vdom.
+            let cmds = crate::spatial::take();
+            return !cmds.is_empty() && crate::spatial::run(self, cmds);
         }
 
-        let mut writer = MutationWriter::new(&mut self.inner, &mut self.vdom_state);
-        self.vdom.render_immediate(&mut writer);
+        {
+            let mut writer = MutationWriter::new(&mut self.inner, &mut self.vdom_state);
+            self.vdom.render_immediate(&mut writer);
+        }
+
+        // LootDen patch: controller navigation the app queued while it ran.
+        let cmds = crate::spatial::take();
+        if !cmds.is_empty() {
+            crate::spatial::run(self, cmds);
+        }
 
         true
     }
@@ -227,9 +237,9 @@ impl From<DioxusDocument> for BaseDocument {
 }
 
 pub struct DioxusEventHandler<'v> {
-    vdom: &'v mut VirtualDom,
+    pub(crate) vdom: &'v mut VirtualDom,
     #[allow(dead_code, reason = "WIP")]
-    vdom_state: &'v mut DioxusState,
+    pub(crate) vdom_state: &'v mut DioxusState,
 }
 
 impl EventHandler for DioxusEventHandler<'_> {

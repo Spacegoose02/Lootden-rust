@@ -223,6 +223,14 @@ impl DocumentMutator<'_> {
 
         element.attrs.set(name.clone(), value);
 
+        // LootDen patch: whether an element takes focus depends on these attributes, but it
+        // was only worked out when the element was created, and dioxus-native creates elements
+        // before setting their attributes, so a link (`a href`) or a `tabindex` div never took
+        // focus. Work it out again when one of them changes.
+        if [local_name!("href"), local_name!("tabindex"), local_name!("disabled")].contains(&name.local) {
+            element.flush_is_focussable();
+        }
+
         let tag = &element.name.local;
         let attr = &name.local;
 
@@ -288,6 +296,11 @@ impl DocumentMutator<'_> {
 
         if name.local == local_name!("id") {
             element.id = None;
+        }
+
+        // LootDen patch: see set_attribute.
+        if [local_name!("href"), local_name!("tabindex"), local_name!("disabled")].contains(&name.local) {
+            element.flush_is_focussable();
         }
 
         // Update text input value

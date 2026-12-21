@@ -33,7 +33,7 @@ use lootden_client::{Client, Me};
 
 pub use i18n::{t, t_with};
 pub use login::{BrandLogo, Login, logo_svg};
-pub use nav::{Nav, NavKey, grid_columns_for_width, grid_columns_for_window};
+pub use nav::{Nav, NavKey, grid_columns_for_width, grid_columns_for_window, set_spatial_navigation};
 pub use prefs::{PrefStore, set_pref_store};
 pub use router::{Query, Route};
 pub use select::{Select, opts};

@@ -106,6 +106,8 @@ fn main() {
         set: save_pref,
     });
     lootden_ui::set_native_renderer();
+    // The d-pad and A move focus over every button, link and field (patched dioxus-native-dom).
+    lootden_ui::set_spatial_navigation(spatial_key);
     // reqwest needs a Tokio runtime around the futures Dioxus polls.
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -416,4 +418,20 @@ impl dioxus_native::CustomPaintSource for WidthProbe {
         }
         None
     }
+}
+
+/// D-pad and A for [lootden_ui::set_spatial_navigation]: focus moves to the nearest element
+/// that way, and A clicks it. The rest (B, bumpers, triggers) stay with [Nav].
+fn spatial_key(key: NavKey) -> bool {
+    use dioxus_native::spatial::{Dir, SpatialCmd, request};
+    let cmd = match key {
+        NavKey::Left => SpatialCmd::Move(Dir::Left),
+        NavKey::Right => SpatialCmd::Move(Dir::Right),
+        NavKey::Up => SpatialCmd::Move(Dir::Up),
+        NavKey::Down => SpatialCmd::Move(Dir::Down),
+        NavKey::Select => SpatialCmd::Activate,
+        _ => return false,
+    };
+    request(cmd);
+    true
 }
