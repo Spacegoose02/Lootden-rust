@@ -17,6 +17,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 - [ ] Time to beat from HowLongToBeat, with IGDB's times as the fallback.
 - [ ] ProtonDB and Steam Deck badges on Steam games' pages.
 - [ ] Manuals: PDFs that come with a game show as "Read the manual" on its page and open full screen (B closes them).
+- [ ] Guides & links: on a game's page, links (wiki, walkthrough video) and written guides one click away; admins add shared ones, each profile keeps its own. Written guides open full screen (B closes, right stick scrolls). Added to the TS app 2026-12-21 as an owner-approved exception to the freeze (TS PR 236), with TS migration 50 (`game_guides`), which the Rust server must copy as `0050.sql`.
 - [ ] Organizing: your own tags and custom fields (like "Mods installed"), favourites, hiding games, and Select… on the Library page to tag, favourite, hide, set a...
 - [ ] Admins can delete a game from its page.
 - [ ] Steam Workshop items for PC games, added to the game's mods folder by the desktop app (games whose Workshop allows anonymous downloads).
@@ -374,6 +375,13 @@ Also in app.ts: `GET /api/health`, served by Rust already (same `status`, `versi
 - [ ] `GET /api/games/:id/licences/:name`
 - [ ] `PUT /api/games/:id/licences/:name`
 - [ ] `DELETE /api/games/:id/licences/:name`
+
+### guides.ts
+
+- [ ] `GET /api/games/:id/guides`
+- [ ] `POST /api/games/:id/guides`
+- [ ] `PATCH /api/guides/:id`
+- [ ] `DELETE /api/guides/:id`
 
 ### live.ts
 
