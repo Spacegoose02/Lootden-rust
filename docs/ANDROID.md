@@ -33,14 +33,33 @@ almost for free (the UI is already on the handheld).
 | Step | TS Kotlin | Rust |
 | --- | --- | --- |
 | 1 ✓ | `MainActivity.kt` (window, connect page), `Prefs.kt` (server) | `src/app.rs`, `src/settings.rs`, `android/MainActivity.kt`, CI APK build |
-| 2 | `Installer.kt`, `Library.kt`, `Emulators.kt`, `Prefs.kt` (install folder, emulator per platform) | `lootden_ui::local` bridge: installs to the ROMs folder, folder picker, emulator detection and launch intents |
+| 2 ✓ | `Installer.kt`, `Library.kt`, `Emulators.kt`, `Prefs.kt` (install folder, emulator per platform) | `lootden_ui::local` bridge: installs to the ROMs folder, folder picker, emulator detection and launch intents |
 | 3 | `Saves.kt`, `Bios.kt`, `Ps3Licences.kt`, `Presence.kt`, play sessions in `AppCore.kt` | RetroArch saves sync, BIOS from the server, PS3 licences, heartbeat and play time |
 | 4 | `AndroidApps.kt` | Android games (APK install/uninstall), On this handheld, store games |
 | 5 | `Updater.kt`, `Covers.kt`, offline page, `BrowserActivity.kt`, `BrowserRules.kt`, `Ps2PlayerActivity.kt` | app updates from `/api/clients`, offline library, built-in browser, PS2 player |
 
-## Not done yet (step 1)
+## How step 2 works
 
-- Only the connect screen and the UI against the server: no installs or play yet.
+- `src/install.rs`: downloads into `<install folder>/<platform>/<game>` with lootden-client's
+  resuming downloader, unzips zips the platform's emulators can't open (pure-Rust `zip`), warns
+  about 7z/rar, picks the file to open (`src/platforms.rs`, port of `pickRom`), records the game in
+  `files/installed.json` (the TS app's fields) and tells the server ("installed").
+- `src/emulators.rs`: the emulator table, preferred order and RetroArch cores from
+  `Emulators.kt`; `launch_for` turns a game into a `Launch` (action, package, activities to try,
+  data file, extras), all tested on the host. `MainActivity.launch` (Kotlin) only builds and starts
+  that intent, turning files into `content://app.lootden.next.files/...` links through
+  `RomProvider` (a small stand-in for FileProvider, whose XML resource dx's Gradle project can't carry).
+- `src/worker.rs`: the `lootden_ui::local` bridge: Install (one at a time, Cancel keeps the
+  `.part` file), Play (the session ends when LootDen comes back to the front; 5 s or more counts
+  as play time, reported as "played"), Uninstall (only the game's own folder), Open folder (a
+  notice with the path). Storage: All files access is asked for on the first Install.
+
+## Not done yet
+
+- Settings for the install folder and the emulator per platform (the TS app's Emulators on this
+  handheld panel): the worker reads `installDir` and `emulators` from the settings file, but
+  there's no screen yet; the best installed emulator is used.
+- Check files, PS3 packages and licences (ARMSX3's installer), saves and BIOS (step 3).
 - Changing server: clear the app's data for now (Settings will get Change server with step 2).
 - Controller: A, B (and Back), the d-pad, LB/RB and R3 map to the UI's keys; Y, the triggers
   and the guide button don't do anything yet.

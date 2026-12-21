@@ -65,7 +65,7 @@ this file tracks phases.
 ## Android app (plan in ANDROID.md)
 
 - [x] Step 1: Rust app shell (connect screen, shared UI in the WebView, controller keys), APK in CI
-- [ ] Step 2: installs to the ROMs folder and emulator launches
+- [x] Step 2: installs to the ROMs folder and emulator launches (no install-folder or emulator picker screen yet)
 - [ ] Step 3: RetroArch saves, BIOS, PS3 licences, play time and Playing now
 - [ ] Step 4: Android games (APKs) and On this handheld
 - [ ] Step 5: offline library, app updates, built-in browser, PS2 player
