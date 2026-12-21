@@ -589,11 +589,14 @@ fn AllGames(query: Query) -> Element {
                 onchange: move |v| set("sort")(v),
             }
             if !tags.is_empty() {
-                select { aria_label: "Tag", onchange: move |e| set("tag")(e.value()),
-                    option { value: "", selected: q.str("tag").is_empty(), "Any tag" }
-                    for t in tags.iter() {
-                        option { key: "{t}", value: "{t}", selected: q.str("tag") == t, "🏷 {t}" }
-                    }
+                Select {
+                    aria_label: "Tag",
+                    value: q.str("tag").to_string(),
+                    options: opts([("", "Any tag")])
+                        .into_iter()
+                        .chain(tags.iter().map(|t| (t.to_string(), format!("🏷 {t}"))))
+                        .collect::<Vec<_>>(),
+                    onchange: move |v| set("tag")(v),
                 }
             }
             label { class: "check",
@@ -612,12 +615,18 @@ fn AllGames(query: Query) -> Element {
                 }
                 "♥ Favourites"
             }
-            select { aria_label: "Hidden games", onchange: move |e| set("hidden")(e.value()),
-                option { value: "", selected: q.str("hidden").is_empty(), "Leave out hidden games" }
-                option { value: "1", selected: q.str("hidden") == "1", "Show hidden games too" }
-                option { value: "only", selected: q.str("hidden") == "only",
-                    if hidden_count > 0 { "Only hidden games ({hidden_count})" } else { "Only hidden games" }
-                }
+            Select {
+                aria_label: "Hidden games",
+                value: q.str("hidden").to_string(),
+                options: vec![
+                    (String::new(), "Leave out hidden games".to_string()),
+                    ("1".into(), "Show hidden games too".into()),
+                    (
+                        "only".into(),
+                        if hidden_count > 0 { format!("Only hidden games ({hidden_count})") } else { "Only hidden games".into() },
+                    ),
+                ],
+                onchange: move |v| set("hidden")(v),
             }
             button {
                 class: if *selecting.read() { "secondary active" } else { "ghost" },

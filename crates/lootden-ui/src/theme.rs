@@ -437,14 +437,13 @@ fn LanguageCard() -> Element {
         crate::settings_ui::Card {
             title: t("Language"),
             description: t("Menus and buttons in this language, on this device. Game descriptions stay as the stores write them."),
-            select {
+            crate::Select {
                 aria_label: t("Language"),
-                value: lang.picked,
-                onchange: move |e| set_language(&e.value()),
-                option { value: "", selected: lang.picked.is_empty(), "{same} ({device})" }
-                for (code , name) in LANGUAGES.iter().copied() {
-                    option { key: "{code}", value: code, selected: lang.picked == code, "{name}" }
-                }
+                value: lang.picked.to_string(),
+                options: std::iter::once((String::new(), format!("{same} ({device})")))
+                    .chain(LANGUAGES.iter().map(|(code, name)| (code.to_string(), name.to_string())))
+                    .collect::<Vec<_>>(),
+                onchange: move |v: String| set_language(&v),
             }
         }
     }

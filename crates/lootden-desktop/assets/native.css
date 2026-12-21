@@ -280,3 +280,15 @@ body > main {
   letter-spacing: 0.1em;
   pointer-events: none;
 }
+
+/* Controller focus (spatial navigation in the patched dioxus-native-dom): the element the d-pad
+   landed on gets the theme's ring, like the web app's .pad-ring. */
+#main a:focus,
+#main button:focus,
+#main input:focus,
+#main textarea:focus {
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--accent-2);
+}
+#main .focus-sink:focus {
+  box-shadow: none;
+}

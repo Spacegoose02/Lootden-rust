@@ -201,6 +201,38 @@ Not done or not checked yet:
 - Linux install and links only compiled, not run.
 - Taking over `lootden://` from the TS app: whichever installs last owns it.
 
+### Step 4a (2026-12-21): first-run server screen, the newest drop-downs
+
+- **First run** (`first_run.rs`): a fresh install that wasn't given a server (no argument,
+  `LOOTDEN_SERVER` or saved `server`) asks for the address, checks `/api/health`, saves it in
+  `desktop.json` and starts the app again with it. Checked on screen (screenshot
+  [phase-4/native-first-run.jpg](phase-4/native-first-run.jpg)); typing into it wasn't
+  checked by hand (posted key messages don't reach Blitz's text input; the sign-in page's
+  inputs, which work the same way, were checked by the owner).
+- **Drop-downs**: the seven `<select>`s added on main since step 1 (Bandit's model, marks'
+  Set status and Add to shelf, the language, attract mode, Library's tag and hidden-games
+  filters) now use `lootden_ui::Select`, so they open on the desktop. New pages should use
+  `Select` too: a plain `select {}` never opens in the native app.
+- Fixed the spacing in the disk note below.
+
+### Step 4b (2026-12-21): controller navigation everywhere
+
+The d-pad (and arrow keys) now move focus over every button, link, field and drop-down on any
+page by where they are on screen, scrolling as needed, and A (Enter) clicks the focused one;
+B, the bumpers, triggers, R3 and the guide button keep their jobs in `Nav`. Before, only game
+cards in rows were reachable. How: `lootden_ui::set_spatial_navigation` (the desktop's
+`spatial_key`) hands d-pad and A to the patched dioxus-native-dom's `spatial` module, and
+blitz-dom now lets links take focus (see patches/README.md). The focused element gets a ring
+in the theme's colour (native.css). Checked with the test driver: Library filters → game card
+→ A opens the game → down through the journal, tags and screenshots with the page scrolling
+([phase-4/native-pad-focus-library.jpg](phase-4/native-pad-focus-library.jpg),
+[native-pad-focus-game.jpg](phase-4/native-pad-focus-game.jpg)).
+
+Known problems: left/right inside a text field move focus away instead of the caret; a
+drop-down's list isn't reachable with the d-pad yet (A opens it; the list's options are
+buttons, so the d-pad can reach them once it's open, but B doesn't close it). Not yet tried
+with the real controller.
+
 ## Workstream: Android app (branch `android-*`, plan in [ANDROID.md](ANDROID.md))
 
 The TS Kotlin app is ported as `crates/lootden-android`: the shared Dioxus UI in Android's
@@ -1803,7 +1835,7 @@ carry over. Do **not** commit the desktop app to the native renderer yet. Before
   Tools (C++ workload), Python 3.10 (already installed; found as `python`, so `PYTHON3` need not
   be set). Release build of server + desktop: ~4.5 min cold, ~1 min after a desktop-only change.
 - No `wasm32` target or dioxus-cli here; use ai-base for the web build.
-- Disk: C: has ~55 GB free. A full `cargo test --workspace` debug build with debug info grew`target\debug` to ~53 GB and filled it twice; run it with `CARGO_PROFILE_DEV_DEBUG=0` and`CARGO_INCREMENTAL=0` (~9 GB).
+- Disk: C: has ~55 GB free. A full `cargo test --workspace` debug build with debug info grew `target\debug` to ~53 GB and filled it twice; run it with `CARGO_PROFILE_DEV_DEBUG=0` and `CARGO_INCREMENTAL=0` (~9 GB).
 - Close every `lootden-desktop.exe` before rebuilding (Windows locks the running exe), and
   before `scripts/measure-desktop.ps1` (it finds the window of the process it starts).
 

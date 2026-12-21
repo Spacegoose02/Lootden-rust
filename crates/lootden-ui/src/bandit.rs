@@ -1000,15 +1000,10 @@ pub fn HelperSection(say: Say) -> Element {
                 Field {
                     label: "Model",
                     hint: format!("{}. ${} per million tokens in, ${} out.", model.note, model.price.input, model.price.output),
-                    select {
-                        value: "{d.model}",
-                        onchange: move |e| {
-                            let m = e.value();
-                            set(&|d| d.model = m.clone());
-                        },
-                        for m in HELPER_MODELS.iter() {
-                            option { key: "{m.id}", value: "{m.id}", selected: d.model == m.id, "{m.name}: {m.note}" }
-                        }
+                    crate::Select {
+                        value: d.model.to_string(),
+                        options: HELPER_MODELS.iter().map(|m| (m.id.to_string(), format!("{}: {}", m.name, m.note))).collect::<Vec<_>>(),
+                        onchange: move |m: String| set(&|d| d.model = m.clone()),
                     }
                 }
                 Field { label: "Thinking", hint: "How hard the model thinks before answering. Deeper is smarter on tricky questions, slower and costs more.".to_string(),

@@ -12,6 +12,8 @@
 mod dioxus_document;
 mod events;
 mod mutation_writer;
+/// LootDen patch: controller (d-pad) focus navigation.
+pub mod spatial;
 pub use blitz_dom::DocumentConfig;
 pub use dioxus_document::DioxusDocument;
 

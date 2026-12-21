@@ -262,6 +262,14 @@ pub fn step_section(path: &str, by: i32, admin: bool) -> &'static str {
 
 /// Where the app is and what is selected; shared through context so the desktop app's
 /// controller input can drive it.
+static SPATIAL: std::sync::OnceLock<fn(NavKey) -> bool> = std::sync::OnceLock::new();
+
+/// Lets the desktop app handle d-pad and A presses with focus that moves between every
+/// button, link and field by their positions on screen (it answers true for the keys it took).
+pub fn set_spatial_navigation(f: fn(NavKey) -> bool) {
+    let _ = SPATIAL.set(f);
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub struct Nav {
     /// The selected game, in the native renderer's model.
@@ -358,6 +366,13 @@ impl Nav {
     pub fn press(mut self, key: NavKey) {
         if crate::web_navigation() {
             crate::nav_web::press(key);
+            return;
+        }
+        // The desktop app moves focus between everything on the page itself (it can see where
+        // elements are); what it doesn't take falls through to the rows-of-games model.
+        if let Some(spatial) = SPATIAL.get()
+            && spatial(key)
+        {
             return;
         }
         match key {

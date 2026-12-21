@@ -463,14 +463,13 @@ pub fn MediaSettings() -> Element {
             Field {
                 label: t("Attract mode"),
                 hint: t("When the app sits idle with a controller, show trailers from the library until someone presses a button."),
-                select {
-                    value: "{p.attract_minutes}",
-                    onchange: move |e| save(MediaPrefs { attract_minutes: e.value().parse().unwrap_or(5), ..p }),
-                    for n in ATTRACT_CHOICES {
-                        option { key: "{n}", value: "{n}", selected: n == p.attract_minutes,
-                            if n == 0 { {t("Off")} } else { {t_with("After {n} minutes", &[("n", &n)])} }
-                        }
-                    }
+                crate::Select {
+                    value: p.attract_minutes.to_string(),
+                    options: ATTRACT_CHOICES
+                        .iter()
+                        .map(|n| (n.to_string(), if *n == 0 { t("Off") } else { t_with("After {n} minutes", &[("n", n)]) }))
+                        .collect::<Vec<_>>(),
+                    onchange: move |v: String| save(MediaPrefs { attract_minutes: v.parse().unwrap_or(5), ..p }),
                 }
             }
         }

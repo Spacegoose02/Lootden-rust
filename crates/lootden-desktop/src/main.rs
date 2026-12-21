@@ -11,6 +11,7 @@ use dioxus::prelude::*;
 use futures_util::StreamExt;
 use lootden_ui::{LootDen, Nav, NavKey};
 
+mod first_run;
 mod links;
 mod local;
 mod setup;
@@ -70,8 +71,20 @@ fn main() {
         .find(|a| a.starts_with("http://") || a.starts_with("https://"))
         .cloned()
         .or_else(|| std::env::var("LOOTDEN_SERVER").ok())
-        .or_else(|| settings_json()["server"].as_str().map(String::from))
-        .unwrap_or_else(|| "http://localhost:8080".into());
+        .or_else(|| settings_json()["server"].as_str().map(String::from));
+    // A fresh install that wasn't told its server asks for it first.
+    let Some(server) = server else {
+        let window = dioxus_native::WindowAttributes::default()
+            .with_title("LootDen")
+            .with_inner_size(dioxus_native::LogicalSize::new(720.0, 520.0));
+        let rt = tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .build()
+            .expect("tokio runtime");
+        let _guard = rt.enter();
+        dioxus_native::launch_cfg(first_run::FirstRun, vec![], vec![Box::new(window)]);
+        return;
+    };
     let mut v = settings_json();
     if v["server"].as_str() != Some(server.as_str()) {
         v["server"] = server.clone().into();
@@ -93,6 +106,8 @@ fn main() {
         set: save_pref,
     });
     lootden_ui::set_native_renderer();
+    // The d-pad and A move focus over every button, link and field (patched dioxus-native-dom).
+    lootden_ui::set_spatial_navigation(spatial_key);
     // reqwest needs a Tokio runtime around the futures Dioxus polls.
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
@@ -403,4 +418,20 @@ impl dioxus_native::CustomPaintSource for WidthProbe {
         }
         None
     }
+}
+
+/// D-pad and A for [lootden_ui::set_spatial_navigation]: focus moves to the nearest element
+/// that way, and A clicks it. The rest (B, bumpers, triggers) stay with [Nav].
+fn spatial_key(key: NavKey) -> bool {
+    use dioxus_native::spatial::{Dir, SpatialCmd, request};
+    let cmd = match key {
+        NavKey::Left => SpatialCmd::Move(Dir::Left),
+        NavKey::Right => SpatialCmd::Move(Dir::Right),
+        NavKey::Up => SpatialCmd::Move(Dir::Up),
+        NavKey::Down => SpatialCmd::Move(Dir::Down),
+        NavKey::Select => SpatialCmd::Activate,
+        _ => return false,
+    };
+    request(cmd);
+    true
 }
