@@ -50,6 +50,8 @@ struct State {
     /// When each download last reported, for its speed: (time, bytes).
     last: HashMap<String, (Instant, u64)>,
     running: Option<(String, Signal)>,
+    /// The running game's title and when it started, for the family's Now Playing.
+    running_info: Option<(String, String)>,
     /// A newer build of the app: its version, and whether it's downloaded.
     app_update: Option<(String, bool)>,
     app_note: Option<String>,
@@ -69,6 +71,7 @@ impl Worker {
             jobs: Vec::new(),
             last: HashMap::new(),
             running: None,
+            running_info: None,
             app_update: None,
             app_note: None,
         }));
@@ -225,6 +228,10 @@ impl Worker {
     }
 
     async fn run(self, mut rx: UnboundedReceiver<LocalCommand>) {
+        // Tells the server this PC is on and what it's playing; picks up Send to PC and
+        // parents' messages from the answer.
+        let w = self.clone();
+        tokio::spawn(async move { w.heartbeat_loop().await });
         // Looks for a newer build of the app a minute after start, then twice a day.
         let w = self.clone();
         tokio::spawn(async move {
@@ -298,6 +305,118 @@ impl Worker {
                 Some(g) => open_folder(g.installed_dir.as_deref().map(Path::new).unwrap_or(&g.dir)),
                 None => self.notice(Some(&id), "It isn't installed on this PC", true),
             },
+        }
+    }
+
+    /// Reports to `/api/me/presence` every so often (the server says how often): this PC's name
+    /// and the game being played, for the family's Now Playing, parents' controls and the PCs
+    /// page. The answer carries what others sent this PC: Send to PC installs, parents'
+    /// messages and "close the game".
+    async fn heartbeat_loop(&self) {
+        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+        loop {
+            let wait = match self.heartbeat().await {
+                Ok(secs) => secs.clamp(10, 600),
+                Err(_) => 60,
+            };
+            tokio::time::sleep(std::time::Duration::from_secs(wait)).await;
+        }
+    }
+
+    async fn heartbeat(&self) -> Result<u64, String> {
+        let client = self.client();
+        let Some(token) = client.token() else {
+            return Err("signed out".into());
+        };
+        let now = {
+            let st = self.lock();
+            st.running.clone().zip(st.running_info.clone())
+        };
+        let playing = match now {
+            Some(((id, _), (title, started))) => {
+                serde_json::json!([{ "gameId": id, "title": title, "startedAt": started, "source": "lootden" }])
+            }
+            None => serde_json::json!([]),
+        };
+        let free = list_drives()
+            .into_iter()
+            .map(|d| serde_json::json!({ "path": d.path, "freeBytes": d.free_bytes, "totalBytes": d.total_bytes }))
+            .collect::<Vec<_>>();
+        let mut body = serde_json::json!({
+            "device": hostname(),
+            "playing": playing,
+            // The TS app's names: Node's platform ("win32", "linux") and the app version.
+            "pc": { "disks": free, "platform": if cfg!(windows) { "win32" } else { std::env::consts::OS }, "appVersion": env!("CARGO_PKG_VERSION") },
+        });
+        if let Some(key) = crate::pc_key() {
+            body["pcKey"] = key.into();
+        }
+        let res = reqwest::Client::new()
+            .post(client.url("/api/me/presence"))
+            .bearer_auth(token)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| e.to_string())?;
+        if !res.status().is_success() {
+            return Err(res.status().to_string());
+        }
+        let v: serde_json::Value = res.json().await.map_err(|e| e.to_string())?;
+        if let Some(key) = v["peerKey"].as_str() {
+            crate::set_pc_key(key);
+        }
+        for cmd in v["commands"].as_array().cloned().unwrap_or_default() {
+            self.pc_command(&cmd);
+        }
+        Ok(v["nextInSeconds"].as_u64().unwrap_or(30))
+    }
+
+    /// Something another person sent this PC.
+    fn pc_command(&self, cmd: &serde_json::Value) {
+        let s = |k: &str| cmd[k].as_str().unwrap_or_default().to_string();
+        let from = s("from");
+        match s("kind").as_str() {
+            "message" => self.notice(None, format!("{from}: {}", s("text")), false),
+            "close" => {
+                let text = s("text");
+                let note = if text.is_empty() {
+                    String::new()
+                } else {
+                    format!(" {text}")
+                };
+                self.notice(
+                    None,
+                    format!("{from} is closing the game in a minute: save now!{note}"),
+                    true,
+                );
+                let w = self.clone();
+                let game = s("gameId");
+                tokio::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+                    let running = w.lock().running.clone();
+                    if let Some((id, stop)) = running
+                        && (game.is_empty() || game == id)
+                    {
+                        stop.abort(Abort::Stopped);
+                    }
+                });
+            }
+            "install" => {
+                let (id, title) = (s("gameId"), s("title"));
+                if id.is_empty() {
+                    return;
+                }
+                self.notice(None, format!("{from} sent {title} to this PC: installing it."), false);
+                let w = self.clone();
+                tokio::spawn(async move { w.install(id, title).await });
+            }
+            other => {
+                self.notice(
+                    None,
+                    format!("{from} sent something this app can't do yet ({other})."),
+                    false,
+                );
+            }
         }
     }
 
@@ -548,7 +667,11 @@ impl Worker {
             );
         }
         let stop = Signal::new();
-        self.lock().running = Some((id.clone(), stop.clone()));
+        {
+            let mut st = self.lock();
+            st.running = Some((id.clone(), stop.clone()));
+            st.running_info = Some((g.title.clone(), lootden_client::engine::now_iso()));
+        }
         self.send(LocalUpdate::Running(Some(id.clone())));
         let saves = self.restore_newer_saves(&client, &g).await;
         let watcher = allowance.map(|a| {
@@ -578,7 +701,11 @@ impl Worker {
         if let Some(w) = watcher {
             w.abort();
         }
-        self.lock().running = None;
+        {
+            let mut st = self.lock();
+            st.running = None;
+            st.running_info = None;
+        }
         self.send(LocalUpdate::Running(None));
         match result {
             Ok(seconds) => {
