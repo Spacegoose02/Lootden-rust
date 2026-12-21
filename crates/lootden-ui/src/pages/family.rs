@@ -1,6 +1,7 @@
-//! Library, Family (components/Family.tsx `FamilyRecap`): the household's leaderboard and the
-//! weekly recap, week by week. The shareable picture of the week, players' holo cards and the
-//! family achievement board come with achievements.
+//! Library, Family (components/Family.tsx `FamilyRecap`): the household's leaderboard, the
+//! weekly recap, week by week, and the achievement hunters board (Achievements.tsx
+//! `FamilyAchievementBoard`). Not here yet: the shareable picture of the week and players'
+//! holo cards.
 
 use dioxus::prelude::*;
 use lootden_client::{Client, encode_component, with_query};
@@ -141,6 +142,7 @@ pub fn FamilyRecap() -> Element {
                 "Play time counts games started from the LootDen app. "
                 if !kid { "Kids see the leaderboard too, without the names of grown-up games." }
             }
+            FamilyAchievementBoard {}
         }
     }
 }
@@ -189,6 +191,52 @@ fn PlayerRow(p: Value, rank: usize, best: f64) -> Element {
                     match top["id"].as_str() {
                         Some(id) => rsx! { Link { to: Route::game(id), "{s(&top, \"title\")}" } },
                         None => rsx! { span { class: "muted", "{s(&top, \"title\")}" } },
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Who has unlocked the most store achievements in the family.
+#[component]
+fn FamilyAchievementBoard() -> Element {
+    let client = use_context::<Client>();
+    let rows = use_resource(move || {
+        let client = client.clone();
+        async move {
+            client
+                .get_json("/api/family/achievements")
+                .await
+                .ok()
+                .and_then(|v| v.as_array().cloned())
+                .unwrap_or_default()
+        }
+    });
+    let rows = rows.read().clone().unwrap_or_default();
+    if rows.is_empty() {
+        return rsx! {};
+    }
+    rsx! {
+        section { class: "panel",
+            h2 { "Achievement hunters" }
+            ol { class: "leaderboard",
+                for (i , r) in rows.into_iter().enumerate() {
+                    li { key: "{r[\"userId\"]}",
+                        span { {MEDALS.get(i).map(|m| m.to_string()).unwrap_or_else(|| format!("{}.", i + 1))} }
+                        " "
+                        strong { "{s(&r, \"name\")}" }
+                        " "
+                        span { class: "muted small",
+                            {
+                                let perfect = r["perfect"].as_i64().unwrap_or(0);
+                                format!(
+                                    "{} unlocked{}",
+                                    crate::pages::gamepanels::thousands(r["unlocked"].as_i64().unwrap_or(0)),
+                                    if perfect > 0 { format!(" · {perfect} perfect") } else { String::new() }
+                                )
+                            }
+                        }
                     }
                 }
             }

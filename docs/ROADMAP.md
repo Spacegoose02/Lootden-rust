@@ -34,7 +34,7 @@ this file tracks phases.
 
 ## Phase 2. UI core (6 to 8 weeks)
 
-- [~] Sign-in, Home, Library (grid, cover wall, list, filters), game page, Settings (Home, Library, game page and the Settings sections with server routes done in the web build 2026-12-20; native checks pending on Underwood-51; sign-in page done in Phase 1: setup, password, two-step code, pairing code, sign out; passkey and SSO buttons come with those milestones; checked in the native desktop app on Underwood-51 on 2026-12-20)
+- [x] Sign-in, Home, Library (grid, cover wall, list, filters), game page, Settings (every page and Settings section in the web build by 2026-12-21, see HANDOFF milestones 11 to 13; sign-in with setup, password, two-step code, passkeys, SSO, pairing code and sign out; checked in the native desktop app on Underwood-51 on 2026-12-20)
 - [x] Router with real URLs (dioxus-router) on web; history on desktop (memory history, untested on the GPU PC)
 - [x] Themes: all 50 from packages/web, with the theme picker (web; native drawing to check on Underwood-51)
 - [~] Controller navigation (spatial focus, scrolling into view) shared by web and desktop (web: full gamepad.ts port; desktop: game cards only, rows model, until Blitz exposes layout)

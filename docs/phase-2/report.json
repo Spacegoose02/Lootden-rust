@@ -2,7 +2,7 @@
   {
     "name": "web-home",
     "path": "/",
-    "title": "Slay the Spire",
+    "title": "Stardew Valley",
     "errors": []
   },
   {
@@ -92,7 +92,7 @@
   {
     "name": "web-theme-laser-grid",
     "path": "/",
-    "title": "Hollow Knight",
+    "title": "Hades",
     "errors": []
   },
   {
@@ -141,6 +141,48 @@
     "name": "web-settings-chat",
     "path": "/settings/chat",
     "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-settings-homeassistant",
+    "path": "/settings/homeassistant",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-settings-discord",
+    "path": "/settings/discord",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-settings-steam",
+    "path": "/settings/steam",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-settings-roblox",
+    "path": "/settings/roblox",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-settings-wanted",
+    "path": "/settings/wanted",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-settings-safety",
+    "path": "/settings/safety",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-downloads-links",
+    "path": "/downloads?tab=links",
+    "title": "Downloads",
     "errors": []
   },
   {

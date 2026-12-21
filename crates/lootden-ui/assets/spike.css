@@ -34,3 +34,10 @@
   opacity: 0;
   pointer-events: none;
 }
+
+/* The main menu never scrolls sideways: what doesn't fit goes under More. styles.css gives it
+   overflow: hidden, which still lets the page scroll it (focusing or clicking More slid the
+   links left past the hidden measuring row); clip doesn't. */
+.topbar .nav {
+  overflow: clip;
+}

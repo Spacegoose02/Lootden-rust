@@ -1,10 +1,9 @@
 //! Profile (pages/Profile.tsx, SignInSecurity.tsx, SsoLink.tsx): name and raccoon, my games,
 //! two-step sign-in (authenticator app with its QR code, passkeys, recovery codes), the
-//! TinyAuth link, devices and tokens (pairing codes), and the password.
-//!
-//! Not here yet (their routes aren't ported): the raccoon builder (it needs family levels),
-//! achievements and the holo card, play time, Bandit, library export, game libraries and push
-//! notifications.
+//! TinyAuth link, devices and tokens (pairing codes), and the password. Also the raccoon
+//! builder (Progress.tsx `RaccoonBuilder`), play time today (`playtime`), game achievements
+//! (Achievements.tsx `AchievementSummaryPanel`), game libraries (`libraries`) and push
+//! notifications (`push`), and from Progress.tsx the holo card and the badges grid.
 
 use dioxus::prelude::*;
 use lootden_client::{Client, encode_component};
@@ -13,8 +12,11 @@ use serde_json::{Value, json};
 
 use crate::components::format_playtime;
 use crate::layout::use_me;
+use crate::pages::gamepanels::{local_time, thousands};
 use crate::theme::{Appearance, theme};
 use crate::{RefreshMe, Route};
+use lootden_shared::family::{AchievementTier, AchievementView, Level, PlayerStats};
+use lootden_shared::raccoon::{PartChoice, RACCOON_PARTS, RaccoonParts, locked_part, parse_raccoon_seed, raccoon_seed};
 
 fn avatar_url(seed: &str) -> String {
     format!("/api/avatars/{}.svg", encode_component(seed))
@@ -69,6 +71,19 @@ pub fn Profile() -> Element {
     };
     let mut name = use_signal(|| user.display_name.clone());
     let mut seeds = use_signal(|| (0..8).map(|_| new_seed()).collect::<Vec<_>>());
+    let mut raccoon_mode = use_signal(|| "build");
+    // The person's level: better raccoon parts unlock as it goes up.
+    // Level, stats and badges: the holo card, the badges grid, and raccoon parts that unlock
+    // as the level goes up.
+    let progress = use_resource({
+        let client = client.clone();
+        move || {
+            let client = client.clone();
+            async move { client.send_as::<Progress>("GET", "/api/me/progress", None).await.ok() }
+        }
+    });
+    let progress = progress.read().clone().flatten();
+    let level = progress.as_ref().map(|p| p.level.level.max(1) as u32).unwrap_or(1);
     let data = use_resource({
         let client = client.clone();
         move || {
@@ -117,6 +132,19 @@ pub fn Profile() -> Element {
                 }
             }
             crate::bandit::BanditProfileCard {}
+            div { class: "profile-hero",
+                if let Some(p) = progress.clone() {
+                    HoloCard {
+                        name: user.display_name.clone(),
+                        avatar: user.avatar.clone(),
+                        level: p.level,
+                        badges: p.achievements,
+                        kid: user.kid_mode,
+                        stats: Some(p.stats),
+                    }
+                }
+                crate::pages::playtime::PlayTimeCard {}
+            }
             section { class: "panel profile-card",
                 img { src: client.url(&avatar_url(&user.avatar)), alt: "", width: 112, height: 112, class: "avatar" }
                 div {
@@ -124,6 +152,25 @@ pub fn Profile() -> Element {
                         input { value: "{name}", aria_label: "Display name", oninput: move |e| name.set(e.value()) }
                         button { onclick: move |_| save_me.call((json!({ "displayName": name.read().clone() }), "Name saved")), "Save name" }
                     }
+                    div { class: "segmented", role: "tablist", aria_label: "Raccoon",
+                        for (mode , label) in [("build", "🛠️ Build your raccoon"), ("random", "🎲 Surprise me")] {
+                            button {
+                                key: "{mode}",
+                                role: "tab",
+                                aria_selected: *raccoon_mode.read() == mode,
+                                class: if *raccoon_mode.read() == mode { "active" },
+                                onclick: move |_| raccoon_mode.set(mode),
+                                "{label}"
+                            }
+                        }
+                    }
+                    if *raccoon_mode.read() == "build" {
+                        RaccoonBuilder {
+                            current: user.avatar.clone(),
+                            level,
+                            on_save: move |seed: String| save_me.call((json!({ "avatar": seed }), "Looking sharp!")),
+                        }
+                    } else {
                     div { class: "raccoon-picker",
                         div { class: "raccoon-grid", role: "listbox", aria_label: "Pick a raccoon",
                             for seed in seeds.read().clone() {
@@ -143,12 +190,17 @@ pub fn Profile() -> Element {
                         }
                         button { class: "secondary small", onclick: move |_| seeds.set((0..8).map(|_| new_seed()).collect()), "🎲 More raccoons" }
                     }
+                    }
                     p { class: "muted small",
                         "@{user.username} · {user.role.as_str()}"
                         if user.kid_mode { " · kid profile" }
                     }
                 }
             }
+            if let Some(p) = progress.clone() {
+                AchievementsGrid { achievements: p.achievements }
+            }
+            AchievementSummaryPanel {}
             section { class: "panel",
                 h2 { "Export my library" }
                 p { class: "muted small",
@@ -193,10 +245,446 @@ pub fn Profile() -> Element {
                     }
                 }
             }
+            crate::pages::libraries::GameLibraries { admin: user.role.as_str() == "admin" }
+            crate::pages::push::PushToggle { admin: user.role.as_str() == "admin" }
             SignInSecurity {}
             SsoLink { has_password: user.has_password }
             DevicesAndTokens {}
             PasswordCard { has_password: user.has_password }
+        }
+    }
+}
+
+const PART_LABELS: [(&str, &str); 6] = [
+    ("style", "Style"),
+    ("accessory", "Gear"),
+    ("fur", "Fur"),
+    ("palette", "Background"),
+    ("eyes", "Eyes"),
+    ("mouth", "Mouth"),
+];
+
+fn part_list(part: &str) -> &'static [PartChoice] {
+    let c = &RACCOON_PARTS;
+    match part {
+        "style" => c.style,
+        "accessory" => c.accessory,
+        "fur" => c.fur,
+        "palette" => c.palette,
+        "eyes" => c.eyes,
+        _ => c.mouth,
+    }
+}
+
+fn part_of(p: &RaccoonParts, part: &str) -> usize {
+    match part {
+        "style" => p.style.unwrap_or(0),
+        "accessory" => p.accessory,
+        "fur" => p.fur,
+        "palette" => p.palette,
+        "eyes" => p.eyes,
+        _ => p.mouth,
+    }
+}
+
+fn with_part(mut p: RaccoonParts, part: &str, i: usize) -> RaccoonParts {
+    match part {
+        "style" => p.style = Some(i),
+        "accessory" => p.accessory = i,
+        "fur" => p.fur = i,
+        "palette" => p.palette = i,
+        "eyes" => p.eyes = i,
+        _ => p.mouth = i,
+    }
+    p
+}
+
+/// The builder starts from the person's built raccoon, or a plain one for a random raccoon.
+/// A seed without a style is the first style, as TS's `{ style: 0, ...parts }`.
+fn starting_parts(current: &str) -> RaccoonParts {
+    match parse_raccoon_seed(current) {
+        Some(p) => RaccoonParts {
+            style: Some(p.style.unwrap_or(0)),
+            ..p
+        },
+        None => RaccoonParts {
+            style: Some(0),
+            fur: 0,
+            palette: 0,
+            eyes: 0,
+            mouth: 0,
+            accessory: 2,
+        },
+    }
+}
+
+/// Build-a-raccoon: pick each part; parts past the starter set unlock as the level goes up.
+#[component]
+fn RaccoonBuilder(current: String, level: u32, on_save: EventHandler<String>) -> Element {
+    let client = use_context::<Client>();
+    let mut parts = use_signal(|| starting_parts(&current));
+    let cur = current.clone();
+    use_effect(use_reactive!(|cur| {
+        if let Some(p) = parse_raccoon_seed(&cur) {
+            parts.set(RaccoonParts {
+                style: Some(p.style.unwrap_or(0)),
+                ..p
+            });
+        }
+    }));
+    let mut tab = use_signal(|| "style");
+    let p = *parts.read();
+    let t = *tab.read();
+    let seed = raccoon_seed(&p);
+    let locked = locked_part(&p, level);
+    let tab_label = PART_LABELS.iter().find(|(k, _)| *k == t).map(|(_, l)| *l).unwrap_or("");
+    let save_label = match locked {
+        Some((name, lv)) => format!("{name} unlocks at level {lv}"),
+        None if seed == current => "This is you".to_string(),
+        None => "Wear this raccoon".to_string(),
+    };
+    rsx! {
+        div { class: "raccoon-builder",
+            img { src: client.url(&avatar_url(&seed)), alt: "Your raccoon", width: 128, height: 128, class: "avatar raccoon-preview" }
+            div { class: "raccoon-builder-main",
+                div { class: "segmented", role: "tablist", aria_label: "Part",
+                    for (k , label) in PART_LABELS {
+                        button {
+                            key: "{k}",
+                            role: "tab",
+                            aria_selected: t == k,
+                            class: if t == k { "active" },
+                            onclick: move |_| tab.set(k),
+                            "{label}"
+                        }
+                    }
+                }
+                div { class: "raccoon-parts", role: "listbox", aria_label: "{tab_label}",
+                    for (i , item) in part_list(t).iter().enumerate() {
+                        // The starter set has two "None" gear slots (for random raccoons); show one.
+                        if !(t == "accessory" && i == 1) {
+                            {
+                                let lock = item.level.filter(|l| *l > level);
+                                let chosen = part_of(&p, t) == i;
+                                rsx! {
+                                    button {
+                                        key: "{i}",
+                                        role: "option",
+                                        aria_selected: chosen,
+                                        class: format!("raccoon-part{}{}", if chosen { " active" } else { "" }, if lock.is_some() { " locked" } else { "" }),
+                                        title: match lock { Some(l) => format!("Unlocks at level {l}"), None => item.name.to_string() },
+                                        onclick: move |_| parts.set(with_part(p, t, i)),
+                                        img { src: client.url(&avatar_url(&raccoon_seed(&with_part(p, t, i)))), alt: "", width: 44, height: 44, loading: "lazy" }
+                                        span { "{item.name}" }
+                                        if let Some(l) = lock {
+                                            small { class: "raccoon-lock", "🔒 LV {l}" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                div { class: "inline",
+                    button {
+                        class: "primary",
+                        disabled: locked.is_some() || seed == current,
+                        onclick: {
+                            let seed = seed.clone();
+                            move |_| on_save.call(seed.clone())
+                        },
+                        "{save_label}"
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// "21 Dec 2026", as the TS `when` shows a date.
+fn when(iso: &str) -> String {
+    local_time(iso, &[("day", "numeric"), ("month", "short"), ("year", "numeric")])
+}
+
+/// A summary game's or unlock's link inside LootDen (a game page or a store game page).
+fn game_link(v: &Value) -> Element {
+    let title = s(v, "title");
+    match v["link"].as_str().filter(|l| !l.is_empty()) {
+        Some(l) => rsx! { Link { to: Route::from_path(l), "{title}" } },
+        None => rsx! { "{title}" },
+    }
+}
+
+/// The person's store achievements across games looked up so far (Achievements.tsx
+/// `AchievementSummaryPanel`).
+#[component]
+fn AchievementSummaryPanel() -> Element {
+    let client = use_context::<Client>();
+    let summary = use_resource(move || {
+        let client = client.clone();
+        async move { client.get_json("/api/me/achievements").await.ok() }
+    });
+    let Some(sm) = summary.read().clone().flatten() else {
+        return rsx! {};
+    };
+    let list = |k: &str| sm[k].as_array().cloned().unwrap_or_default();
+    if list("connected").is_empty() {
+        return rsx! {
+            section { class: "panel achievements",
+                h2 { "Game achievements" }
+                p { class: "muted small",
+                    "Connect Steam, Xbox or RetroAchievements under Game libraries (below) and your achievements show on each game's page and here."
+                }
+            }
+        };
+    }
+    let games = list("games");
+    let recent = list("recent");
+    let n = |v: &Value, k: &str| v[k].as_i64().unwrap_or(0);
+    rsx! {
+        section { class: "panel achievements",
+            h2 { "Game achievements" }
+            div { class: "stat-tiles",
+                div { class: "stat-tile",
+                    small { class: "muted", "Unlocked" }
+                    strong { {thousands(n(&sm, "unlocked"))} }
+                }
+                div { class: "stat-tile",
+                    small { class: "muted", "Perfect games" }
+                    strong { "{n(&sm, \"perfectGames\")}" }
+                }
+                div { class: "stat-tile",
+                    small { class: "muted", "Games tracked" }
+                    strong { "{games.len()}" }
+                }
+            }
+            if !recent.is_empty() {
+                h3 { "Latest unlocks" }
+                ul { class: "achievement-list compact",
+                    for r in recent.iter() {
+                        li { key: "{s(r, \"title\")}-{s(r, \"name\")}-{s(r, \"unlockedAt\")}", class: "unlocked",
+                            if let Some(icon) = r["iconUrl"].as_str().filter(|i| !i.is_empty()) {
+                                img { src: "{icon}", alt: "", loading: "lazy", referrerpolicy: "no-referrer" }
+                            } else {
+                                span { class: "achievement-icon", "🏅" }
+                            }
+                            span { class: "achievement-text",
+                                strong { "{s(r, \"name\")}" }
+                                small { class: "muted",
+                                    {game_link(r)}
+                                    " · {when(&s(r, \"unlockedAt\"))}"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if !games.is_empty() {
+                h3 { "Progress" }
+                ul { class: "achievement-games",
+                    for g in games.iter().take(20) {
+                        {
+                            let (u, t) = (n(g, "unlocked"), n(g, "total"));
+                            let pct = if t > 0 { u as f64 / t as f64 * 100.0 } else { 0.0 };
+                            rsx! {
+                                li { key: "{s(g, \"source\")}-{s(g, \"sourceId\")}",
+                                    span { {game_link(g)} }
+                                    span { class: "achievement-progress small", aria_hidden: "true",
+                                        span { style: "width: {pct}%" }
+                                    }
+                                    small { class: "muted",
+                                        "{u}/{t}"
+                                        if u == t { " 🏆" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            p { class: "muted small", "Games show up here once their page has been opened. Open a game to check it again." }
+        }
+    }
+}
+
+/// What /api/me/progress answers: level, stats and every LootDen badge.
+#[derive(Clone, PartialEq, serde::Deserialize)]
+struct Progress {
+    level: Level,
+    stats: PlayerStats,
+    achievements: Vec<AchievementView>,
+}
+
+fn tier_name(t: AchievementTier) -> &'static str {
+    match t {
+        AchievementTier::Bronze => "bronze",
+        AchievementTier::Silver => "silver",
+        AchievementTier::Gold => "gold",
+        AchievementTier::Legendary => "legendary",
+    }
+}
+
+/// The best six unlocked badges: legendary first, then the newest within a tier.
+fn best_badges(badges: &[AchievementView]) -> Vec<AchievementView> {
+    let order = |t: AchievementTier| match t {
+        AchievementTier::Legendary => 0,
+        AchievementTier::Gold => 1,
+        AchievementTier::Silver => 2,
+        AchievementTier::Bronze => 3,
+    };
+    let mut best: Vec<_> = badges.iter().filter(|b| b.unlocked_at.is_some()).cloned().collect();
+    best.sort_by(|a, b| {
+        order(a.tier)
+            .cmp(&order(b.tier))
+            .then_with(|| b.unlocked_at.cmp(&a.unlocked_at))
+    });
+    best.truncate(6);
+    best
+}
+
+/// The XP bar from this level to the next (Progress.tsx `XpBar`).
+#[component]
+fn XpBar(level: Level) -> Element {
+    let span = level.next - level.floor;
+    let pct = if span > 0 {
+        (level.xp - level.floor) as f64 / span as f64 * 100.0
+    } else {
+        100.0
+    };
+    rsx! {
+        div {
+            class: "xp-bar",
+            role: "progressbar",
+            aria_valuemin: "{level.floor}",
+            aria_valuemax: "{level.next}",
+            aria_valuenow: "{level.xp}",
+            aria_label: "Level {level.level}",
+            div { style: "width: {pct.clamp(2.0, 100.0)}%" }
+            span { "{level.xp - level.floor} / {span} XP to level {level.level + 1}" }
+        }
+    }
+}
+
+/// A holographic trading card for a profile: raccoon, level and rank, XP, and the best badges.
+/// It tilts toward the pointer, like a foil card catching the light.
+#[component]
+fn HoloCard(
+    name: String,
+    avatar: String,
+    level: Level,
+    badges: Vec<AchievementView>,
+    #[props(default)] kid: bool,
+    #[props(default)] stats: Option<PlayerStats>,
+) -> Element {
+    let client = use_context::<Client>();
+    let mut card = use_signal(|| None::<std::rc::Rc<MountedData>>);
+    let mut size = use_signal(|| (0.0f64, 0.0f64));
+    let mut tilt = use_signal(String::new);
+    let best = best_badges(&badges);
+    rsx! {
+        div {
+            class: "holo-card",
+            style: "{tilt}",
+            onmounted: move |e| card.set(Some(e.data())),
+            // The card's size, to turn the pointer's spot into a tilt.
+            onpointerenter: move |_| async move {
+                let c = card.read().clone();
+                if let Some(c) = c
+                    && let Ok(r) = c.get_client_rect().await
+                {
+                    size.set((r.width(), r.height()));
+                }
+            },
+            onpointermove: move |e| {
+                let (w, h) = *size.read();
+                if e.pointer_type() == "touch" || w <= 0.0 || h <= 0.0 {
+                    return;
+                }
+                let p = e.element_coordinates();
+                let (x, y) = (p.x / w, p.y / h);
+                tilt.set(format!(
+                    "--rx: {}deg; --ry: {}deg; --gx: {}%; --gy: {}%",
+                    (0.5 - y) * 14.0,
+                    (x - 0.5) * 18.0,
+                    x * 100.0,
+                    y * 100.0
+                ));
+            },
+            onpointerleave: move |_| tilt.set(String::new()),
+            div { class: "holo-shine", aria_hidden: "true" }
+            div { class: "holo-top",
+                span { class: "holo-level", "LV {level.level}" }
+                span { class: "holo-rank", "{level.rank}" }
+            }
+            img { src: client.url(&avatar_url(&avatar)), alt: "", width: 128, height: 128, class: "holo-avatar" }
+            h2 { class: "holo-name",
+                "{name} "
+                if kid {
+                    span { class: "badge badge-kid", "Kid" }
+                }
+            }
+            XpBar { level: level.clone() }
+            if let Some(st) = stats {
+                dl { class: "holo-stats",
+                    div {
+                        dt { "Played" }
+                        dd { "{format_playtime(st.play_seconds)}" }
+                    }
+                    div {
+                        dt { "Games" }
+                        dd { "{st.games_played}" }
+                    }
+                    div {
+                        dt { "Finished" }
+                        dd { "{st.finished}" }
+                    }
+                    div {
+                        dt { "Best streak" }
+                        dd { "{st.best_streak}d" }
+                    }
+                }
+            }
+            ul { class: "holo-badges", aria_label: "Best badges",
+                for b in best.iter() {
+                    li { key: "{b.id}", class: "tier-{tier_name(b.tier)}", title: "{b.name}: {b.description}", "{b.icon}" }
+                }
+                if best.is_empty() {
+                    li { class: "muted small holo-empty", "Badges show up here" }
+                }
+            }
+        }
+    }
+}
+
+/// Every badge: unlocked ones lit, the rest with how far along they are.
+#[component]
+fn AchievementsGrid(achievements: Vec<AchievementView>) -> Element {
+    let got = achievements.iter().filter(|a| a.unlocked_at.is_some()).count();
+    rsx! {
+        section { class: "panel",
+            h2 {
+                "Badges "
+                span { class: "muted small", "{got} of {achievements.len()}" }
+            }
+            ul { class: "badge-grid",
+                for a in achievements.iter() {
+                    li {
+                        key: "{a.id}",
+                        class: format!("badge-tile tier-{}{}", tier_name(a.tier), if a.unlocked_at.is_some() { " unlocked" } else { "" }),
+                        title: a.unlocked_at.as_ref().map(|t| format!("Unlocked {}", local_time(t, crate::pages::gamepanels::DATE_ONLY))),
+                        span { class: "badge-icon", aria_hidden: "true", "{a.icon}" }
+                        strong { "{a.name}" }
+                        span { class: "muted small", "{a.description}" }
+                        if a.unlocked_at.is_some() {
+                            span { class: "badge-xp", "+{a.xp} XP" }
+                        } else {
+                            span { class: "badge-progress", aria_label: "{a.progress} of {a.goal}",
+                                span { style: format!("width: {}%", if a.goal > 0 { a.progress as f64 / a.goal as f64 * 100.0 } else { 0.0 }) }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -682,5 +1170,43 @@ mod tests {
         assert!(svg.starts_with("<svg") && svg.contains("h1v1h-1z"));
         assert_eq!(group4("JBSWY3DPEHPK3PXP"), "JBSW Y3DP EHPK 3PXP");
         assert_eq!(new_seed().len(), 12);
+    }
+
+    #[test]
+    fn best_badges_put_rare_and_new_first() {
+        let b = |id: &str, tier: AchievementTier, at: Option<&str>| AchievementView {
+            id: id.into(),
+            name: id.into(),
+            description: String::new(),
+            icon: String::new(),
+            tier,
+            xp: 0,
+            progress: 0,
+            goal: 1,
+            unlocked_at: at.map(String::from),
+        };
+        let list = [
+            b("old-bronze", AchievementTier::Bronze, Some("2026-01-01")),
+            b("locked", AchievementTier::Legendary, None),
+            b("new-bronze", AchievementTier::Bronze, Some("2026-06-01")),
+            b("gold", AchievementTier::Gold, Some("2025-01-01")),
+        ];
+        let ids: Vec<_> = best_badges(&list).into_iter().map(|x| x.id).collect();
+        assert_eq!(ids, ["gold", "new-bronze", "old-bronze"]);
+        assert_eq!(tier_name(AchievementTier::Legendary), "legendary");
+    }
+
+    #[test]
+    fn raccoon_builder_parts() {
+        // A random raccoon starts the builder from the plain one; a built seed without a
+        // style gets the first style.
+        let plain = starting_parts("a1b2c3d4e5f6");
+        assert_eq!(raccoon_seed(&plain), "b-0-0-0-0-2-0");
+        let built = starting_parts("b-1-2-3-4-5");
+        assert_eq!(built.style, Some(0));
+        let p = with_part(built, "fur", 9);
+        assert_eq!(part_of(&p, "fur"), 9);
+        assert_eq!(raccoon_seed(&p), "b-9-2-3-4-5-0");
+        assert_eq!(part_list("palette").len(), RACCOON_PARTS.palette.len());
     }
 }

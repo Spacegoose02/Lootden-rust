@@ -1,6 +1,7 @@
 //! Requests (pages/Requests.tsx): anyone (kid profiles too) asks for a game and follows it from
 //! waiting to ready; admins approve (onto the wanted list) or decline, and answer kids' bonus
-//! time requests (PlayTime.tsx `TimeRequestsAdmin`).
+//! time requests (PlayTime.tsx `TimeRequestsAdmin`). Everyone else sees their play time today
+//! (`playtime::PlayTimeCard`).
 
 use dioxus::prelude::*;
 use lootden_client::Client;
@@ -86,6 +87,8 @@ pub fn Requests() -> Element {
             h1 { "Requests" }
             if admin {
                 TimeRequestsAdmin {}
+            } else {
+                crate::pages::playtime::PlayTimeCard {}
             }
             form {
                 class: "panel request-form",
