@@ -292,7 +292,7 @@ WebView (Dioxus mobile, wry), with `lootden-client`'s engine behind it, built in
   handheld's settings. To ship an update, put `LootDen-native-<version>-android.apk` (from CI's
   `lootden-android-apk` artifact or `scripts/build-android.sh --release`) in the server's
   clients folder.
-- Next: the rest of step 5 (offline library, app updates from `/api/clients`, browser, PS2 player).
+- Next: the rest of step 5 (offline library, browser, PS2 player).
 
 ## Workstream: Bandit, the AI helper (branch `bandit`)
 
