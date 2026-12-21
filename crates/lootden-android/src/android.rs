@@ -99,3 +99,36 @@ pub fn storage_allowed() -> bool {
 pub fn ask_storage() {
     let _ = with_activity(|env, act| env.call_method(act, "askStorage", "()V", &[]).map(|_| ()));
 }
+
+/// Opens Android's folder picker and waits for the answer: the folder's path, or None.
+pub async fn pick_folder() -> Option<String> {
+    with_activity(|env, act| env.call_method(act, "pickFolder", "()V", &[]).map(|_| ())).ok()?;
+    loop {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        let answer = with_activity(|env, act| {
+            let v = env.call_method(act, "pickedFolder", "()Ljava/lang/String;", &[])?.l()?;
+            string(env, v)
+        })
+        .ok()?;
+        match answer.as_str() {
+            "" => continue,
+            "-" => return None,
+            path => return Some(path.to_string()),
+        }
+    }
+}
+
+/// An app's Google Play page.
+pub fn open_store(package: &str) {
+    let _ = with_activity(|env, act| {
+        let p = env.new_string(package)?;
+        env.call_method(act, "openStore", "(Ljava/lang/String;)V", &[(&p).into()])
+            .map(|_| ())
+    });
+}
+
+/// Starts the app again from scratch, after the server changed: the UI takes its server once,
+/// at start.
+pub fn restart() {
+    let _ = with_activity(|env, act| env.call_method(act, "restartApp", "()V", &[]).map(|_| ()));
+}

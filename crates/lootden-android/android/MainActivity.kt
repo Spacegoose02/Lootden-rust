@@ -229,8 +229,54 @@ class MainActivity : WryActivity() {
         return intent
     }
 
+    /** Android's folder picker; Rust asks pickedFolder() for the answer. */
+    fun pickFolder() = runOnUiThread {
+        picked = ""
+        runCatching { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), PICK_FOLDER) }.onFailure { picked = NONE }
+    }
+
+    /** "" while the picker is open, NONE when nothing usable was picked, else the folder's path. */
+    fun pickedFolder(): String = picked
+
+    @Deprecated("Activity results without androidx.activity")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == PICK_FOLDER) {
+            val path = data?.data?.takeIf { resultCode == RESULT_OK }?.let { treePath(it) }
+            if (resultCode == RESULT_OK && path == null) toast("Pick a folder on internal storage or the SD card")
+            picked = path ?: NONE
+        }
+    }
+
+    /** An app's Google Play page (an emulator to install), or its web page without the Play Store. */
+    fun openStore(pkg: String) = runOnUiThread {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))) }
+            .onFailure { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg"))) } }
+    }
+
+    /** Starts afresh (a new process), after a change of server: the UI takes its server once. */
+    fun restartApp() {
+        val intent = packageManager.getLaunchIntentForPackage(packageName)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        if (intent != null) startActivity(intent)
+        finishAffinity()
+        Runtime.getRuntime().exit(0)
+    }
+
     companion object {
         private val resumed = AtomicInteger(0)
+        private const val PICK_FOLDER = 2
+        private const val NONE = "-"
+        @Volatile private var picked: String = NONE
+
+        /** content://…/tree/primary:ROMs → /storage/emulated/0/ROMs; 1234-ABCD:Games → /storage/1234-ABCD/Games. */
+        fun treePath(tree: Uri): String? {
+            val id = runCatching { android.provider.DocumentsContract.getTreeDocumentId(tree) }.getOrNull() ?: return null
+            val volume = id.substringBefore(':')
+            val rel = id.substringAfter(':', "")
+            val root = if (volume.equals("primary", true)) Environment.getExternalStorageDirectory().path
+                else if (Regex("[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}").matches(volume)) "/storage/$volume" else return null
+            return if (rel.isEmpty()) root else "$root/$rel"
+        }
     }
 }
 

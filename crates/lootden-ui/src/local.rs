@@ -517,9 +517,20 @@ pub fn LocalDock() -> Element {
     }
 }
 
+static DEVICE_SETTINGS: OnceLock<fn() -> Element> = OnceLock::new();
+
+/// The Android app's own cards for Settings, This PC (install folder, emulators, BIOS, server),
+/// shown in place of the desktop's. Call once, before launching.
+pub fn set_device_settings(cards: fn() -> Element) {
+    let _ = DEVICE_SETTINGS.set(cards);
+}
+
 /// Settings, You, This PC (the desktop app): where games go, start-up and app updates.
 #[component]
 pub fn ThisPcSettings() -> Element {
+    if let Some(cards) = DEVICE_SETTINGS.get() {
+        return cards();
+    }
     let Some(local) = use_local() else {
         return rsx! { p { class: "muted", "This section is for the LootDen desktop app." } };
     };

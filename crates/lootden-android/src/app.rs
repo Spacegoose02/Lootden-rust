@@ -51,6 +51,16 @@ fn save_token(token: Option<&str>) {
     save_settings();
 }
 
+/// The server, signed in as the app is now.
+pub(crate) fn client() -> lootden_client::Client {
+    let (server, token) = with_settings(|s| (s.server.clone(), s.token().map(String::from)));
+    let c = lootden_client::Client::new(server);
+    match token {
+        Some(t) => c.with_token(t),
+        None => c,
+    }
+}
+
 /// Hands the UI what it takes once, before it draws: the server, the saved sign-in and the
 /// store for device choices.
 fn configure_ui(server: &str) {
@@ -68,6 +78,7 @@ fn configure_ui(server: &str) {
     // The UI's own navigation model (route + selected card, driven by keys), as on the
     // desktop: the browser-only paths (web-sys) aren't there outside wasm.
     lootden_ui::set_native_renderer();
+    lootden_ui::local::set_device_settings(crate::device_settings::DeviceSettings);
 }
 
 pub fn run() {

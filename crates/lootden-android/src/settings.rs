@@ -26,6 +26,9 @@ pub struct Settings {
     /// one installed.
     #[serde(default)]
     pub emulators: BTreeMap<String, String>,
+    /// The save backup last brought onto this handheld for each game, so it's restored once.
+    #[serde(default)]
+    pub restored_saves: BTreeMap<String, i64>,
 }
 
 impl Settings {

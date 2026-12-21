@@ -34,8 +34,8 @@ almost for free (the UI is already on the handheld).
 | --- | --- | --- |
 | 1 ✓ | `MainActivity.kt` (window, connect page), `Prefs.kt` (server) | `src/app.rs`, `src/settings.rs`, `android/MainActivity.kt`, CI APK build |
 | 2 ✓ | `Installer.kt`, `Library.kt`, `Emulators.kt`, `Prefs.kt` (install folder, emulator per platform) | `lootden_ui::local` bridge: installs to the ROMs folder, folder picker, emulator detection and launch intents |
-| 3 | `Saves.kt`, `Bios.kt`, `Ps3Licences.kt`, `Presence.kt`, play sessions in `AppCore.kt` | RetroArch saves sync, BIOS from the server, PS3 licences, heartbeat and play time |
-| 4 | `AndroidApps.kt` | Android games (APK install/uninstall), On this handheld, store games |
+| 3 ✓ | `Saves.kt`, `Bios.kt`, This handheld settings (`chooseFolder`, `androidEmulators`, `changeServer`) | Settings, This PC: install folder, emulator per system, BIOS from the server, change server; RetroArch saves restored before and backed up after play |
+| 4 | `Ps3Licences.kt`, ARMSX3 packages in `Emulators.kt`, `Presence.kt`, `AndroidApps.kt` | PS3 licences and packages, the heartbeat (Playing now, messages, Send to handheld), Android games (APKs), On this handheld |
 | 5 | `Updater.kt`, `Covers.kt`, offline page, `BrowserActivity.kt`, `BrowserRules.kt`, `Ps2PlayerActivity.kt` | app updates from `/api/clients`, offline library, built-in browser, PS2 player |
 
 ## How step 2 works
@@ -54,13 +54,25 @@ almost for free (the UI is already on the handheld).
   as play time, reported as "played"), Uninstall (only the game's own folder), Open folder (a
   notice with the path). Storage: All files access is asked for on the first Install.
 
+## How step 3 works
+
+- `lootden-ui` got one hook: `local::set_device_settings(fn() -> Element)` replaces Settings,
+  This PC with the app's own cards (and `settings_ui` is public for its `Card`).
+  `src/device_settings.rs`: Games on this handheld (Change folder: Android's folder picker,
+  turned into a path emulators can open), Emulators on this handheld (per system: Best
+  installed, an emulator, or Ask each time; a Get button opens Google Play), BIOS and firmware
+  (`src/bios.rs`: every server BIOS file into `<install folder>/bios`, checked by size and SHA-1,
+  RetroArch's also into its system folder, with what to do in each emulator), Server (Change
+  server forgets it and restarts the app).
+- `src/saves.rs`: before a RetroArch game starts, the newest backup made on another device is
+  written over an older local save (once per backup); after the session the save that changed
+  goes up as this handheld's backup (`saves/<rom>.srm` in a zip, the desktop's and web player's
+  layout). Tested against a real server (`tests/saves.rs`).
+
 ## Not done yet
 
-- Settings for the install folder and the emulator per platform (the TS app's Emulators on this
-  handheld panel): the worker reads `installDir` and `emulators` from the settings file, but
-  there's no screen yet; the best installed emulator is used.
-- Check files, PS3 packages and licences (ARMSX3's installer), saves and BIOS (step 3).
-- Changing server: clear the app's data for now (Settings will get Change server with step 2).
+- Check files; PS3 packages and licences (ARMSX3's installer); the heartbeat (Playing now,
+  parents' messages, Send to handheld); Android games (step 4).
 - Controller: A, B (and Back), the d-pad, LB/RB and R3 map to the UI's keys; Y, the triggers
   and the guide button don't do anything yet.
 - Handheld mode (bigger type, `data-handheld`) waits for the desktop workstream's handheld mode.

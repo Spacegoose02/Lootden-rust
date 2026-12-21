@@ -3,7 +3,7 @@
 //! [`LocalCommand`]s; this answers with [`LocalUpdate`]s. Installs run one at a time, like the
 //! TS app's.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -15,9 +15,10 @@ use lootden_client::{Activity, Client};
 use lootden_ui::local::{AppState, Job, JobKind, JobState, LocalCommand, LocalGame, LocalUpdate, set_local_bridge};
 
 use crate::android;
-use crate::app::with_settings;
+use crate::app::{save_settings, with_settings};
 use crate::emulators::{self, Device};
 use crate::install::{self, Installed, Library, Progress};
+use crate::saves;
 
 static TOKEN: Mutex<Option<String>> = Mutex::new(None);
 
@@ -47,8 +48,17 @@ pub fn start(rt: &tokio::runtime::Handle, server: String, files: PathBuf) {
 struct State {
     jobs: Vec<Job>,
     cancels: HashMap<String, Signal>,
-    /// The game started from LootDen: its id, when, and LootDen's resume count then.
-    session: Option<(String, Instant, i32)>,
+    /// The game started from LootDen.
+    session: Option<Session>,
+}
+
+struct Session {
+    game_id: String,
+    started: Instant,
+    /// LootDen's resume count when the game started: a higher count means the player is back.
+    resumes: i32,
+    /// RetroArch's saves before playing, to back up the one that changed.
+    saves_before: Option<(PathBuf, BTreeMap<PathBuf, u128>)>,
 }
 
 #[derive(Clone)]
@@ -132,7 +142,7 @@ impl Worker {
             dir: dir.to_string_lossy().into_owned(),
             free,
         });
-        let running = self.state().session.as_ref().map(|(id, _, _)| id.clone());
+        let running = self.state().session.as_ref().map(|s| s.game_id.clone());
         self.send(LocalUpdate::Running(running));
     }
 
@@ -152,7 +162,7 @@ impl Worker {
                     }
                 }
                 LocalCommand::Resume(_) | LocalCommand::First(_) => {}
-                LocalCommand::Play(id) => self.play(&id),
+                LocalCommand::Play(id) => self.play(&id).await,
                 LocalCommand::Stop(id) => self.end_session(Some(&id)).await,
                 LocalCommand::Uninstall(id) => self.uninstall(&id).await,
                 LocalCommand::OpenFolder(id) => {
@@ -281,11 +291,15 @@ impl Worker {
         });
     }
 
-    fn play(&self, game_id: &str) {
+    async fn play(&self, game_id: &str) {
         let Some(g) = self.library.get(game_id) else {
             return self.notice(Some(game_id), "Install the game on this handheld first", true);
         };
-        if !std::path::Path::new(&g.rom).exists() {
+        if self.state().session.is_some() {
+            self.end_session(None).await;
+        }
+        let rom = PathBuf::from(&g.rom);
+        if !rom.exists() {
             return self.notice(
                 Some(game_id),
                 format!("The game's file is missing: {}. Uninstall and install it again.", g.rom),
@@ -295,13 +309,36 @@ impl Worker {
         let device = self.device();
         let picked = with_settings(|s| s.emulators.get(&g.platform).cloned());
         let choice = emulators::choice_for(&g.platform, picked.as_deref(), &device);
+        // RetroArch saves follow the player: the newest from another device first.
+        let sdcard = PathBuf::from(&device.sdcard);
+        let retroarch = choice.is_some_and(|e| e.id == "retroarch");
+        if retroarch {
+            let last = with_settings(|s| s.restored_saves.get(game_id).copied());
+            match saves::restore(&self.client(), game_id, &rom, &sdcard, &device.name, last).await {
+                Ok(Some(id)) => {
+                    with_settings(|s| s.restored_saves.insert(game_id.to_string(), id));
+                    save_settings();
+                    self.notice(Some(game_id), "Brought over your save from another device", false);
+                }
+                Ok(None) => {}
+                // Offline or a server problem: play with the save that's here.
+                Err(e) => self.notice(Some(game_id), format!("Couldn't check for a newer save: {e}"), false),
+            }
+        }
+        let saves_before = retroarch.then(|| (rom.clone(), saves::snapshot(&rom, &sdcard)));
         let started = emulators::launch_for(&g.platform, &g.rom, choice, &device).and_then(|l| android::launch(&l));
         if let Err(e) = started {
             return self.notice(Some(game_id), e, true);
         }
         let what = choice.map_or("Open with…", |e| e.name);
         self.notice(Some(game_id), format!("Started in {what}"), false);
-        self.state().session = Some((game_id.to_string(), Instant::now(), android::resumes()));
+        let resumes = android::resumes();
+        self.state().session = Some(Session {
+            game_id: game_id.to_string(),
+            started: Instant::now(),
+            resumes,
+            saves_before,
+        });
         self.send(LocalUpdate::Running(Some(game_id.to_string())));
         // The session ends when the player comes back to LootDen.
         let w = self.clone();
@@ -310,7 +347,7 @@ impl Worker {
             loop {
                 tokio::time::sleep(Duration::from_secs(1)).await;
                 let since = match &w.state().session {
-                    Some((sid, _, at)) if *sid == id => *at,
+                    Some(s) if s.game_id == id => s.resumes,
                     _ => return,
                 };
                 if android::resumes() > since {
@@ -323,13 +360,15 @@ impl Worker {
 
     /// The game's session is over: its play time goes to the server.
     async fn end_session(&self, game_id: Option<&str>) {
-        let Some((id, started, _)) = self
-            .state()
-            .session
-            .take_if(|(sid, _, _)| game_id.is_none_or(|g| g == sid))
-        else {
+        let Some(session) = self.state().session.take_if(|s| game_id.is_none_or(|g| g == s.game_id)) else {
             return;
         };
+        let Session {
+            game_id: id,
+            started,
+            saves_before,
+            ..
+        } = session;
         self.send(LocalUpdate::Running(None));
         let seconds = started.elapsed().as_secs();
         // A start that bounced straight back (no emulator, a missing core) isn't play time.
@@ -356,6 +395,17 @@ impl Worker {
             format!("Played {mins} min; the server didn't take the play time")
         };
         self.notice(Some(&id), text, !sent);
+        if let Some((rom, before)) = saves_before {
+            let sdcard = PathBuf::from(&self.device().sdcard);
+            match saves::backup(&self.client(), &id, &rom, &sdcard, &self.device().name, &before).await {
+                Ok(Some(b)) => {
+                    with_settings(|s| s.restored_saves.insert(id.clone(), b.id));
+                    save_settings();
+                }
+                Ok(None) => {}
+                Err(e) => self.notice(Some(&id), format!("Couldn't back up the save: {e}"), true),
+            }
+        }
     }
 
     async fn uninstall(&self, game_id: &str) {
