@@ -236,7 +236,10 @@ impl Worker {
                 | LocalCommand::GetProton
                 | LocalCommand::LaunchStore(_)
                 | LocalCommand::ScanStores
-                | LocalCommand::SyncStardewMods => {}
+                | LocalCommand::SyncStardewMods
+                | LocalCommand::ListTruckMods
+                | LocalCommand::InstallTruckMod { .. }
+                | LocalCommand::RemoveTruckMod { .. } => {}
             }
         }
     }

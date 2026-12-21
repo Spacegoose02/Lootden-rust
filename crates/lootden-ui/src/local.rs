@@ -131,6 +131,16 @@ pub enum LocalCommand {
     ScanStores,
     /// Make this PC's Stardew Valley Mods folder match the household's shared mods.
     SyncStardewMods,
+    /// The household's truck mods (ATS, ETS2) and which are in this PC's mod folders.
+    ListTruckMods,
+    InstallTruckMod {
+        game: String,
+        id: i64,
+    },
+    RemoveTruckMod {
+        game: String,
+        id: i64,
+    },
 }
 
 /// What the desktop app tells the UI.
@@ -155,6 +165,18 @@ pub enum LocalUpdate {
     App(AppState),
     /// Games other stores' launchers installed on this PC.
     StoreGames(Vec<StoreGame>),
+    /// The household's truck mods, and whether each is in this PC's mod folder.
+    TruckMods(Vec<TruckModRow>),
+}
+
+/// One of the household's truck mods.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct TruckModRow {
+    /// "ats" or "ets2".
+    pub game: String,
+    pub id: i64,
+    pub title: String,
+    pub installed: bool,
 }
 
 /// A game another store's launcher installed on this PC.
@@ -221,6 +243,7 @@ pub struct Local {
     pub notices: Signal<Vec<Notice>>,
     pub app: Signal<AppState>,
     pub store_games: Signal<Vec<StoreGame>>,
+    pub truck_mods: Signal<Vec<TruckModRow>>,
 }
 
 impl Local {
@@ -255,6 +278,7 @@ pub(crate) fn provide_local() -> Option<Local> {
             notices: Signal::new(Vec::new()),
             app: Signal::new(AppState::default()),
             store_games: Signal::new(Vec::new()),
+            truck_mods: Signal::new(Vec::new()),
         })
     });
     use_context_provider(|| local);
@@ -274,6 +298,7 @@ pub(crate) fn provide_local() -> Option<Local> {
                     LocalUpdate::InstallDir { dir, free } => l.install_dir.set((dir, free)),
                     LocalUpdate::App(a) => l.app.set(a),
                     LocalUpdate::StoreGames(g) => l.store_games.set(g),
+                    LocalUpdate::TruckMods(m) => l.truck_mods.set(m),
                     LocalUpdate::Notice { game_id, text, error } => {
                         next_key += 1;
                         let mut n = l.notices.write();
@@ -612,6 +637,7 @@ pub fn ThisPcSettings() -> Element {
             p { class: "muted small", "Puts the household's shared mods (Discover, Stardew mods) in this PC's Mods folder and switches off the ones switched off there. Mods you added yourself are left alone, and their settings are kept." }
             button { class: "secondary", onclick: move |_| local.send(LocalCommand::SyncStardewMods), "Sync Stardew mods now" }
         }
+        TruckModsOnPc {}
         crate::settings_ui::Card { title: "Start-up",
             if app.installed {
                 crate::settings_ui::Toggle {
@@ -713,6 +739,38 @@ pub fn StoreGamesOnPc() -> Element {
                         }
                         if let Some(url) = g.launch_url.clone() {
                             button { class: "primary small", onclick: move |_| local.send(LocalCommand::LaunchStore(url.clone())), "Play" }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Settings, This PC: the household's truck mods (TS TruckMods page's "On this PC" part), put
+/// in or taken out of this PC's ATS and ETS2 mod folders.
+#[component]
+pub fn TruckModsOnPc() -> Element {
+    let Some(local) = use_local() else { return rsx! {} };
+    use_hook(move || local.send(LocalCommand::ListTruckMods));
+    let mods = local.truck_mods.read().clone();
+    rsx! {
+        crate::settings_ui::Card { title: "Truck mods",
+            p { class: "muted small", "The household's mods for American Truck Simulator and Euro Truck Simulator 2 (Discover, Truck mods), in this PC's mod folders. Mods you put there yourself are left alone." }
+            if mods.is_empty() {
+                p { class: "muted small", "No truck mods shared yet." }
+            }
+            ul { class: "pkg-list",
+                for m in mods {
+                    li { key: "{m.game}:{m.id}",
+                        div { class: "pkg-title",
+                            strong { "{m.title}" }
+                            span { class: "badge badge-muted", {m.game.to_uppercase()} }
+                        }
+                        if m.installed {
+                            button { class: "ghost small", onclick: { let (g, id) = (m.game.clone(), m.id); move |_| local.send(LocalCommand::RemoveTruckMod { game: g.clone(), id }) }, "Remove from this PC" }
+                        } else {
+                            button { class: "secondary small", onclick: { let (g, id) = (m.game.clone(), m.id); move |_| local.send(LocalCommand::InstallTruckMod { game: g.clone(), id }) }, "Put on this PC" }
                         }
                     }
                 }
