@@ -10,6 +10,8 @@ pub mod bios;
 pub mod emulators;
 pub mod install;
 pub mod platforms;
+pub mod presence;
+pub mod ps3;
 pub mod saves;
 pub mod settings;
 

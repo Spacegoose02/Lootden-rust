@@ -209,6 +209,13 @@ class MainActivity : WryActivity() {
         if (pkg != null) {
             if (activity != null) intent.component = ComponentName(pkg, activity) else intent.setPackage(pkg)
         }
+        // More files with the first (ARMSX3's installer: packages and licences), all in the clip.
+        val more = l.optJSONArray("moreFiles") ?: JSONArray()
+        if (dataFile != null && more.length() > 0) {
+            val clip = ClipData.newRawUri(File(dataFile).name, RomProvider.uriFor(this, File(dataFile)))
+            for (i in 0 until more.length()) clip.addItem(ClipData.Item(RomProvider.uriFor(this, File(more.getString(i)))))
+            intent.clipData = clip
+        }
         val extras = l.optJSONArray("extras") ?: JSONArray()
         for (i in 0 until extras.length()) {
             val pair = extras.getJSONArray(i)

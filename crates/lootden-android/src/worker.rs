@@ -3,8 +3,8 @@
 //! [`LocalCommand`]s; this answers with [`LocalUpdate`]s. Installs run one at a time, like the
 //! TS app's.
 
-use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -18,7 +18,15 @@ use crate::android;
 use crate::app::{save_settings, with_settings};
 use crate::emulators::{self, Device};
 use crate::install::{self, Installed, Library, Progress};
-use crate::saves;
+use crate::{presence, ps3, saves};
+
+/// Moonlight and its forks, for streaming PC games from a PC with Sunshine.
+const MOONLIGHT: &[&str] = &[
+    "com.limelight",
+    "com.limelight.root",
+    "com.limelight.unofficial",
+    "com.alkaidlab.sdream",
+];
 
 static TOKEN: Mutex<Option<String>> = Mutex::new(None);
 
@@ -55,6 +63,7 @@ struct State {
 struct Session {
     game_id: String,
     started: Instant,
+    started_at: String,
     /// LootDen's resume count when the game started: a higher count means the player is back.
     resumes: i32,
     /// RetroArch's saves before playing, to back up the one that changed.
@@ -128,7 +137,9 @@ impl Worker {
     }
 
     fn device(&self) -> Device {
-        android::device(&emulators::all_packages()).unwrap_or_default()
+        let mut pkgs = emulators::all_packages();
+        pkgs.extend_from_slice(MOONLIGHT);
+        android::device(&pkgs).unwrap_or_default()
     }
 
     fn refresh(&self) {
@@ -152,6 +163,15 @@ impl Worker {
             installed: true,
             ..Default::default()
         }));
+        // The heartbeat: Playing now, this handheld on the PCs page, messages from parents.
+        let w = self.clone();
+        tokio::spawn(async move {
+            let mut handled = HashSet::new();
+            loop {
+                let next = w.beat(&mut handled).await;
+                tokio::time::sleep(Duration::from_secs(next)).await;
+            }
+        });
         while let Some(c) = rx.next().await {
             match c {
                 LocalCommand::Refresh => self.refresh(),
@@ -267,6 +287,19 @@ impl Worker {
             w.state().cancels.remove(&game_id);
             match result {
                 Ok(record) => {
+                    if record.platform == "ps3" {
+                        // Licences (.rap) an admin uploaded: ARMSX3 gets them on the first play.
+                        if let Err(e) = ps3::pull(&w.client(), &game_id, Path::new(&record.dir)).await {
+                            w.notice(
+                                Some(&game_id),
+                                format!("Couldn't get the game's licence files: {e}"),
+                                false,
+                            );
+                        }
+                        // A package downloaded again goes to ARMSX3's installer again.
+                        with_settings(|s| s.ps3_packages_sent.remove(&record.rom));
+                        save_settings();
+                    }
                     let saved = w.library.put(record);
                     w.update_job(&game_id, |j| {
                         j.state = match &saved {
@@ -326,7 +359,20 @@ impl Worker {
             }
         }
         let saves_before = retroarch.then(|| (rom.clone(), saves::snapshot(&rom, &sdcard)));
-        let started = emulators::launch_for(&g.platform, &g.rom, choice, &device).and_then(|l| android::launch(&l));
+        let mut launch = emulators::launch_for(&g.platform, &g.rom, choice, &device);
+        if let (Ok(l), Some(e)) = (&launch, choice)
+            && e.id == "armsx3"
+            && let Some(pkg) = device.package_of(e)
+        {
+            // Licences an admin added since the install. Offline, the ones already here still go.
+            let _ = ps3::pull(&self.client(), game_id, Path::new(&g.dir)).await;
+            let mut sent = with_settings(|s| (s.ps3_packages_sent.clone(), s.ps3_licences_sent.clone()));
+            let l = ps3::armsx3(pkg, &rom, Path::new(&g.dir), l.clone(), &mut sent);
+            with_settings(|s| (s.ps3_packages_sent, s.ps3_licences_sent) = sent);
+            save_settings();
+            launch = Ok(l);
+        }
+        let started = launch.and_then(|l| android::launch(&l));
         if let Err(e) = started {
             return self.notice(Some(game_id), e, true);
         }
@@ -336,10 +382,12 @@ impl Worker {
         self.state().session = Some(Session {
             game_id: game_id.to_string(),
             started: Instant::now(),
+            started_at: now_iso(),
             resumes,
             saves_before,
         });
         self.send(LocalUpdate::Running(Some(game_id.to_string())));
+        self.beat_soon();
         // The session ends when the player comes back to LootDen.
         let w = self.clone();
         let id = game_id.to_string();
@@ -370,6 +418,7 @@ impl Worker {
             ..
         } = session;
         self.send(LocalUpdate::Running(None));
+        self.beat_soon();
         let seconds = started.elapsed().as_secs();
         // A start that bounced straight back (no emulator, a missing core) isn't play time.
         if seconds < 5 {
@@ -406,6 +455,96 @@ impl Worker {
                 Err(e) => self.notice(Some(&id), format!("Couldn't back up the save: {e}"), true),
             }
         }
+    }
+
+    /// One heartbeat now, so Playing now follows a game starting or stopping.
+    fn beat_soon(&self) {
+        let w = self.clone();
+        tokio::spawn(async move {
+            // Its commands are left for the regular beat, which remembers what it handled.
+            let _ = w.send_beat().await;
+        });
+    }
+
+    async fn send_beat(&self) -> Result<serde_json::Value, String> {
+        let device = self.device();
+        let playing = self.state().session.as_ref().map(|s| presence::Playing {
+            game_id: s.game_id.clone(),
+            title: self.library.get(&s.game_id).map(|g| g.title).unwrap_or_default(),
+            started_at: s.started_at.clone(),
+        });
+        let mut disks = Vec::new();
+        for dir in [PathBuf::from(&device.sdcard), self.install_dir(&device)] {
+            let path = dir.to_string_lossy().into_owned();
+            if disks.iter().any(|d: &presence::Disk| path.starts_with(&d.path)) {
+                continue;
+            }
+            if let (Ok(free), Ok(total)) = (fs4::available_space(&dir), fs4::total_space(&dir)) {
+                disks.push(presence::Disk {
+                    path,
+                    free_bytes: free,
+                    total_bytes: total,
+                });
+            }
+        }
+        let addresses: Vec<String> = if_addrs::get_if_addrs()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|i| !i.is_loopback())
+            .filter_map(|i| match i.ip() {
+                std::net::IpAddr::V4(a) => Some(a.to_string()),
+                _ => None,
+            })
+            .collect();
+        let moonlight = MOONLIGHT.iter().any(|p| device.packages.contains_key(*p));
+        let body = presence::body(
+            &device.name,
+            &android::version_name(),
+            playing.as_ref(),
+            &addresses,
+            &disks,
+            moonlight,
+        );
+        self.client()
+            .send_json("POST", "/api/me/presence", Some(&body))
+            .await
+            .map_err(|e| e.message())
+    }
+
+    /// Sends the heartbeat and acts on what comes back; answers the seconds until the next.
+    async fn beat(&self, handled: &mut HashSet<String>) -> u64 {
+        let Ok(answer) = self.send_beat().await else { return 60 };
+        let (commands, next) = presence::read_answer(&answer);
+        for cmd in commands {
+            if !handled.insert(cmd.id.clone()) {
+                continue;
+            }
+            match presence::act(&cmd, |id| self.library.get(id).is_some()) {
+                Some(presence::Action::Notice(title, text)) => {
+                    android::toast(&if text.is_empty() {
+                        title.clone()
+                    } else {
+                        format!("{title}\n{text}")
+                    });
+                    self.notice(
+                        None,
+                        if text.is_empty() {
+                            title
+                        } else {
+                            format!("{title}: {text}")
+                        },
+                        false,
+                    );
+                }
+                Some(presence::Action::Install { game_id, title, from }) => {
+                    android::toast(&format!("{from} sent you {title}\nIt's downloading now."));
+                    self.notice(None, format!("{from} sent you {title}. It's downloading now."), false);
+                    self.install(game_id, title);
+                }
+                None => {}
+            }
+        }
+        next
     }
 
     async fn uninstall(&self, game_id: &str) {

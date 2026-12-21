@@ -268,8 +268,14 @@ WebView (Dioxus mobile, wry), with `lootden-client`'s engine behind it, built in
   Change server. RetroArch saves are restored before play and backed up after. Details in
   ANDROID.md, "How step 3 works".
 - Tests: 25 unit tests, `tests/install.rs` and `tests/saves.rs` against a real server.
-- Next: step 4 (PS3 licences and packages, the presence heartbeat, Android games and On this
-  handheld), then step 5 (offline library, app updates from `/api/clients`, browser, PS2 player).
+
+### Step 4, first half (2026-12-21): PS3 licences and packages, the heartbeat
+
+- `src/ps3.rs` (licences pulled after install and before play; packages and licences go to
+  ARMSX3's installer once), `src/presence.rs` (heartbeat body and commands: Playing now,
+  parents' messages, Send to handheld). Details in ANDROID.md, "How step 4 works".
+- Tests: 30 unit tests, plus the step 2 and 3 server tests.
+- Next: the rest of step 4 (Android games: APK install and On this handheld), then step 5 (offline library, app updates from `/api/clients`, browser, PS2 player).
 
 ## Workstream: Bandit, the AI helper (branch `bandit`)
 
