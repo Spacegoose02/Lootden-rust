@@ -204,12 +204,11 @@ pub fn PlayHistoryStats() -> Element {
         section { class: "panel play-history wide",
             div { class: "inline wrap",
                 h2 { "Play time, last {d} days" }
-                select {
+                crate::Select {
                     aria_label: "How far back",
-                    onchange: move |e| days.set(e.value().parse().unwrap_or(30)),
-                    for (v , l) in [(7u32, "7 days"), (30, "30 days"), (90, "90 days"), (365, "A year")] {
-                        option { key: "{v}", value: "{v}", selected: d == v, "{l}" }
-                    }
+                    value: d.to_string(),
+                    options: crate::opts([("7", "7 days"), ("30", "30 days"), ("90", "90 days"), ("365", "A year")]),
+                    onchange: move |v: String| days.set(v.parse().unwrap_or(30)),
                 }
                 if is_admin(&me) {
                     label { class: "check small",
