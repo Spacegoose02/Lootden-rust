@@ -8,6 +8,7 @@
 
 mod alerts;
 mod bandit;
+mod chat_buttons;
 mod components;
 pub mod i18n;
 mod layout;

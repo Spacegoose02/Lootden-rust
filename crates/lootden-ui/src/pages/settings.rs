@@ -2,7 +2,8 @@
 //! the server's, in tabs of a few sections each. Ported: Appearance (themes), Controller &
 //! handheld (touch mode), Library (games folder, metadata, profiles), Downloads (Prowlarr,
 //! torrent client, SABnzbd, importing), Sign-in & services (public address, SSO, metadata keys,
-//! source priority) and Backups. The other sections need server routes from later phases.
+//! source priority), Backups, PCs and Den Duty (pages/admin_family.rs) and Chat
+//! (pages/admin_chat.rs). The other sections need server routes from later phases.
 
 use dioxus::prelude::*;
 use lootden_client::{Client, encode_component};
@@ -280,6 +281,9 @@ pub fn Settings(section: String) -> Element {
                             crate::pages::apps::AdminApps { say }
                         },
                         "helper" => rsx! { crate::bandit::HelperSection { say } },
+                        "pcs" => rsx! { crate::pages::admin_family::PcsSection { say } },
+                        "denduty" => rsx! { crate::pages::admin_family::DenDutySection { say } },
+                        "chat" => rsx! { crate::pages::admin_chat::ChatSection { say } },
                         _ => rsx! {
                             section { class: "panel",
                                 p { "This section isn't in the new app yet." }

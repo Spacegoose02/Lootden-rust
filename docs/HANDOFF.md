@@ -1129,6 +1129,33 @@ For the server routes the emulation and family workstreams merged into main:
   blocks them, as every other launcher does. Worth a one-line TS bug fix.
 - PARITY: `/api/home` ticked (the "Updates available" row came with the update checks port).
 
+### Milestone 12 (2026-12-21): web UI for features whose server side was done
+
+An audit of the TS web app against the Rust UI found these missing; all now ported from TS
+`packages/web/src` (same classes, wording and API calls). Browser-checked on `--demo`: 46 pages
+screenshot with no page errors (`docs/phase-2/report.json`), new shots `web-settings-pcs`,
+`web-settings-denduty`, `web-settings-chat`.
+
+- **Settings, PCs / Den Duty / Chat** (`pages/admin_family.rs` `PcsSection`, `DenDutySection`;
+  `pages/admin_chat.rs` `ChatSection`), which used to show "isn't in the new app yet".
+- **Wishlist prices** (`pages/wishlist.rs` `WishPriceLine`, `PriceSettingsPanel`): IsThereAnyDeal
+  prices, lowest ever, alert price; admins' key and Check prices now.
+- **Game page** (`pages/gamepanels.rs`): ROM badge, play history, Send to PC, earn-lock banner and
+  Earned by (admin), saves panel (list, upload, download, delete; "save state" label), latest
+  store updates. Chat buttons (`chat_buttons.rs`) on the game page and the game night pick.
+  `pages/setup.rs` `RomDats`: DAT upload, remove, check all.
+- **Home** (`pages/nowplaying.rs`, `home.rs`): Playing now (countdown, +15 min, close, message),
+  next game night card, screenshots strip.
+- **Library, Stats** (`pages/playstats.rs`): play history charts (per day/week, weekday, hour,
+  genre, PC with energy, latest sessions; Everyone for admins).
+- **Updates page** (`pages/pcshare.rs`): Refresh from PC and DLC from PCs (admins).
+- Differences from TS: dates and money are formatted in English rather than the browser's locale
+  (the desktop renderer has no Intl); browser `confirm()`s are `ConfirmButton`s; the saves panel
+  has no desktop "Back up now"/"Restore" (TS desktop bridge); the backlog roulette has no chat
+  buttons (TS only has them in the Roulette modal, not ported yet).
+- Not tried by hand: the in-player save-state slot, Send to PC / PCs with a real PC, Den Duty and
+  Dendrop against real servers.
+
 To check on Underwood-51 (native desktop, needs the GPU):
 
 1. `cargo run -p lootden-desktop --release -- http://localhost:8099` against `--demo`: Home

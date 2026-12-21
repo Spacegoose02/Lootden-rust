@@ -1,5 +1,5 @@
 //! Game night (pages/GameNight.tsx): pick who's playing, get games everyone can play together,
-//! Surprise us, and put a night on the calendar; coming-up and recent nights, the calendar feed.
+//! Surprise us, share the pick to chat, and put a night on the calendar; coming-up and recent nights, the calendar feed.
 
 use dioxus::prelude::*;
 use lootden_client::{Client, encode_component};
@@ -333,6 +333,7 @@ fn Planner(data: Value, on_planned: Callback<()>) -> Element {
     };
     let chosen = game.read().as_ref().map(|g| s(g, "id"));
     let chosen_title = game.read().as_ref().map(|g| s(g, "title"));
+    let chosen_id = game.read().as_ref().map(|g| s(g, "id"));
     let count = players.read().len();
     rsx! {
         section { class: "panel game-night-planner",
@@ -432,6 +433,9 @@ fn Planner(data: Value, on_planned: Callback<()>) -> Element {
                 input { value: "{note}", placeholder: "Note (snacks, who picks the pizza…)", maxlength: 300, aria_label: "Note", oninput: move |e| note.set(e.value()) }
                 button { class: "button primary", disabled: count == 0, onclick: plan,
                     if let Some(t) = chosen_title { "Plan it: {t}" } else { "Plan it" }
+                }
+                if let Some(gid) = chosen_id {
+                    crate::chat_buttons::ChatButtons { game_id: gid, compact: true }
                 }
             }
             if let Some((text, err)) = msg.read().clone() {
