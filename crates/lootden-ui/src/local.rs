@@ -114,6 +114,8 @@ pub enum LocalCommand {
     CheckForUpdate,
     /// Put the downloaded build in place and start it.
     RestartToUpdate,
+    /// Full screen with big controls (a TV or a handheld PC); the app restarts.
+    SetHandheld(bool),
 }
 
 /// What the desktop app tells the UI.
@@ -146,6 +148,8 @@ pub struct AppState {
     /// copied or built exe.
     pub installed: bool,
     pub start_with_windows: bool,
+    /// Full screen with big controls.
+    pub handheld: bool,
     /// A newer build: its version, and whether it's downloaded and ready.
     pub update: Option<(String, bool)>,
     /// What the last update check said.
@@ -559,6 +563,14 @@ pub fn ThisPcSettings() -> Element {
                 "."
             }
             p { class: "muted small", "{installed} installed. The folder is the installDir of the lootden command line's settings (lootden config set installDir <folder>)." }
+        }
+        crate::settings_ui::Card { title: "Handheld mode",
+            crate::settings_ui::Toggle {
+                checked: app.handheld,
+                onchange: move |on| local.send(LocalCommand::SetHandheld(on)),
+                label: "Full screen with big controls",
+                hint: "For a TV or a handheld PC (ROG Ally, Steam Deck), played with a controller. LootDen restarts to switch.".to_string(),
+            }
         }
         crate::settings_ui::Card { title: "Start-up",
             if app.installed {

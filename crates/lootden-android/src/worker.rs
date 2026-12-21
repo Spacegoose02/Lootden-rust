@@ -229,7 +229,7 @@ impl Worker {
                     let w = self.clone();
                     tokio::spawn(async move { w.install_update().await });
                 }
-                LocalCommand::StartWithWindows(_) => {}
+                LocalCommand::StartWithWindows(_) | LocalCommand::SetHandheld(_) => {}
             }
         }
     }
