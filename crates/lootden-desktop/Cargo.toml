@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 lootden-ui.workspace = true
 lootden-client.workspace = true
+lootden-shared.workspace = true
 jiff = "0.2"
 reqwest = { workspace = true, features = ["rustls-tls"] }
 serde.workspace = true

@@ -296,6 +296,20 @@ programs, its library folders), Ubisoft Connect (registry) and the Xbox app (.Ga
 MicrosoftGame.config). Not ported yet: Amazon, Battle.net, Rockstar and Riot, picking folders in the UI, and uninstalling store games. The list wasn't
 checked on screen (the computer-use approval had expired); the scanners are unit-tested.
 
+### Step 4h (2026-12-21): Stardew Valley mods
+
+`lootden-client` `engine::stardew` (port of TS `stardewmods.ts`, with a sync test): the Mods
+folder is made to match the household's shared set from `/api/stardew-mods`. Shared mods switched
+on are added or updated (their `config.json` kept), switched off or removed ones get a dot in
+front of their folder (SMAPI skips those), mods put there by hand are never deleted, and copies
+of a shared mod put there by hand are switched off; LootDen's own installs are tracked in
+`.lootden-stardew.json`. Zips come from `/api/stardew-mods/{id}/file` and are unpacked with
+7-Zip. Settings, You, This PC has "Sync Stardew mods now"; the game is found in a LootDen
+install or where Steam or GOG put it, and afterwards the app reports what SMAPI loads
+(`PUT /api/stardew-mods/report`). Not run against a real Mods folder here (Underwood-51's own
+Stardew install is real user data); the sync is covered by the test. Not ported yet: syncing by
+itself before playing, the strict mode switch, truck mods (ETS2/ATS) and their load order.
+
 ## Workstream: Android app (branch `android-*`, plan in [ANDROID.md](ANDROID.md))
 
 The TS Kotlin app is ported as `crates/lootden-android`: the shared Dioxus UI in Android's

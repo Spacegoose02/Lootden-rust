@@ -129,6 +129,8 @@ pub enum LocalCommand {
     LaunchStore(String),
     /// Look for other stores' games again.
     ScanStores,
+    /// Make this PC's Stardew Valley Mods folder match the household's shared mods.
+    SyncStardewMods,
 }
 
 /// What the desktop app tells the UI.
@@ -605,6 +607,10 @@ pub fn ThisPcSettings() -> Element {
                 label: "Full screen with big controls",
                 hint: "For a TV or a handheld PC (ROG Ally, Steam Deck), played with a controller. LootDen restarts to switch.".to_string(),
             }
+        }
+        crate::settings_ui::Card { title: "Stardew Valley mods",
+            p { class: "muted small", "Puts the household's shared mods (Discover, Stardew mods) in this PC's Mods folder and switches off the ones switched off there. Mods you added yourself are left alone, and their settings are kept." }
+            button { class: "secondary", onclick: move |_| local.send(LocalCommand::SyncStardewMods), "Sync Stardew mods now" }
         }
         crate::settings_ui::Card { title: "Start-up",
             if app.installed {

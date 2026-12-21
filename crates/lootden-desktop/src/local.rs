@@ -298,6 +298,7 @@ impl Worker {
             }
             LocalCommand::GetProton => self.get_proton().await,
             LocalCommand::ScanStores => self.scan_stores().await,
+            LocalCommand::SyncStardewMods => self.sync_stardew().await,
             LocalCommand::LaunchStore(url) => {
                 // Only store launchers' own links, so nothing else can be run this way.
                 if stores::is_store_launch_url(&url) {
@@ -453,6 +454,90 @@ impl Worker {
             Err(e) => self.notice(None, format!("Couldn't get Proton-GE: {e}"), true),
         }
         self.refresh();
+    }
+
+    /// Makes Stardew Valley's Mods folder match the household's shared mods, then tells the server
+    /// which mods this PC loads (the Stardew mods page compares PCs).
+    async fn sync_stardew(&self) {
+        use lootden_client::engine::stardew;
+        // The game: a LootDen install, else where Steam or GOG put it.
+        let dir = self
+            .installed()
+            .into_iter()
+            .filter(|g| g.title.to_lowercase().contains("stardew"))
+            .map(|g| g.installed_dir.map(PathBuf::from).unwrap_or(g.dir))
+            .chain(stardew::stardew_default_dirs())
+            .find_map(|d| stardew::find_stardew_dir(&d));
+        let Some(dir) = dir else {
+            return self.notice(
+                None,
+                "Stardew Valley isn't installed on this PC (or not where LootDen looks).",
+                true,
+            );
+        };
+        let Some(seven) = find_seven_zip(&self.config().seven_zip_path).ok().flatten() else {
+            return self.notice(None, "7-Zip is needed to unpack mods; install it first.", true);
+        };
+        let client = self.client();
+        let set: lootden_shared::stardewmods::StardewModSet = match client.get_json("/api/stardew-mods").await {
+            Ok(v) => match serde_json::from_value(v) {
+                Ok(s) => s,
+                Err(e) => return self.notice(None, format!("Couldn't read the shared mods: {e}"), true),
+            },
+            Err(e) => return self.notice(None, format!("Couldn't get the shared mods: {}", e.message()), true),
+        };
+        self.notice(None, "Syncing Stardew mods…", false);
+        let mods_dir = dir.join("Mods");
+        let (c, s) = (client.clone(), seven.clone());
+        let fetch = move |m: lootden_shared::stardewmods::StardewMod, into: PathBuf| {
+            let (c, s) = (c.clone(), s.clone());
+            async move { stardew::fetch_shared_mod(&c, &s, &m, &into).await }
+        };
+        match stardew::sync_stardew_mods(&mods_dir, &set.mods, false, fetch).await {
+            Ok(r) => {
+                let mut parts = Vec::new();
+                for (n, what) in [
+                    (r.added.len(), "added"),
+                    (r.updated.len(), "updated"),
+                    (r.switched_on.len(), "switched on"),
+                    (r.switched_off.len(), "switched off"),
+                ] {
+                    if n > 0 {
+                        parts.push(format!("{n} {what}"));
+                    }
+                }
+                let summary = if parts.is_empty() {
+                    "already up to date".to_string()
+                } else {
+                    parts.join(", ")
+                };
+                let failed = r
+                    .failed
+                    .iter()
+                    .map(|(n, e)| format!("{n}: {e}"))
+                    .collect::<Vec<_>>()
+                    .join("; ");
+                if failed.is_empty() {
+                    self.notice(None, format!("Stardew mods: {summary}."), false);
+                } else {
+                    self.notice(None, format!("Stardew mods: {summary}. Failed: {failed}"), true);
+                }
+            }
+            Err(e) => return self.notice(None, format!("Couldn't sync Stardew mods: {e}"), true),
+        }
+        // What SMAPI will load here, for the Stardew mods page.
+        let mods: Vec<serde_json::Value> = stardew::scan_stardew_mods(&mods_dir)
+            .into_iter()
+            .filter(|m| m.enabled)
+            .map(|m| serde_json::json!({ "uniqueId": m.unique_id, "name": m.name, "version": m.version }))
+            .collect();
+        let _ = client
+            .send_json(
+                "PUT",
+                "/api/stardew-mods/report",
+                Some(&serde_json::json!({ "device": hostname(), "mods": mods })),
+            )
+            .await;
     }
 
     /// Looks for other stores' games on this PC (off the UI thread: it reads many files).
