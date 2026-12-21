@@ -49,6 +49,18 @@ jobs:
           version=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
           mkdir dist
           cp "${{ matrix.exe }}" "dist/LootDen-native-$version-${{ matrix.name }}"
+      # Linux: also a .deb and an AppImage (the AppImage updates itself from the server).
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          version=$(grep -m1 '^version' Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
+          cargo install cargo-deb --locked
+          cargo deb -p lootden-desktop --no-build --output dist/
+          curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          # No FUSE on the runner: appimagetool unpacks itself instead.
+          APPIMAGE_EXTRACT_AND_RUN=1 bash scripts/build-appimage.sh "$version" ./appimagetool dist
       - uses: actions/upload-artifact@v4
         with:
           name: desktop-${{ matrix.os }}

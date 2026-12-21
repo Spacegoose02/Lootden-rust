@@ -35,12 +35,20 @@ fn build_name(version: &str) -> String {
     }
 }
 
+/// The AppImage this copy runs from (Linux), which updates by replacing that one file.
+pub fn appimage() -> Option<PathBuf> {
+    std::env::var_os("APPIMAGE").map(PathBuf::from).filter(|p| p.is_file())
+}
+
 /// The version in a build name of this platform's kind.
 fn version_of(name: &str) -> Option<&str> {
-    let (prefix, suffix) = if cfg!(windows) {
-        ("LootDen-native-", "-windows-x64-setup.exe")
+    let prefix = "LootDen-native-";
+    let suffix = if cfg!(windows) {
+        "-windows-x64-setup.exe"
+    } else if appimage().is_some() {
+        "-linux-x86_64.AppImage"
     } else {
-        ("LootDen-native-", "-linux-x86_64")
+        "-linux-x86_64"
     };
     let v = name.strip_prefix(prefix)?.strip_suffix(suffix)?;
     let ok = !v.is_empty()

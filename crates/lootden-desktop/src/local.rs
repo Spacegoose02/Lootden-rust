@@ -19,6 +19,7 @@ use lootden_client::engine::launcher::{LaunchOptions, Os, find_executable, launc
 use lootden_client::engine::playtime::{PlayEvent, fetch_allowance, watch_play_time};
 use lootden_client::engine::prepare::{LocalSetup, installer_args, run_local_setup};
 use lootden_client::engine::queue::{DownloadQueue, Move, QueueItem, QueueOptions, QueueState};
+use lootden_client::engine::runners;
 use lootden_client::engine::saves::{backup_saves, expand_save_path, list_saves, restore_saves};
 use lootden_client::engine::updates::{ApplyUpdateOptions, apply_update};
 use lootden_client::engine::verify::{RepairOptions, repair_game, verify_game};
@@ -197,6 +198,7 @@ impl Worker {
                 version: g.version.clone(),
                 needs_setup: g.needs_setup.flatten().is_some() && g.installed_dir.is_none(),
                 executable: g.executable.clone(),
+                runner: crate::runner_for(&g.game_id),
             })
             .collect();
         self.send(LocalUpdate::Installed(local));
@@ -290,6 +292,11 @@ impl Worker {
             }
             LocalCommand::CheckForUpdate => self.check_update(true).await,
             LocalCommand::RestartToUpdate => self.restart_to_update(),
+            LocalCommand::SetRunner { game_id, runner } => {
+                crate::set_runner(&game_id, &runner);
+                self.refresh();
+            }
+            LocalCommand::GetProton => self.get_proton().await,
             LocalCommand::SetHandheld(on) => {
                 if self.lock().running.is_some() {
                     return self.notice(None, "Close the game first, then switch handheld mode.", true);
@@ -420,6 +427,25 @@ impl Worker {
         }
     }
 
+    /// Linux: downloads the newest Proton-GE build (checked against its SHA-512) for Windows games.
+    async fn get_proton(&self) {
+        self.notice(None, "Getting the newest Proton-GE…", false);
+        let tools = tools_dir();
+        let result = async {
+            let releases = runners::list_runner_releases().await?;
+            let newest = releases
+                .first()
+                .ok_or_else(|| lootden_client::engine::Error::failed("No Proton-GE release found"))?;
+            runners::install_runner(&tools, newest).await
+        }
+        .await;
+        match result {
+            Ok(name) => self.notice(None, format!("{name} is ready for Windows games."), false),
+            Err(e) => self.notice(None, format!("Couldn't get Proton-GE: {e}"), true),
+        }
+        self.refresh();
+    }
+
     /// The app's own state for Settings, This PC.
     fn publish_app(&self) {
         let names = setup::names();
@@ -429,9 +455,15 @@ impl Worker {
         };
         self.send(LocalUpdate::App(AppState {
             version: env!("CARGO_PKG_VERSION").into(),
-            installed: setup::running_installed(&names),
+            installed: setup::running_installed(&names) || update::appimage().is_some(),
             start_with_windows: setup::starts_with_windows(&names),
             handheld: crate::handheld(),
+            linux: !cfg!(windows),
+            runners: if cfg!(windows) {
+                Vec::new()
+            } else {
+                runners::installed_runners(&tools_dir())
+            },
             update,
             update_note: note,
         }));
@@ -446,7 +478,9 @@ impl Worker {
     /// installed copy updates itself; `manual` says so when it isn't, and when there's nothing.
     async fn check_update(&self, manual: bool) {
         let names = setup::names();
-        let Some(exe) = setup::installed_exe(&names).filter(|_| setup::running_installed(&names)) else {
+        let Some(exe) =
+            update::appimage().or_else(|| setup::installed_exe(&names).filter(|_| setup::running_installed(&names)))
+        else {
             if manual {
                 self.app_note("Only a copy installed with the setup program updates itself.");
             }
@@ -486,7 +520,7 @@ impl Worker {
 
     fn restart_to_update(&self) {
         let names = setup::names();
-        let Some(exe) = setup::installed_exe(&names) else {
+        let Some(exe) = update::appimage().or_else(|| setup::installed_exe(&names)) else {
             return;
         };
         if self.lock().running.is_some() {
@@ -697,7 +731,22 @@ impl Worker {
                 }),
             )
         });
-        let result = launch_and_track(&g.dir, &exe, Some(&stop), &LaunchOptions::default()).await;
+        let mut launch = LaunchOptions::default();
+        // Linux: a Windows game starts through the chosen Proton build (else the newest one
+        // installed, else Wine), each game in its own prefix.
+        if !cfg!(windows) && exe.to_lowercase().ends_with(".exe") {
+            let tools = tools_dir();
+            let runner = crate::runner_for(&id)
+                .or_else(|| runners::installed_runners(&tools).into_iter().next())
+                .unwrap_or_else(|| runners::WINE.into());
+            let _ = std::fs::create_dir_all(runners::prefix_dir(&tools, &id));
+            let gid = id.clone();
+            launch.runner = Some(Arc::new(move |full: &str| {
+                runners::runner_command(&tools, &runner, &gid, full, steam_dir().as_deref())
+                    .unwrap_or_else(|_| ("wine".into(), vec![full.into()], Vec::new()))
+            }));
+        }
+        let result = launch_and_track(&g.dir, &exe, Some(&stop), &launch).await;
         if let Some(w) = watcher {
             w.abort();
         }
@@ -1044,6 +1093,25 @@ fn open_folder(dir: &Path) {
         "xdg-open"
     };
     let _ = std::process::Command::new(program).arg(dir).spawn();
+}
+
+/// Where the app keeps its tools (Proton builds, game prefixes): beside the `lootden` CLI's
+/// settings, as the TS app's tools folder.
+fn tools_dir() -> PathBuf {
+    lootden_client::engine::config::config_dir().join("tools")
+}
+
+/// Steam's folder on Linux, which Proton likes to be told about (any folder works without it).
+fn steam_dir() -> Option<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME")?);
+    [
+        ".steam/steam",
+        ".local/share/Steam",
+        ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+    ]
+    .iter()
+    .map(|p| home.join(p))
+    .find(|p| p.is_dir())
 }
 
 #[cfg(test)]

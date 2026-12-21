@@ -254,6 +254,24 @@ say they aren't supported yet. Checked against the demo server: the PC shows onl
 `/api/pcs` with platform, version and 6 disks; `POST /api/pcs/Underwood-51/install` installed
 the test game within ~40 s; the message reached the app.
 
+### Step 4e (2026-12-21): Linux: Proton/Wine and packages
+
+- **Runners** (`lootden-client` `engine::runners`, port of TS `runners.ts` with its tests): a
+  Windows game on Linux starts through a Proton build in LootDen's tools folder
+  (`<config>/tools/runners`, Proton-GE downloaded from GitHub and checked against its SHA-512)
+  or Wine, each game in its own prefix (`tools/prefixes/<id>`). The desktop app picks the
+  game's chosen runner (kept per game as `"runners"` in `desktop.json`), else the newest
+  Proton installed, else Wine, and passes it to `launch_and_track`. On Linux the game page
+  shows "Runs with" (the Proton builds and Wine) and "Get Proton-GE" when none is installed.
+- **Packages** (`desktop-release.yml`, Linux job): besides the bare program, a `.deb`
+  (`cargo deb`, metadata in lootden-desktop's Cargo.toml: `/usr/bin/lootden-native`, the
+  .desktop file with the `lootden://` handler, the icon) and an AppImage
+  (`scripts/build-appimage.sh`). An AppImage copy updates itself: it looks for
+  `LootDen-native-<version>-linux-x86_64.AppImage` on the server and replaces its own file.
+- Not run on Linux yet (no Linux PC here): the Wine/Proton launch, the packages and the
+  AppImage update are compiled and unit-tested only. The release workflow can be run by hand
+  (workflow_dispatch) to build the packages.
+
 ## Workstream: Android app (branch `android-*`, plan in [ANDROID.md](ANDROID.md))
 
 The TS Kotlin app is ported as `crates/lootden-android`: the shared Dioxus UI in Android's

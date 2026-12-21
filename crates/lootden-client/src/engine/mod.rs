@@ -18,6 +18,7 @@ pub mod playtime;
 pub mod prepare;
 pub mod queue;
 pub mod rate;
+pub mod runners;
 pub mod saves;
 pub mod throttle;
 pub mod updates;
