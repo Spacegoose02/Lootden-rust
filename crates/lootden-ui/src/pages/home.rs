@@ -1,9 +1,10 @@
 //! The home page (pages/Home.tsx): the game played last or the Featured banner, then the
 //! library's rows: Continue playing, Installed, Play together, Recently added, Top rated, Great
-//! with a controller, and the rest of the server's rows.
+//! with a controller, and the rest of the server's rows. Above them, who's playing now and the
+//! next game night (pages/nowplaying.rs); below, the newest shots from the family wall.
 //!
-//! Not here yet, because their server routes aren't ported: store games (Steam, Xbox...),
-//! news, videos, the release calendar, shelves, play time, game nights and the family wall.
+//! Not here yet: store games (Steam, Xbox...), news, videos, the release calendar and the
+//! play time card.
 
 use dioxus::prelude::*;
 use lootden_client::Client;
@@ -120,6 +121,8 @@ pub fn Home() -> Element {
 
     let resume = data.resume.clone().filter(|_| poster != "off");
     rsx! {
+        crate::pages::nowplaying::NowPlayingStrip {}
+        crate::pages::nowplaying::NextGameNight {}
         if let Some(r) = resume {
             ResumeHero { game: r }
         } else if !data.featured.is_empty() && poster != "off" {
@@ -165,6 +168,65 @@ pub fn Home() -> Element {
         crate::pages::shelves::HomeShelves {}
         for s in [recent, top, controller].into_iter().flatten().chain(rest) {
             GameRow { key: "{s.id}", title: s.title.clone(), games: games(&s), note: note(&s.id) }
+        }
+        HomeScreenshots {}
+    }
+}
+
+/// The newest shots from the family wall (Screenshots.tsx `HomeScreenshots`).
+#[component]
+fn HomeScreenshots() -> Element {
+    let client = use_context::<Client>();
+    let live = crate::live::use_live();
+    let shots = use_resource(move || {
+        let client = client.clone();
+        // Again when someone shares or reacts.
+        let _ = live.tick("screenshots");
+        async move { client.get_json("/api/screenshots?limit=8").await.ok() }
+    });
+    let client = use_context::<Client>();
+    let list = shots
+        .read()
+        .clone()
+        .flatten()
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default();
+    if list.is_empty() {
+        return rsx! {};
+    }
+    rsx! {
+        section { class: "row",
+            div { class: "row-head",
+                h2 { "📸 From the family wall" }
+                Link { to: Route::from_path("/screenshots"), class: "muted small", "See them all" }
+            }
+            div { class: "shot-strip",
+                for s in list {
+                    {
+                        let by = s["by"]["name"].as_str().unwrap_or_default().to_string();
+                        let title = match s["game"]["title"].as_str() {
+                            Some(g) => format!("{by} · {g}"),
+                            None => by.clone(),
+                        };
+                        let reactions: String = s["reactions"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(|r| r["emoji"].as_str())
+                            .collect();
+                        let src = client.url(s["imageUrl"].as_str().unwrap_or_default());
+                        rsx! {
+                            Link { key: "{s[\"id\"]}", to: Route::from_path("/screenshots"), class: "shot-mini", title: "{title}",
+                                img { src, alt: "", loading: "lazy" }
+                                span { class: "small",
+                                    "{by}"
+                                    if !reactions.is_empty() { " · {reactions}" }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

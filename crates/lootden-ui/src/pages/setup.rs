@@ -1,9 +1,10 @@
 //! Emulators and BIOS (pages/EmulatorSetup.tsx), as the browser sees it: what each emulator
 //! plays and needs, the recomps list, and for admins the PS2-in-the-browser switch, adding and
-//! removing recomps, and the BIOS files kept on the server. Setting emulators and recomps up
+//! removing recomps, the BIOS files kept on the server and the No-Intro/Redump DATs for ROM
+//! checks. Setting emulators and recomps up
 //! on a PC is the desktop app's (a later phase), so the web shows the same notice as TS does.
 //!
-//! Not here yet: the connected-controller line, the arcade setup panel and ROM DATs.
+//! Not here yet: the connected-controller line and the arcade setup panel.
 
 use dioxus::prelude::*;
 use lootden_client::{Client, encode_component, with_query};
@@ -115,6 +116,7 @@ pub fn EmulatorSetup() -> Element {
                 AddRecomp { consoles, on_added: again }
                 Ps2BrowserPanel { status: d["ps2Browser"].clone(), on_change: again }
                 ServerBios { data: d.clone(), on_change: again }
+                RomDats {}
             }
         }
     }
@@ -441,8 +443,182 @@ fn ServerBios(data: Value, on_change: Callback<()>) -> Element {
     }
 }
 
+/// "Checking 3 of 40: Game…" while a check of every game runs.
+pub fn rom_progress(p: &Value) -> Option<String> {
+    if p["running"] != true {
+        return None;
+    }
+    let done = p["done"].as_u64().unwrap_or(0);
+    let total = p["total"].as_u64().unwrap_or(0);
+    let current = s(p, "current");
+    let tail = if current.is_empty() {
+        String::new()
+    } else {
+        format!(": {current}")
+    };
+    Some(format!("Checking {} of {total}{tail}…", done + 1))
+}
+
+/// Admins: No-Intro and Redump DATs, and checking every game against them
+/// (components/RomChecks.tsx `RomDats`).
+#[component]
+fn RomDats() -> Element {
+    let client = use_context::<Client>();
+    let mut reload = use_signal(|| 0u32);
+    let mut error = use_signal(String::new);
+    let mut busy = use_signal(|| false);
+    let data = use_resource({
+        let client = client.clone();
+        move || {
+            let client = client.clone();
+            let _ = reload();
+            async move { client.get_json("/api/emulation/dats").await.ok() }
+        }
+    });
+    let d = data.read().clone().flatten().unwrap_or(Value::Null);
+    let dats = arr(&d, "dats");
+    let no_dats = dats.is_empty();
+    let progress = d["progress"].clone();
+    let running = progress["running"] == true;
+    // Follow a running check.
+    use_effect(move || {
+        let running = data
+            .read()
+            .as_ref()
+            .is_some_and(|d| d.as_ref().is_some_and(|d| d["progress"]["running"] == true));
+        if running {
+            spawn(async move {
+                crate::sleep(2000).await;
+                reload += 1;
+            });
+        }
+    });
+    let upload = {
+        let client = client.clone();
+        move |e: FormEvent| {
+            let client = client.clone();
+            let files = e.files();
+            spawn(async move {
+                busy.set(true);
+                error.set(String::new());
+                for f in files {
+                    let res = match f.read_bytes().await {
+                        Ok(bytes) => client
+                            .send_bytes::<Value>(
+                                "POST",
+                                "/api/emulation/dats",
+                                bytes.to_vec(),
+                                "application/octet-stream",
+                            )
+                            .await
+                            .map_err(|e| e.message()),
+                        Err(e) => Err(e.to_string()),
+                    };
+                    if let Err(e) = res {
+                        error.set(e);
+                        break;
+                    }
+                }
+                busy.set(false);
+                reload += 1;
+            });
+        }
+    };
+    let act = use_callback({
+        let client = client.clone();
+        move |(method, path): (&'static str, String)| {
+            let client = client.clone();
+            spawn(async move {
+                busy.set(true);
+                error.set(String::new());
+                if let Err(e) = client.send_json(method, &path, None).await {
+                    error.set(e.message());
+                }
+                busy.set(false);
+                reload += 1;
+            });
+        }
+    });
+    let b = *busy.read();
+    rsx! {
+        section { class: "panel",
+            h2 { "ROM checks" }
+            p { class: "muted small",
+                "Upload the "
+                a { href: "https://datomatic.no-intro.org/index.php?page=download", target: "_blank", rel: "noreferrer", "No-Intro" }
+                " (cartridges) and "
+                a { href: "http://redump.org/downloads/", target: "_blank", rel: "noreferrer", "Redump" }
+                " (discs) .dat files for your systems, and LootDen checks every console game against them, like RomVault does. A match means a known good, unmodified dump. Zipped ROMs are checked without unpacking; 7z, CHD and RVZ files can't be. New games are checked after each scan."
+            }
+            div { class: "inline wrap",
+                label { class: "button primary", aria_disabled: b,
+                    "Upload DAT files"
+                    input { r#type: "file", accept: ".dat,.xml", multiple: true, hidden: true, disabled: b, onchange: upload }
+                }
+                button {
+                    class: "secondary",
+                    disabled: b || no_dats || running,
+                    onclick: move |_| act.call(("POST", "/api/emulation/rom-check".to_string())),
+                    "Check all games"
+                }
+                if let Some(text) = rom_progress(&progress) {
+                    span { class: "muted small", "{text}" }
+                }
+            }
+            if !error.read().is_empty() {
+                p { class: "error", "{error}" }
+            }
+            if !no_dats {
+                table { class: "table",
+                    tbody {
+                        for dat in dats {
+                            {
+                                let id = dat["id"].as_i64().unwrap_or(0);
+                                let name = s(&dat, "name");
+                                let games = crate::pages::gamepanels::thousands(dat["games"].as_i64().unwrap_or(0));
+                                rsx! {
+                                    tr { key: "{id}",
+                                        td { "{name}" }
+                                        td { class: "muted small", "{s(&dat, \"version\")}" }
+                                        td { class: "num", "{games} games" }
+                                        td { class: "actions",
+                                            ConfirmButton {
+                                                label: "Remove",
+                                                class: "danger",
+                                                disabled: b,
+                                                question: "Remove {name}?",
+                                                onconfirm: move |_| act.call(("DELETE", format!("/api/emulation/dats/{id}"))),
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    use super::rom_progress;
+    use serde_json::json;
+
+    #[test]
+    fn rom_check_progress_reads_like_the_web_app() {
+        assert_eq!(rom_progress(&json!({ "running": false, "done": 0, "total": 0 })), None);
+        assert_eq!(
+            rom_progress(&json!({ "running": true, "done": 2, "total": 40, "current": "Zelda" })).as_deref(),
+            Some("Checking 3 of 40: Zelda…")
+        );
+        assert_eq!(
+            rom_progress(&json!({ "running": true, "done": 0, "total": 5, "current": null })).as_deref(),
+            Some("Checking 1 of 5…")
+        );
+    }
+
     #[test]
     fn shows_the_homepage_host() {
         assert_eq!(super::host_of("https://www.retroarch.com/"), "www.retroarch.com");

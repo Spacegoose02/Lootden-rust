@@ -1,6 +1,6 @@
 //! The Library's Backlog and Stats tabs (components/LibraryViews.tsx): the profile's games by
-//! status with "Pick something for me", and the library in numbers and bars. Play history
-//! charts and other stores' numbers come with those routes.
+//! status with "Pick something for me", and the library in numbers and bars, with the play
+//! history from pages/playstats.rs. Other stores' numbers aren't here yet.
 
 use dioxus::prelude::*;
 use lootden_client::{Client, encode_component, with_query};
@@ -398,6 +398,7 @@ pub fn Stats() -> Element {
                     }
                 }
                 section { class: "panel", h2 { "Biggest games" } Bars { rows: biggest, unit: "bytes" } }
+                crate::pages::playstats::PlayHistoryStats {}
                 if playtime.len() > 1 {
                     section { class: "panel", h2 { "Play time by profile" } Bars { rows: playtime, unit: "time" } }
                 }

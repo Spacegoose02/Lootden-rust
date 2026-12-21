@@ -2,7 +2,7 @@
   {
     "name": "web-home",
     "path": "/",
-    "title": "Baldur's Gate 3",
+    "title": "Slay the Spire",
     "errors": []
   },
   {
@@ -38,7 +38,7 @@
   {
     "name": "web-game",
     "path": "/games/FIRST",
-    "title": "",
+    "title": "Baldur's Gate 3",
     "errors": []
   },
   {
@@ -92,7 +92,7 @@
   {
     "name": "web-theme-laser-grid",
     "path": "/",
-    "title": "Slay the Spire",
+    "title": "Hollow Knight",
     "errors": []
   },
   {
@@ -122,6 +122,24 @@
   {
     "name": "web-settings-sources",
     "path": "/settings/sources",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-settings-pcs",
+    "path": "/settings/pcs",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-settings-denduty",
+    "path": "/settings/denduty",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-settings-chat",
+    "path": "/settings/chat",
     "title": "Settings",
     "errors": []
   },
@@ -237,6 +255,18 @@
     "name": "web-calendar",
     "path": "/calendar",
     "title": "Release calendar",
+    "errors": []
+  },
+  {
+    "name": "web-bandit-settings",
+    "path": "/settings/helper",
+    "title": "Settings",
+    "errors": []
+  },
+  {
+    "name": "web-bandit-chat",
+    "path": "/games/FIRST",
+    "title": "Baldur's Gate 3",
     "errors": []
   },
   {
