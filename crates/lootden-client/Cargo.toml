@@ -28,6 +28,7 @@ base64 = "0.22"
 hmac = "0.12"
 sha2 = "0.10"
 jiff = "0.2"
+regex = "1"
 
 [dev-dependencies]
 lootden-server = { path = "../lootden-server" }

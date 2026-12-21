@@ -291,8 +291,9 @@ only, no Proton or runtimes), the Epic Games Launcher's manifests, GOG Galaxy's 
 (`reg query`), Heroic's Epic and GOG lists (Linux, Flatpak too), and picked folders (a Steam
 library, GOG and Epic game folders). The desktop app lists them under Library, My installs,
 "From other stores on this PC", each with Play through its launcher's link; only the store
-schemes in `STORE_LAUNCH_SCHEMES` open. Not ported yet: EA, Ubisoft, Xbox, Amazon, Battle.net,
-Rockstar and Riot, picking folders in the UI, and uninstalling store games. The list wasn't
+schemes in `STORE_LAUNCH_SCHEMES` open. Since then also the EA app (installer data, installed
+programs, its library folders), Ubisoft Connect (registry) and the Xbox app (.GamingRoot,
+MicrosoftGame.config). Not ported yet: Amazon, Battle.net, Rockstar and Riot, picking folders in the UI, and uninstalling store games. The list wasn't
 checked on screen (the computer-use approval had expired); the scanners are unit-tested.
 
 ## Workstream: Android app (branch `android-*`, plan in [ANDROID.md](ANDROID.md))
