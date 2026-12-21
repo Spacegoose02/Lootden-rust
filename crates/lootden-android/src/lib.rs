@@ -15,6 +15,7 @@ pub mod presence;
 pub mod ps3;
 pub mod saves;
 pub mod settings;
+pub mod update;
 
 #[cfg(target_os = "android")]
 mod android;

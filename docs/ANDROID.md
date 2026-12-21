@@ -97,8 +97,19 @@ almost for free (the UI is already on the handheld).
   lists the apps with icons, Games and Apps tabs, search, Move to Games/Apps (kept in the
   same `lootden.apps` preferences as the TS app), App info and Uninstall.
 
+## How step 5 works (so far): app updates
+
+- `src/update.rs`: at start-up and on Check for app updates (Settings, This PC, App updates),
+  the newest `LootDen-native-<version>-android.apk` on the server's Get the app page
+  (`/api/clients`) newer than this app is downloaded into the app's files. Install update hands
+  it to Android's installer (the player confirms; Android restarts the app). Only that name
+  counts, so the native app never "updates" to the TS app's `LootDen-<version>.apk` (another
+  app id). The TS app also looked at GitHub releases; this one only at the server for now.
+
 ## Not done yet
 
+- Offline library, the built-in browser and the PS2 player (rest of step 5); app updates from
+  GitHub releases.
 - Check files. The library's "Android" store (Android games on the device that LootDen didn't
   install, shown as store games) isn't there yet.
 - Controller: A, B (and Back), the d-pad, LB/RB and R3 map to the UI's keys; Y, the triggers

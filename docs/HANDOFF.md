@@ -294,7 +294,14 @@ WebView (Dioxus mobile, wry), with `lootden-client`'s engine behind it, built in
   only when it is set). Details in ANDROID.md.
 - Tests: 34 unit tests; `tests/install.rs` also installs an XAPK. The package installer itself
   is only reachable on a device.
-- Next: step 5 (offline library, app updates from `/api/clients`, browser, PS2 player).
+
+### Step 5, first part (2026-12-21): app updates
+
+- `src/update.rs` and the worker's `check_update`/`install_update`; an App updates card in the
+  handheld's settings. To ship an update, put `LootDen-native-<version>-android.apk` (from CI's
+  `lootden-android-apk` artifact or `scripts/build-android.sh --release`) in the server's
+  clients folder.
+- Next: the rest of step 5 (offline library, browser, PS2 player).
 
 ## Workstream: Bandit, the AI helper (branch `bandit`)
 
