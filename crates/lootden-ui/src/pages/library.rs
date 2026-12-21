@@ -1,9 +1,8 @@
 //! The Library (pages/Library.tsx, LibraryLayout.tsx, InstalledGames.tsx): every game with
 //! search, filters and sorting kept in the address, four layouts (grid, compact, cover wall,
-//! list) with grouping, and the person's installs.
-//!
-//! Not here yet (their server routes aren't ported):
-//! favourites, hidden games and tags (marks), bulk editing, and other stores' games.
+//! list) with grouping, favourites, hidden games and tags (marks), bulk editing, the games on
+//! the person's other stores (pages/storegames.rs, picked with the Library filter), and the
+//! person's installs.
 
 use std::collections::{HashMap, HashSet};
 
@@ -501,6 +500,7 @@ fn AllGames(query: Query) -> Element {
         "tag",
         "fav",
         "hidden",
+        "source",
     ]
     .iter()
     .any(|k| !q.str(k).is_empty())
@@ -512,7 +512,45 @@ fn AllGames(query: Query) -> Element {
             navigator().replace(Route::library(&keep));
         }
     };
-    let show = if q.str("installed") == "true" { "pc" } else { "all" };
+    // Which libraries: everything (LootDen, then the other stores), LootDen only, every other
+    // store, or one store.
+    let source = q.str("source").to_string();
+    let store_games = crate::pages::storegames::use_store_games();
+    let mut store_names: Vec<(String, String)> = Vec::new();
+    for g in store_games.list() {
+        if !store_names.iter().any(|(id, _)| *id == g.addon) {
+            store_names.push((g.addon.clone(), g.store.clone()));
+        }
+    }
+    store_names.sort_by(|a, b| locale_compare(&a.1, &b.1));
+    let stores_only = !source.is_empty() && source != "lootden";
+    let one_store = if stores_only && source != "stores" {
+        source.clone()
+    } else {
+        String::new()
+    };
+    // The Show toggle: everything, what's installed, or only what the LootDen server hosts.
+    // "On LootDen server" is the Library picker's "LootDen only", so the two stay in step.
+    let show = if q.str("installed") == "true" {
+        "pc"
+    } else if source == "lootden" {
+        "server"
+    } else {
+        "all"
+    };
+    let set_show = {
+        let q = q.clone();
+        let source = source.clone();
+        use_callback(move |to: &'static str| {
+            let mut next = q.with("installed", if to == "pc" { "true" } else { "" });
+            if to == "server" {
+                next = next.with("source", "lootden");
+            } else if source == "lootden" {
+                next = next.with("source", "");
+            }
+            navigator().replace(Route::Library { query: next });
+        })
+    };
     let shelf = (system != "all" && system != "pc").then(|| platform_info(&system).cover_aspect);
     let genres = genres.read().clone().unwrap_or_default();
     let platforms = platforms.read().clone().unwrap_or_default();
@@ -535,6 +573,17 @@ fn AllGames(query: Query) -> Element {
                 value: "{q.str(\"search\")}",
                 aria_label: "Search",
                 oninput: move |e| set("search")(e.value()),
+            }
+            if !store_names.is_empty() {
+                Select {
+                    aria_label: "Library",
+                    value: source.clone(),
+                    options: opts([("", "All libraries"), ("lootden", "LootDen only"), ("stores", "Every other store")])
+                        .into_iter()
+                        .chain(store_names.iter().cloned())
+                        .collect::<Vec<_>>(),
+                    onchange: move |v| set("source")(v),
+                }
             }
             if platforms.len() > 1 {
                 Select {
@@ -637,22 +686,30 @@ fn AllGames(query: Query) -> Element {
                 },
                 if *selecting.read() { "Stop selecting" } else { "Select…" }
             }
-            if !installed.is_empty() {
+            if !installed.is_empty() || !store_names.is_empty() {
                 div { class: "segmented pill-toggle", role: "radiogroup", aria_label: "Show",
                     button {
                         role: "radio",
                         aria_checked: show == "all",
                         class: if show == "all" { "active" },
-                        onclick: move |_| set("installed")(String::new()),
+                        onclick: move |_| set_show.call("all"),
                         "Everything"
                     }
                     button {
                         role: "radio",
                         aria_checked: show == "pc",
                         class: if show == "pc" { "active" },
-                        onclick: move |_| set("installed")("true".into()),
+                        onclick: move |_| set_show.call("pc"),
                         span { class: "installed-glyph", aria_hidden: "true" }
                         " Installed"
+                    }
+                    button {
+                        role: "radio",
+                        aria_checked: show == "server",
+                        class: if show == "server" { "active" },
+                        onclick: move |_| set_show.call("server"),
+                        span { class: "server-glyph", aria_hidden: "true" }
+                        " On LootDen server"
                     }
                 }
             }
@@ -661,7 +718,8 @@ fn AllGames(query: Query) -> Element {
         if let (Some(e), Some(_)) = (&error, &shown) {
             LoadError { what: "the latest list", message: e.clone(), on_retry: move |_| revision += 1 }
         }
-        match shown {
+        match shown.clone().filter(|_| !stores_only) {
+            None if stores_only => rsx! {},
             None => match error {
                 Some(e) => rsx! { LoadError { what: "your games", message: e, on_retry: move |_| revision += 1 } },
                 None => rsx! { CoverSkeletons {} },
@@ -690,6 +748,19 @@ fn AllGames(query: Query) -> Element {
                     GameCollection { games: list, prefs: prefs.clone(), installed: installed.clone(), aspect: shelf }
                 }
             },
+        }
+        if source != "lootden" && store_games.0.read().is_some() && !*selecting.read() {
+            crate::pages::storegames::StoreSection {
+                store_games,
+                search: q.str("search").to_string(),
+                store: one_store,
+                all: stores_only,
+                only_installed: q.str("installed") == "true",
+                hidden: q.str("hidden").to_string(),
+                favourites: q.str("fav") == "1",
+                tag: q.str("tag").to_string(),
+                library_ids: if stores_only { None } else { shown.as_ref().map(|l| l.iter().map(|g| g.id.clone()).collect()) },
+            }
         }
     }
 }

@@ -1,9 +1,8 @@
-//! Downloads (pages/Downloads.tsx, DownloadResults.tsx), admins only: search Prowlarr and send a
-//! release to the download client, the queue by stage with progress and speed (refreshed every
-//! 5 s), and the downloads folder with Import / Skip.
-//!
-//! Not here yet: the Download Manager tab (file-host links; the server refuses those), held for
-//! review (the virus scan isn't ported), live updates over the server's event stream.
+//! Downloads (pages/Downloads.tsx, DownloadResults.tsx), admins only. Two tabs: "Indexers and
+//! clients" searches Prowlarr and sends a release to the download client, shows the queue by
+//! stage with progress and speed (refreshed every 5 s and on the server's events) and the
+//! downloads folder with Import / Skip; "Download Manager" (`?tab=links`, pages/linkdownloads.rs)
+//! downloads file-host links on the server. Above both, what the virus scan held for review.
 
 use dioxus::prelude::*;
 use lootden_client::{Client, with_query};
@@ -12,7 +11,8 @@ use serde_json::{Value, json};
 
 use crate::components::{LoadError, RowSkeletons, format_bytes};
 use crate::layout::{is_admin, use_me};
-use crate::{Route, Select};
+use crate::pages::settings::ConfirmButton;
+use crate::{Query, Route, Select};
 
 fn s(v: &Value, k: &str) -> String {
     v[k].as_str().unwrap_or_default().to_string()
@@ -106,6 +106,7 @@ pub fn Downloads(query: crate::Query) -> Element {
             reload += 1;
         }
     });
+    let query_tab = query.str("tab").to_string();
     let first = query.str("q").to_string();
     let mut query = use_signal(|| first.clone());
     let mut results = use_signal(|| None::<Vec<Value>>);
@@ -159,15 +160,40 @@ pub fn Downloads(query: crate::Query) -> Element {
         ));
     };
     let loaded = list.read().clone();
+    let links_tab = query_tab == "links";
     rsx! {
         div { class: "downloads",
             div { class: "inline", style: "justify-content: space-between",
                 h1 { "Downloads" }
                 Link { class: "button secondary", to: Route::Settings { section: "downloads".into() }, "Download settings" }
             }
+            div { class: "segmented", role: "radiogroup", aria_label: "Kind of download",
+                button {
+                    role: "radio",
+                    aria_checked: !links_tab,
+                    class: if !links_tab { "active" } else { "" },
+                    onclick: move |_| {
+                        navigator().replace(Route::Downloads { query: Query::default() });
+                    },
+                    "Indexers and clients"
+                }
+                button {
+                    role: "radio",
+                    aria_checked: links_tab,
+                    class: if links_tab { "active" } else { "" },
+                    onclick: move |_| {
+                        navigator().replace(Route::Downloads { query: Query::from_pairs(&[("tab", "links")]) });
+                    },
+                    "Download Manager"
+                }
+            }
             if !msg.read().is_empty() {
                 p { class: "notice", "{msg}" }
             }
+            HeldForReview { say: msg }
+            if links_tab {
+                super::linkdownloads::LinkDownloads { say: msg }
+            } else {
             form { class: "panel inline", onsubmit: search,
                 input {
                     r#type: "search",
@@ -189,6 +215,102 @@ pub fn Downloads(query: crate::Query) -> Element {
                 None => rsx! { RowSkeletons { count: 3, label: "Loading downloads" } },
                 Some(Err(e)) => rsx! { LoadError { what: "the download queue", message: e, on_retry: move |_| reload += 1 } },
                 Some(Ok(v)) => rsx! { Queue { list: v, busy: b, act } },
+            }
+            }
+        }
+    }
+}
+
+/// What the virus scan flagged and kept out of the library: add it anyway, or delete it.
+#[component]
+fn HeldForReview(say: Signal<String>) -> Element {
+    let client = use_context::<Client>();
+    let mut scans = use_signal(Vec::<Value>::new);
+    let mut busy = use_signal(|| false);
+    use_hook({
+        let client = client.clone();
+        move || {
+            spawn(async move {
+                // Nothing shows when the list can't be read, as in the TS app.
+                if let Ok(v) = client.get_json("/api/scans").await {
+                    scans.set(v.as_array().cloned().unwrap_or_default());
+                }
+            });
+        }
+    });
+    let decide = use_callback(move |(id, name, action): (i64, String, &'static str)| {
+        let client = client.clone();
+        spawn(async move {
+            busy.set(true);
+            match client
+                .send_json("POST", &format!("/api/scans/{id}"), Some(&json!({ "action": action })))
+                .await
+            {
+                Ok(v) => {
+                    scans.set(v.as_array().cloned().unwrap_or_default());
+                    say.set(if action == "release" {
+                        format!("{name} is in the library")
+                    } else {
+                        format!("Deleted {name}")
+                    });
+                }
+                Err(e) => say.set(e.message()),
+            }
+            busy.set(false);
+        });
+    });
+    let held: Vec<Value> = scans
+        .read()
+        .iter()
+        .filter(|s| s["status"] == "flagged" && s["heldPath"].as_str().is_some_and(|p| !p.is_empty()))
+        .cloned()
+        .collect();
+    if held.is_empty() {
+        return rsx! {};
+    }
+    let b = *busy.read();
+    rsx! {
+        section { class: "panel held", id: "held",
+            h2 { "Held for review" }
+            p { class: "muted small", "The virus scan flagged these, so they were kept out of the library." }
+            ul { class: "list",
+                for sc in held {
+                    {
+                        let id = sc["id"].as_i64().unwrap_or(0);
+                        let name = s(&sc, "name");
+                        let (n1, n2) = (name.clone(), name.clone());
+                        let scanned = super::gamepanels::local_time(&s(&sc, "scannedAt"), super::gamepanels::DATE_TIME);
+                        let findings: Vec<Value> = sc["findings"].as_array().cloned().unwrap_or_default().into_iter().take(6).collect();
+                        rsx! {
+                            li { key: "{id}", class: "download",
+                                div { style: "flex: 1; min-width: 240px",
+                                    strong { "{name}" }
+                                    br {}
+                                    small { class: "muted", "Scanned {scanned}" }
+                                    ul { class: "findings",
+                                        for (i , f) in findings.iter().enumerate() {
+                                            li { key: "{i}",
+                                                small { class: "error", "{s(f, \"threat\")}" }
+                                                " "
+                                                small { class: "muted", "{s(f, \"file\")}" }
+                                            }
+                                        }
+                                    }
+                                }
+                                span { class: "inline",
+                                    button { disabled: b, onclick: move |_| decide.call((id, n1.clone(), "release")), "Add to library anyway" }
+                                    ConfirmButton {
+                                        label: "Delete",
+                                        question: format!("Delete {name} for good?"),
+                                        class: "ghost",
+                                        disabled: b,
+                                        onconfirm: move |_| decide.call((id, n2.clone(), "delete")),
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -471,7 +593,7 @@ fn DownloadCard(
 
 /// "Unpacking 42%" with a bar; steps that can't measure themselves show a moving bar.
 #[component]
-fn ImportMeter(progress: Value) -> Element {
+pub(crate) fn ImportMeter(progress: Value) -> Element {
     let stage = match progress["stage"].as_str().unwrap_or("") {
         "copying" => "Copying",
         "unpacking" => "Unpacking",
