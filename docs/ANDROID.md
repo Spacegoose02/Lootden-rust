@@ -69,10 +69,38 @@ almost for free (the UI is already on the handheld).
   goes up as this handheld's backup (`saves/<rom>.srm` in a zip, the desktop's and web player's
   layout). Tested against a real server (`tests/saves.rs`).
 
+## How step 4 works (first half)
+
+- `src/ps3.rs`: after a PS3 install, and again before each play, the game's licences (`.rap`)
+  come from `/api/games/:id/licences` into `<game>/licences`. With ARMSX3, the first play
+  of a package (`.pkg`) and any licence not sent yet go to ARMSX3's installer
+  (`com.armsx3.action.INSTALL`, extra files as a clip); the sent sets are kept in
+  `lootden.json` so they go once.
+- `src/presence.rs` + the worker's `beat`: the heartbeat (`POST /api/me/presence`) every 30 s or
+  what the server asks (10–300 s), and right after a game starts or stops. It sends the
+  device name, version, what's playing, IPv4 addresses, disks and whether Moonlight is
+  installed. Its commands: notices (parents' messages) become a toast and a notice; Send to
+  handheld starts the install.
+
+## How step 4 works (second half): Android games
+
+- `src/apk.rs` + `install.rs`: an Android game (Emulation/android) downloads into
+  `<install folder>/android/<game>`, .xapk and .apks bundles are unpacked, and the base APK is
+  recorded. The worker (`finish_apk`) asks Android which package each APK installs (one game
+  per folder), copies .obb files to `Android/obb/<package>`, and hands the APKs to Android's
+  package installer (`installApks`; the player confirms; LootDen polls `apkStatus`). The record
+  keeps `package`, as the TS app's did.
+- Play opens the app; the session and play time work as for emulators. Uninstall asks Android
+  to remove the app, and Android games removed outside LootDen drop off the list on refresh.
+- On this handheld (`/handheld`, in the Library's menu only in the Android app) is
+  `src/handheld.rs`, shown through a new `lootden-ui` hook (`local::set_handheld_page`). It
+  lists the apps with icons, Games and Apps tabs, search, Move to Games/Apps (kept in the
+  same `lootden.apps` preferences as the TS app), App info and Uninstall.
+
 ## Not done yet
 
-- Check files; PS3 packages and licences (ARMSX3's installer); the heartbeat (Playing now,
-  parents' messages, Send to handheld); Android games (step 4).
+- Check files. The library's "Android" store (Android games on the device that LootDen didn't
+  install, shown as store games) isn't there yet.
 - Controller: A, B (and Back), the d-pad, LB/RB and R3 map to the UI's keys; Y, the triggers
   and the guide button don't do anything yet.
 - Handheld mode (bigger type, `data-handheld`) waits for the desktop workstream's handheld mode.

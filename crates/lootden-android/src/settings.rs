@@ -2,7 +2,7 @@
 //! UI's device choices (theme, layout...). One JSON file in the app's private files folder, laid
 //! out like the desktop app's `desktop.json` so the two read the same way.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -29,6 +29,13 @@ pub struct Settings {
     /// The save backup last brought onto this handheld for each game, so it's restored once.
     #[serde(default)]
     pub restored_saves: BTreeMap<String, i64>,
+    /// PS3 packages already handed to ARMSX3's installer, by file, so later plays start the
+    /// installed game instead.
+    #[serde(default)]
+    pub ps3_packages_sent: BTreeSet<String>,
+    /// PS3 licences already handed to ARMSX3's installer, by `ps3::key`, so each goes once.
+    #[serde(default)]
+    pub ps3_licences_sent: BTreeSet<String>,
 }
 
 impl Settings {

@@ -132,3 +132,144 @@ pub fn open_store(package: &str) {
 pub fn restart() {
     let _ = with_activity(|env, act| env.call_method(act, "restartApp", "()V", &[]).map(|_| ()));
 }
+
+fn call_void(method: &str, arg: &str) {
+    let _ = with_activity(|env, act| {
+        let a = env.new_string(arg)?;
+        env.call_method(act, method, "(Ljava/lang/String;)V", &[(&a).into()])
+            .map(|_| ())
+    });
+}
+
+fn call_bool(method: &str, arg: Option<&str>) -> bool {
+    with_activity(|env, act| match arg {
+        Some(arg) => {
+            let a = env.new_string(arg)?;
+            env.call_method(act, method, "(Ljava/lang/String;)Z", &[(&a).into()])?
+                .z()
+        }
+        None => env.call_method(act, method, "()Z", &[])?.z(),
+    })
+    .unwrap_or(false)
+}
+
+/// One app on this handheld, for On this handheld.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceApp {
+    pub package: String,
+    pub label: String,
+    pub game: bool,
+    pub detected_game: bool,
+    pub system: bool,
+    #[serde(default)]
+    pub version: Option<String>,
+    #[serde(default)]
+    pub size_bytes: u64,
+    /// A data: URL of the app's icon.
+    #[serde(default)]
+    pub icon: Option<String>,
+}
+
+/// Every app with a home screen icon, except LootDen.
+pub fn device_apps() -> Result<Vec<DeviceApp>> {
+    let json = with_activity(|env, act| {
+        let v = env.call_method(act, "deviceApps", "()Ljava/lang/String;", &[])?.l()?;
+        string(env, v)
+    })?;
+    serde_json::from_str(&json).map_err(|e| e.to_string())
+}
+
+/// Files an app under Games or Apps; "" goes back to what Android says.
+pub fn set_app_kind(package: &str, kind: &str) {
+    let _ = with_activity(|env, act| {
+        let p = env.new_string(package)?;
+        let k = env.new_string(kind)?;
+        env.call_method(
+            act,
+            "setAppKind",
+            "(Ljava/lang/String;Ljava/lang/String;)V",
+            &[(&p).into(), (&k).into()],
+        )
+        .map(|_| ())
+    });
+}
+
+pub fn is_installed(package: &str) -> bool {
+    call_bool("isInstalled", Some(package))
+}
+
+pub fn launch_app(package: &str) -> Result<()> {
+    let answer = call_string("launchApp", package)?;
+    if answer.is_empty() { Ok(()) } else { Err(answer) }
+}
+
+pub fn app_details(package: &str) {
+    call_void("appDetails", package);
+}
+
+pub fn uninstall_app(package: &str) {
+    call_void("uninstallApp", package);
+}
+
+/// The package each APK installs, read by Android: the ones it can read.
+pub fn apk_packages(apks: &[std::path::PathBuf]) -> Result<Vec<(std::path::PathBuf, String)>> {
+    let paths: Vec<String> = apks.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    let json = call_string("apkPackages", &serde_json::to_string(&paths).unwrap_or_default())?;
+    let pkgs: Vec<String> = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+    Ok(apks.iter().cloned().zip(pkgs).filter(|(_, p)| !p.is_empty()).collect())
+}
+
+/// Whether LootDen may install apps; when not, Android's page to allow it opens.
+pub fn can_install_apks() -> bool {
+    call_bool("canInstallApks", None)
+}
+
+/// Installs the APKs through Android's package installer and waits for it (the player confirms).
+pub async fn install_apks(package: &str, apks: &[std::path::PathBuf]) -> Result<()> {
+    let paths: Vec<String> = apks.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+    let (package, json) = (package.to_string(), serde_json::to_string(&paths).unwrap_or_default());
+    // Writing the APKs into the session copies them: off the async threads.
+    let id = tokio::task::spawn_blocking(move || {
+        with_activity(|env, act| {
+            let p = env.new_string(&package)?;
+            let j = env.new_string(&json)?;
+            env.call_method(
+                act,
+                "installApks",
+                "(Ljava/lang/String;Ljava/lang/String;)I",
+                &[(&p).into(), (&j).into()],
+            )?
+            .i()
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if id < 0 {
+        return Err(with_activity(|env, act| {
+            let v = env.call_method(act, "apkError", "()Ljava/lang/String;", &[])?.l()?;
+            string(env, v)
+        })?);
+    }
+    let started = std::time::Instant::now();
+    loop {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        let answer = with_activity(|env, act| {
+            let v = env
+                .call_method(act, "apkStatus", "(I)Ljava/lang/String;", &[id.into()])?
+                .l()?;
+            string(env, v)
+        })?;
+        if let Some((status, message)) = answer.split_once('|') {
+            let status: i32 = status.parse().unwrap_or(1);
+            return if status == crate::apk::STATUS_SUCCESS {
+                Ok(())
+            } else {
+                Err(crate::apk::installer_error(status, message))
+            };
+        }
+        if started.elapsed() > std::time::Duration::from_secs(15 * 60) {
+            return Err("Android's installer didn't answer. Press Install again.".into());
+        }
+    }
+}

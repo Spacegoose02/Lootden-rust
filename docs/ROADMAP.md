@@ -67,7 +67,8 @@ this file tracks phases.
 - [x] Step 1: Rust app shell (connect screen, shared UI in the WebView, controller keys), APK in CI
 - [x] Step 2: installs to the ROMs folder and emulator launches
 - [x] Step 3: Settings (install folder, emulators, BIOS, change server) and RetroArch saves
-- [ ] Step 4: PS3 licences and packages, heartbeat (Playing now, Send to handheld), Android games, On this handheld
+- [x] Step 4a: PS3 licences and packages, heartbeat (Playing now, parents' messages, Send to handheld)
+- [x] Step 4b: Android games (APKs), On this handheld
 - [ ] Step 5: offline library, app updates, built-in browser, PS2 player
 
 ## Switch-over

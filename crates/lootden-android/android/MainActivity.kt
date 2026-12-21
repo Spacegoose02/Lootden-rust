@@ -8,10 +8,17 @@ import android.content.ComponentName
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.database.MatrixCursor
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
@@ -20,17 +27,21 @@ import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.util.Base64
 import android.view.KeyEvent
 import android.webkit.MimeTypeMap
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 typealias BuildConfig = app.lootden.next.BuildConfig
@@ -50,6 +61,7 @@ class MainActivity : WryActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         immersive()
+        ContextCompat.registerReceiver(this, apkReceiver, IntentFilter(APK_INSTALLED), ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -209,6 +221,13 @@ class MainActivity : WryActivity() {
         if (pkg != null) {
             if (activity != null) intent.component = ComponentName(pkg, activity) else intent.setPackage(pkg)
         }
+        // More files with the first (ARMSX3's installer: packages and licences), all in the clip.
+        val more = l.optJSONArray("moreFiles") ?: JSONArray()
+        if (dataFile != null && more.length() > 0) {
+            val clip = ClipData.newRawUri(File(dataFile).name, RomProvider.uriFor(this, File(dataFile)))
+            for (i in 0 until more.length()) clip.addItem(ClipData.Item(RomProvider.uriFor(this, File(more.getString(i)))))
+            intent.clipData = clip
+        }
         val extras = l.optJSONArray("extras") ?: JSONArray()
         for (i in 0 until extras.length()) {
             val pair = extras.getJSONArray(i)
@@ -262,7 +281,179 @@ class MainActivity : WryActivity() {
         Runtime.getRuntime().exit(0)
     }
 
+    // ---- Android games and apps (AndroidApps.kt in the TS app) ----------------------------
+
+    /** Every app with a home screen (or Android TV) icon, except LootDen itself. */
+    @SuppressLint("QueryPermissionsNeeded")
+    private fun launchable(): List<ApplicationInfo> {
+        val seen = LinkedHashMap<String, ApplicationInfo>()
+        for (category in listOf(Intent.CATEGORY_LAUNCHER, Intent.CATEGORY_LEANBACK_LAUNCHER)) {
+            val found = runCatching { packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(category), 0) }.getOrDefault(emptyList())
+            for (r in found) {
+                val info = r.activityInfo?.applicationInfo ?: continue
+                if (info.packageName != packageName) seen.putIfAbsent(info.packageName, info)
+            }
+        }
+        return seen.values.toList()
+    }
+
+    /** What Android says: the app is in the Games category, or marked as a game. */
+    @Suppress("DEPRECATION")
+    private fun detectedGame(info: ApplicationInfo): Boolean =
+        info.category == ApplicationInfo.CATEGORY_GAME || (info.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+
+    private val kinds by lazy { getSharedPreferences("lootden.apps", Context.MODE_PRIVATE) }
+
+    /** The player's own choice wins over Android's: some games don't say they're games. */
+    private fun isGame(info: ApplicationInfo): Boolean = when (kinds.getString("kind.${info.packageName}", null)) {
+        "game" -> true
+        "app" -> false
+        else -> detectedGame(info)
+    }
+
+    private val icons = ConcurrentHashMap<String, String>()
+
+    private fun iconFor(info: ApplicationInfo, updated: Long): String? {
+        val key = "${info.packageName}@$updated"
+        icons[key]?.let { return it }
+        return runCatching {
+            val d = packageManager.getApplicationIcon(info)
+            val size = 128
+            val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+            d.setBounds(0, 0, size, size)
+            d.draw(Canvas(bmp))
+            val out = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            bmp.recycle()
+            "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        }.getOrNull()?.also { icons[key] = it }
+    }
+
+    /** The apps on this handheld, for On this handheld: package, label, game, icon and so on. */
+    fun deviceApps(): String = JSONArray(launchable().map { info ->
+        val p = runCatching { packageManager.getPackageInfo(info.packageName, 0) }.getOrNull()
+        val updated = p?.lastUpdateTime ?: 0L
+        JSONObject()
+            .put("package", info.packageName)
+            .put("label", packageManager.getApplicationLabel(info).toString())
+            .put("game", isGame(info))
+            .put("detectedGame", detectedGame(info))
+            .put("system", (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0 && (info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0)
+            .put("version", p?.versionName ?: JSONObject.NULL)
+            .put("sizeBytes", runCatching { File(info.sourceDir).length() + (info.splitSourceDirs?.sumOf { File(it).length() } ?: 0L) }.getOrDefault(0L))
+            .put("icon", iconFor(info, updated) ?: JSONObject.NULL)
+    }).toString()
+
+    /** Moves an app to Games or Apps, or back to what Android says ("" ). */
+    fun setAppKind(pkg: String, kind: String) {
+        kinds.edit().apply { if (kind == "game" || kind == "app") putString("kind.$pkg", kind) else remove("kind.$pkg") }.apply()
+    }
+
+    fun isInstalled(pkg: String): Boolean = runCatching { packageManager.getPackageInfo(pkg, 0); true }.getOrDefault(false)
+
+    /** Opens an app: "" when it started, else what went wrong. */
+    fun launchApp(pkg: String): String {
+        val intent = packageManager.getLaunchIntentForPackage(pkg) ?: packageManager.getLeanbackLaunchIntentForPackage(pkg)
+            ?: return "That app isn't installed on this handheld any more"
+        runOnUiThread { runCatching { startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+        return ""
+    }
+
+    /** Android's own page for the app (storage, permissions, uninstall). */
+    fun appDetails(pkg: String) = runOnUiThread {
+        runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))) }
+    }
+
+    /** Asks Android to uninstall the app (the player confirms). */
+    @Suppress("DEPRECATION")
+    fun uninstallApp(pkg: String) = runOnUiThread {
+        runCatching { startActivity(Intent(Intent.ACTION_UNINSTALL_PACKAGE, Uri.parse("package:$pkg"))) }
+    }
+
+    /** The package each APK installs ("" when Android can't read it), in the same order. */
+    fun apkPackages(pathsJson: String): String {
+        val paths = JSONArray(pathsJson)
+        return JSONArray((0 until paths.length()).map { i ->
+            runCatching { packageManager.getPackageArchiveInfo(paths.getString(i), 0)?.packageName }.getOrNull() ?: ""
+        }).toString()
+    }
+
+    /** Whether LootDen may install apps ("Install unknown apps"); if not, opens Android's page for it. */
+    fun canInstallApks(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls()) return true
+        runOnUiThread {
+            runCatching { startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))) }
+        }
+        return false
+    }
+
+    /**
+     * Hands the APKs (a split APK's parts together) to Android's package installer. Answers the
+     * session to follow with [apkStatus], or -1 and the reason in [apkError].
+     */
+    fun installApks(pkg: String, pathsJson: String): Int {
+        val installer = packageManager.packageInstaller
+        val paths = JSONArray(pathsJson)
+        var id = -1
+        return try {
+            val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply { setAppPackageName(pkg) }
+            id = installer.createSession(params)
+            installs[id] = ""
+            installer.openSession(id).use { session ->
+                for (i in 0 until paths.length()) {
+                    val f = File(paths.getString(i))
+                    f.inputStream().use { input ->
+                        session.openWrite(f.name, 0, f.length()).use { out ->
+                            input.copyTo(out, 256 * 1024)
+                            session.fsync(out)
+                        }
+                    }
+                }
+                val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+                val intent = PendingIntent.getBroadcast(this, id, Intent(APK_INSTALLED).setPackage(packageName), flags)
+                session.commit(intent.intentSender)
+            }
+            id
+        } catch (err: Exception) {
+            if (id >= 0) { installs.remove(id); runCatching { installer.abandonSession(id) } }
+            lastApkError = "Couldn't hand the game to Android's installer: ${err.message}"
+            -1
+        }
+    }
+
+    fun apkError(): String = lastApkError
+
+    /** "" while Android's installer is busy, else "<status>|<message>" (status 0 is success). */
+    fun apkStatus(id: Int): String {
+        val s = installs[id] ?: return "1|"
+        if (s.isNotEmpty()) installs.remove(id)
+        return s
+    }
+
+    private val apkReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context, intent: Intent) {
+            val id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+            val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+            if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                // Android asks the player to confirm the install (or to allow LootDen to install apps).
+                @Suppress("DEPRECATION")
+                val confirm = if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java) else intent.getParcelableExtra(Intent.EXTRA_INTENT)
+                confirm?.let { c -> runOnUiThread { runCatching { startActivity(c) } } }
+                return
+            }
+            if (installs.containsKey(id)) installs[id] = "$status|${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""}"
+        }
+    }
+
+    override fun onDestroy() {
+        runCatching { unregisterReceiver(apkReceiver) }
+        super.onDestroy()
+    }
+
     companion object {
+        private const val APK_INSTALLED = "app.lootden.next.APK_INSTALLED"
+        private val installs = ConcurrentHashMap<Int, String>()
+        @Volatile private var lastApkError: String = ""
         private val resumed = AtomicInteger(0)
         private const val PICK_FOLDER = 2
         private const val NONE = "-"

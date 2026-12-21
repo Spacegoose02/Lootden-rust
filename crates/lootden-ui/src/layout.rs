@@ -30,6 +30,8 @@ fn links(admin: bool) -> Vec<NavItem> {
             pages: vec![
                 ("/library", "Games"),
                 ("/emulation", "Emulation"),
+                // The Android app: Android games and apps installed on the handheld itself.
+                ("/handheld", "On this handheld"),
                 ("/updates", "Updates"),
                 ("/apps", "Get the app"),
             ],
@@ -51,6 +53,9 @@ fn links(admin: bool) -> Vec<NavItem> {
             pages: vec![("/game-night", "Game night"), ("/screenshots", "Family wall")],
         },
     ];
+    if crate::local::handheld_page().is_none() {
+        v[1].pages.retain(|(to, _)| *to != "/handheld");
+    }
     if admin {
         v.push(NavItem {
             to: "/downloads",

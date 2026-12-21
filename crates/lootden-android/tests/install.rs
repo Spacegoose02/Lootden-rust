@@ -34,6 +34,15 @@ async fn console_games_install_to_their_platform_folder() {
             ("Crash Bandicoot.bin", &[7u8; 2048]),
         ],
     );
+    // An Android game as an XAPK: unpacked to its APK and data, for Android's installer.
+    zip_of(
+        &games.join("Emulation/android/Pocket Racer.xapk"),
+        &[
+            ("com.pocket.racer.apk", &[1u8; 1024]),
+            ("config.arm64_v8a.apk", &[2u8; 64]),
+            ("Android/obb/com.pocket.racer/main.1.com.pocket.racer.obb", b"data"),
+        ],
+    );
     write(games.join("Half-Life/hl.exe"), "pc game");
     std::fs::create_dir_all(w.join("data")).unwrap();
     let url = serve(&games, &w.join("data")).await;
@@ -87,6 +96,16 @@ async fn console_games_install_to_their_platform_folder() {
     install(&client, &id("Mario"), &roms, "Retroid", &Signal::new(), &on)
         .await
         .unwrap();
+
+    let racer = install(&client, &id("Pocket Racer"), &roms, "Retroid", &Signal::new(), &on)
+        .await
+        .unwrap();
+    assert_eq!(racer.platform, "android");
+    assert!(racer.rom.ends_with("com.pocket.racer.apk"), "{}", racer.rom);
+    assert!(racer.package.is_none(), "Android's installer reads the package");
+    let apks = lootden_android::apk::apks_in(Path::new(&racer.dir));
+    assert_eq!(apks.len(), 2);
+    assert!(!Path::new(&racer.dir).join("Pocket Racer.xapk").exists());
 
     let err = install(&client, &id("Half-Life"), &roms, "Retroid", &Signal::new(), &on)
         .await

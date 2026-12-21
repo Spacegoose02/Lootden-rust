@@ -329,10 +329,14 @@ pub struct Launch {
     /// package's own handler instead.
     #[serde(default)]
     pub fallback_view: bool,
+    /// More files to hand over with the first (ARMSX3's installer takes packages and licences
+    /// together): all go in the intent's clip, readable by the app.
+    #[serde(default)]
+    pub more_files: Vec<String>,
 }
 
-const MAIN: &str = "android.intent.action.MAIN";
-const VIEW: &str = "android.intent.action.VIEW";
+pub(crate) const MAIN: &str = "android.intent.action.MAIN";
+pub(crate) const VIEW: &str = "android.intent.action.VIEW";
 
 fn file_stem(path: &str) -> &str {
     let name = path.rsplit('/').next().unwrap_or(path);
