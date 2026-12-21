@@ -335,6 +335,8 @@ pub enum Link {
     Play(String),
     /// lootden://game/<id> (and anything else with an id): the game's page.
     Game(String),
+    /// lootden://auth?code=...: a single sign-on finished in the browser.
+    Auth(String),
 }
 
 /// Reads `lootden://install/<id>` and friends (and `gamemanager://` from before the rename).
@@ -343,6 +345,17 @@ pub fn parse_link(s: &str, schemes: &[String]) -> Option<Link> {
         .iter()
         .chain(["lootden".to_string(), "gamemanager".to_string()].iter())
         .find_map(|scheme| s.strip_prefix(&format!("{scheme}://")))?;
+    if let Some(q) = rest.strip_prefix("auth") {
+        let code: String = q
+            .trim_start_matches('/')
+            .trim_start_matches('?')
+            .split('&')
+            .find_map(|kv| kv.strip_prefix("code="))?
+            .chars()
+            .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+            .collect();
+        return (!code.is_empty()).then_some(Link::Auth(code));
+    }
     let mut parts = rest.trim_end_matches('/').splitn(2, '/');
     let what = parts.next()?;
     let id: String = parts
@@ -386,6 +399,15 @@ mod tests {
         );
         assert_eq!(parse_link("lootden://game/x1", &s()), Some(Link::Game("x1".into())));
         assert_eq!(parse_link("lootden://install/", &s()), None);
+        assert_eq!(
+            parse_link("lootden://auth?code=ab-1_c", &s()),
+            Some(Link::Auth("ab-1_c".into()))
+        );
+        assert_eq!(
+            parse_link("lootden://auth/?code=x&y=1", &s()),
+            Some(Link::Auth("x".into()))
+        );
+        assert_eq!(parse_link("lootden://auth?code=", &s()), None);
         assert_eq!(parse_link("https://install/x", &s()), None);
         // Anything outside an id's characters is dropped, so a link can't smuggle a path.
         assert_eq!(

@@ -272,6 +272,29 @@ the test game within ~40 s; the message reached the app.
   AppImage update are compiled and unit-tested only. The release workflow can be run by hand
   (workflow_dispatch) to build the packages.
 
+### Step 4f (2026-12-21): single sign-on in the system browser
+
+When the server has single sign-on (OIDC), the desktop sign-in page now shows "Sign in with
+<provider>" (`lootden_ui::set_sso_starter`). It opens the provider's page in the system browser
+with a one-time nonce (providers refuse app windows), as the TS app does. The server sends the
+browser back to `lootden://auth?code=...`, which reaches the running app (`setup::parse_link`
+→ `sso::finish`). The app trades code and nonce at `/api/auth/oidc/app` for a session, uses it
+once to create a personal API token (`POST /api/me/tokens`, named "LootDen app (<PC>)"), ends
+that session, keeps the token and starts again signed in. Not tried end to end: the demo
+server has no OIDC provider. Link parsing is unit-tested.
+
+### Step 4g (2026-12-21): other stores' games on this PC
+
+`lootden-client` `engine::stores` (port of TS `stores/index`, `vdf`, `steam`, `epic`, `gog`,
+`folders`, `windows`, with tests): Steam's library folders and app manifests (installed games
+only, no Proton or runtimes), the Epic Games Launcher's manifests, GOG Galaxy's registry entries
+(`reg query`), Heroic's Epic and GOG lists (Linux, Flatpak too), and picked folders (a Steam
+library, GOG and Epic game folders). The desktop app lists them under Library, My installs,
+"From other stores on this PC", each with Play through its launcher's link; only the store
+schemes in `STORE_LAUNCH_SCHEMES` open. Not ported yet: EA, Ubisoft, Xbox, Amazon, Battle.net,
+Rockstar and Riot, picking folders in the UI, and uninstalling store games. The list wasn't
+checked on screen (the computer-use approval had expired); the scanners are unit-tested.
+
 ## Workstream: Android app (branch `android-*`, plan in [ANDROID.md](ANDROID.md))
 
 The TS Kotlin app is ported as `crates/lootden-android`: the shared Dioxus UI in Android's
