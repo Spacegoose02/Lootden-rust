@@ -59,6 +59,8 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      # Keeps Gradle's downloads between runs: Maven Central turns away busy CI runners (429).
+      - uses: gradle/actions/setup-gradle@v4
       - uses: Swatinem/rust-cache@v2
         with:
           key: android
