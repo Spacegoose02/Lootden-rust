@@ -9,12 +9,25 @@ repository.workspace = true
 
 [dependencies]
 lootden-client.workspace = true
+lootden-shared.workspace = true
+fancy-regex = "0.14"
+fs4 = { version = "0.13", features = ["sync"] }
+jiff = "0.2"
+sha1 = "0.10"
 serde.workspace = true
 serde_json.workspace = true
+tokio = { workspace = true }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile = "3"
+lootden-server = { path = "../lootden-server" }
+axum.workspace = true
 
 [target.'cfg(target_os = "android")'.dependencies]
 lootden-ui.workspace = true
 dioxus = { workspace = true, features = ["mobile", "launch"] }
 jni = "0.21"
 ndk-context = "0.1"
-tokio = { workspace = true }
+futures-channel = "0.3"
+futures-util = "0.3"

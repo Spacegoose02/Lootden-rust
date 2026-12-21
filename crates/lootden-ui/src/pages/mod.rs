@@ -1,5 +1,7 @@
 //! The app's pages.
 
+pub mod admin_chat;
+pub mod admin_family;
 pub mod apps;
 pub mod device;
 pub mod discover;
@@ -9,11 +11,15 @@ pub mod extras;
 pub mod family;
 pub mod game;
 pub mod gamenight;
+pub mod gamepanels;
 pub mod home;
 pub mod library;
 pub mod news;
 pub mod not_yet;
+pub mod nowplaying;
+pub mod pcshare;
 pub mod play;
+pub mod playstats;
 pub mod profile;
 pub mod requests;
 pub mod settings;

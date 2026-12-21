@@ -57,19 +57,19 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 ### Emulation
 
 - [~] Emulation: console games in their own section. (Server: systems, emulators, BIOS uploads, in-browser play pages, PS2 via TabStationToo, PS3 licences, linked arcade races; the UI comes in Phase 2.)
-- [~] (Server done: DATs, checks, results; the badge waits for the UI.) ROM checks: upload No-Intro and Redump DATs under Emulation, Emulators and BIOS, and each console game gets a "Verified dump" badge when its files match a kn...
-- [~] (Server done: `runner=state:browser` backups kept apart.) Save states follow you: in the browser player, Save State and Load State use a slot on your profile, so a state saved on the laptop loads on the TV.
+- [x] (Rust: server, the game page's ROM badge and the DAT panel under Emulators and BIOS.) ROM checks: upload No-Intro and Redump DATs under Emulation, Emulators and BIOS, and each console game gets a "Verified dump" badge when its files match a kn...
+- [~] (Server done: `runner=state:browser` backups kept apart; the game page's saves panel lists them as "save state". The in-player slot isn't tried by hand yet.) Save states follow you: in the browser player, Save State and Load State use a slot on your profile, so a state saved on the laptop loads on the TV.
 - [~] (Server done: list, admin-added recomps, GitHub release cache; installing them is the desktop client's.) Recomps: native PC versions of console games (Zelda 64: Recompiled, Star Fox 64: Recompiled).
 
 ### Family, kids and PCs
 
 - [~] Profiles: local accounts, OIDC or forward-auth sign-in, kid profiles that only see kid-safe games, per-profile play time, backlog and journal. (Local accounts, OIDC, forward-auth, kid filtering and per-device play time done; backlog and journal not yet.)
-- [~] Two-step sign-in: an authenticator app (with recovery codes) or passkeys under Profile. (Server side done, passkeys included and compatible with keys the TS server stored; the sign-in page has the passkey button; the Profile page that adds them comes with the Profile page.)
-- [~] Playing now: Home shows who is playing what, on which PC, for how long and with how much play time left, including Steam, Epic, GOG and other launchers' game... (Server side done in server-family milestone 2; the apps' side is still to port.)
-- [~] Send to PC: on a game's page, pick a PC in the house and its app downloads and installs the game by itself, or when that PC next comes on. (Server side done in server-family milestone 2; the apps' side is still to port.)
-- [~] PCs: which PCs are on, free space per drive, and Wake-on-LAN to switch one on. (Server side done in server-family milestone 2; the apps' side is still to port.)
-- [~] Game night: pick who's playing and get games you can all play together (co-op, kid-safe when kids play, installed for most of you first), a "Surprise us" spi... (Server side done in server-family milestone 2; the apps' side is still to port.)
-- [~] Family wall: press Ctrl+Shift+S while playing to share a screenshot with the family (or upload one from a phone), with emoji reactions. (Server side done in server-family milestone 2; the apps' side is still to port.)
+- [x] Two-step sign-in: an authenticator app (with recovery codes) or passkeys under Profile. (Server side done, passkeys included and compatible with keys the TS server stored; the sign-in page has the passkey button; Profile has the two-step section.)
+- [~] Playing now: Home shows who is playing what, on which PC, for how long and with how much play time left, including Steam, Epic, GOG and other launchers' game... (Server and web done: Home's Playing now strip. The desktop app side is the desktop thread's.)
+- [~] Send to PC: on a game's page, pick a PC in the house and its app downloads and installs the game by itself, or when that PC next comes on. (Server and web done: the game page's Send to PC button. The desktop app side is the desktop thread's.)
+- [~] PCs: which PCs are on, free space per drive, and Wake-on-LAN to switch one on. (Server and web done: Settings, PCs. The desktop app side is the desktop thread's.)
+- [x] Game night: pick who's playing and get games you can all play together (co-op, kid-safe when kids play, installed for most of you first), a "Surprise us" spi... (Server and web done: the Game night page (chat buttons on the pick) and Home's next game night card.)
+- [~] Family wall: press Ctrl+Shift+S while playing to share a screenshot with the family (or upload one from a phone), with emoji reactions. (Server and web done: the Family wall page and Home's screenshots strip. The desktop app side is the desktop thread's.)
 - [x] Game requests: anyone can ask for a game, and an admin approves it onto the wanted list.
 
 ### Saves, achievements and play history
@@ -77,7 +77,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 - [~] (Server done: backups per player, pruning, save paths with PCGamingWiki suggestions; the backing up is the desktop client's.) Save backups to the server when a game closes, restored on another PC.
 - [~] (Server done: Ludusavi manifest lookups and store-game backups.) Save backups for other stores' games: the app finds Steam, GOG, Epic, Rockstar and other games' saves through Ludusavi's list of save locations, backs them u...
 - [~] Game achievements from Steam, Xbox (OpenXBL) and RetroAchievements (for emulated games) on each game's page, with rarity, a profile summary and a family "Ach... (server side done)
-- [~] (Server side done.) Play history: every session per game (when, which PC, how long), and charts of play time per day, weekday, hour, genre and PC on Library, Stats.
+- [x] (Rust: server, the game page's play history and Library, Stats charts.) Play history: every session per game (when, which PC, how long), and charts of play time per day, weekday, hour, genre and PC on Library, Stats.
 
 ### Other stores and streaming
 
@@ -87,9 +87,9 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 ### Wishlist, downloads and backups
 
-- [~] Wishlist prices: with a free IsThereAnyDeal key, each wishlist game shows its cheapest shop right now and its lowest price ever, and LootDen alerts you (bell... _(Rust server: `integrations/prices.rs`, checked 2 minutes after start and twice a day; no page yet.)_
+- [x] Wishlist prices: with a free IsThereAnyDeal key, each wishlist game shows its cheapest shop right now and its lowest price ever, and LootDen alerts you (bell... _(Rust server: `integrations/prices.rs`, checked 2 minutes after start and twice a day; Wishlist shows prices and admins' price settings.)_
 - [~] Optional download tools for admins: Prowlarr search, qBittorrent, Transmission, Deluge and SABnzbd, a download manager for direct file-host links, import cle...
-- [~] Export and backup: download your library as a spreadsheet (CSV) or JSON from Profile; daily database backups (kept for as many days as you choose), download,...
+- [x] Export and backup: download your library as a spreadsheet (CSV) or JSON from Profile; daily database backups (kept for as many days as you choose), download,...
 
 ### Bandit (AI helper)
 
@@ -97,8 +97,8 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 ### Chat, smart home and alerts
 
-- [~] Den Duty link (the family chore tracker): Den Duty time-outs can lock games (or only Roblox), games can wait until today's chores are done, game time bought ... (Server side done in server-family milestone 2; the apps' side is still to port.)
-- [~] Family chat (Dendrop): Share to chat and "Who wants to play?" on game pages, requests with Approve and Decline buttons, kids' more-time asks answered with +1... (server side done; Bandit answering in chat waits for the helper)
+- [x] Den Duty link (the family chore tracker): Den Duty time-outs can lock games (or only Roblox), games can wait until today's chores are done, game time bought ... (Server and web done: Settings, Den Duty, the lock banner and Earned by on game pages.)
+- [~] Family chat (Dendrop): Share to chat and "Who wants to play?" on game pages, requests with Approve and Decline buttons, kids' more-time asks answered with +1... (server side done; web: Settings, Chat, Share to chat and "Who wants to play?" on game pages and the game night pick. Not yet checked end to end against a Dendrop server.)
 - [~] Home Assistant: sensors over MQTT (with discovery) for who's playing what, games, PCs online and downloads, plus controls: a "games allowed" switch and a +30... _(Rust server: `integrations/homeassistant.rs`, `mqtt.rs` (mqtt:// and mqtts://), `power.rs`; play sessions get their energy; no page yet.)_
 - [~] Discord: a channel webhook gets new games, game nights (with a reminder an hour before), rare achievements and finished games. _(Rust server: `integrations/discord.rs`; new games, new game nights, finished games and achievements are posted. Game night reminders wait for the house watch.)_
 - [x] More alerts: a game installed on a PC, a kid reaching today's play time while playing, game night starting within the hour, and a save backup that failed.

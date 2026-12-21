@@ -62,3 +62,73 @@ pub fn toast(text: &str) {
             .map(|_| ())
     });
 }
+
+fn call_string(method: &str, arg: &str) -> Result<String> {
+    with_activity(|env, act| {
+        let a = env.new_string(arg)?;
+        let v = env
+            .call_method(act, method, "(Ljava/lang/String;)Ljava/lang/String;", &[(&a).into()])?
+            .l()?;
+        string(env, v)
+    })
+}
+
+/// What the handheld has: the listed packages that are installed, shared storage, its name.
+pub fn device(packages: &[&str]) -> Result<crate::emulators::Device> {
+    let json = call_string("device", &serde_json::to_string(packages).unwrap_or_default())?;
+    serde_json::from_str(&json).map_err(|e| e.to_string())
+}
+
+/// Starts a game as `launch` describes it.
+pub fn launch(launch: &crate::emulators::Launch) -> Result<()> {
+    let answer = call_string("launch", &serde_json::to_string(launch).map_err(|e| e.to_string())?)?;
+    if answer.is_empty() { Ok(()) } else { Err(answer) }
+}
+
+/// How many times LootDen came back to the front (a game's session ends when it does).
+pub fn resumes() -> i32 {
+    with_activity(|env, act| env.call_method(act, "resumes", "()I", &[])?.i()).unwrap_or(0)
+}
+
+/// Whether LootDen may write to shared storage (All files access on Android 11 and later).
+pub fn storage_allowed() -> bool {
+    with_activity(|env, act| env.call_method(act, "storageAllowed", "()Z", &[])?.z()).unwrap_or(false)
+}
+
+/// Opens Android's page to allow it.
+pub fn ask_storage() {
+    let _ = with_activity(|env, act| env.call_method(act, "askStorage", "()V", &[]).map(|_| ()));
+}
+
+/// Opens Android's folder picker and waits for the answer: the folder's path, or None.
+pub async fn pick_folder() -> Option<String> {
+    with_activity(|env, act| env.call_method(act, "pickFolder", "()V", &[]).map(|_| ())).ok()?;
+    loop {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        let answer = with_activity(|env, act| {
+            let v = env.call_method(act, "pickedFolder", "()Ljava/lang/String;", &[])?.l()?;
+            string(env, v)
+        })
+        .ok()?;
+        match answer.as_str() {
+            "" => continue,
+            "-" => return None,
+            path => return Some(path.to_string()),
+        }
+    }
+}
+
+/// An app's Google Play page.
+pub fn open_store(package: &str) {
+    let _ = with_activity(|env, act| {
+        let p = env.new_string(package)?;
+        env.call_method(act, "openStore", "(Ljava/lang/String;)V", &[(&p).into()])
+            .map(|_| ())
+    });
+}
+
+/// Starts the app again from scratch, after the server changed: the UI takes its server once,
+/// at start.
+pub fn restart() {
+    let _ = with_activity(|env, act| env.call_method(act, "restartApp", "()V", &[]).map(|_| ()));
+}

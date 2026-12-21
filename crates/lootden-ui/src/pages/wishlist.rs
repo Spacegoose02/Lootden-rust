@@ -1,8 +1,10 @@
 //! Wishlist (pages/Wishlist.tsx): games the household wants (the Steam wishlist, list feeds and
 //! anything added by hand), filters, when each comes out, and for admins the wanted line
-//! (watch, last search, Search now, Grab). Others can request a game from here.
+//! (watch, last search, Search now, Grab). Others can request a game from here. With an
+//! IsThereAnyDeal key each game not in the library shows its price (Integrations.tsx
+//! `WishPriceLine`), and admins get the key and sale alerts (`PriceSettingsPanel`).
 //!
-//! Not here yet: price tracking (its route isn't ported) and the "All results" search window.
+//! Not here yet: the "All results" search window.
 
 use dioxus::prelude::*;
 use lootden_client::Client;
@@ -119,6 +121,8 @@ pub fn Wishlist() -> Element {
     let mut busy = use_signal(|| false);
     let mut filter = use_signal(|| "all".to_string());
     let mut title = use_signal(String::new);
+    // Prices come from their own route; without them the cards simply show none.
+    let mut prices = use_signal(|| None::<Value>);
     let requested = use_resource({
         let client = client.clone();
         move || {
@@ -141,6 +145,7 @@ pub fn Wishlist() -> Element {
                     Ok(v) => data.set(Some(v)),
                     Err(e) => msg.set(Some((e.message(), true))),
                 }
+                prices.set(client.get_json("/api/wishlist/prices").await.ok());
             });
         }
     });
@@ -248,6 +253,9 @@ pub fn Wishlist() -> Element {
             if let Some((text, err)) = msg.read().clone() {
                 p { class: if err { "error" } else { "notice" }, "{text}" }
             }
+            if prices.read().as_ref().is_some_and(|p| p["settings"].is_object()) {
+                PriceSettingsPanel { data: prices }
+            }
             if d.is_some() {
                 div { class: "segmented", role: "tablist", aria_label: "Show",
                     for (id , label) in tabs {
@@ -279,6 +287,7 @@ pub fn Wishlist() -> Element {
                         busy: b,
                         today: today.clone(),
                         run,
+                        prices,
                     }
                 }
             }
@@ -292,7 +301,16 @@ fn norm(t: &str) -> String {
 }
 
 #[component]
-fn WishCard(w: Value, admin: bool, kid: bool, busy: bool, today: String, asked: bool, run: Run) -> Element {
+fn WishCard(
+    w: Value,
+    admin: bool,
+    kid: bool,
+    busy: bool,
+    today: String,
+    asked: bool,
+    run: Run,
+    prices: Signal<Option<Value>>,
+) -> Element {
     let client = use_context::<Client>();
     let mut broken = use_signal(|| false);
     let mut just_asked = use_signal(|| false);
@@ -353,6 +371,9 @@ fn WishCard(w: Value, admin: bool, kid: bool, busy: bool, today: String, asked: 
                 }
                 if owned {
                     Link { class: "button small primary wish-owned", to: Route::game(&library), title: "This game is already in the LootDen library", "✓ In library · Open game" }
+                }
+                if !owned && prices.read().is_some() {
+                    WishPriceLine { wish_id: id, data: prices, can_edit: !kid }
                 }
                 if admin && !owned {
                     WantedLine { w: w.clone(), busy, run }
@@ -448,6 +469,298 @@ fn WantedLine(w: Value, busy: bool, run: Run) -> Element {
     }
 }
 
+/// "$12.49" in the shop's currency (api.ts `formatMoney`, which uses the browser's
+/// Intl.NumberFormat). Written out here so the web and desktop apps print the same, the way an
+/// English browser does: a symbol for the common currencies, the code for the rest.
+pub fn format_money(amount: f64, currency: Option<&str>) -> String {
+    let code = currency.unwrap_or("USD").to_ascii_uppercase();
+    let (symbol, decimals) = match code.as_str() {
+        "USD" => ("$", 2),
+        "EUR" => ("€", 2),
+        "GBP" => ("£", 2),
+        "JPY" => ("¥", 0),
+        "KRW" => ("₩", 0),
+        "CAD" => ("CA$", 2),
+        "AUD" => ("A$", 2),
+        "NZD" => ("NZ$", 2),
+        "MXN" => ("MX$", 2),
+        "BRL" => ("R$", 2),
+        "INR" => ("₹", 2),
+        "CNY" => ("CN¥", 2),
+        _ => ("", 2),
+    };
+    let fixed = format!("{:.*}", decimals, amount.abs());
+    let (whole, frac) = fixed.split_once('.').unwrap_or((&fixed, ""));
+    let mut grouped = String::new();
+    for (i, c) in whole.chars().enumerate() {
+        if i > 0 && (whole.len() - i) % 3 == 0 {
+            grouped.push(',');
+        }
+        grouped.push(c);
+    }
+    let number = if frac.is_empty() {
+        grouped
+    } else {
+        format!("{grouped}.{frac}")
+    };
+    let sign = if amount < 0.0 { "-" } else { "" };
+    if symbol.is_empty() {
+        format!("{sign}{code}\u{a0}{number}")
+    } else {
+        format!("{sign}{symbol}{number}")
+    }
+}
+
+/// The wishlist's price line for one game: cheapest shop now, lowest ever, and a target price.
+#[component]
+fn WishPriceLine(wish_id: i64, data: Signal<Option<Value>>, can_edit: bool) -> Element {
+    let client = use_context::<Client>();
+    let mut editing = use_signal(|| false);
+    let mut target = use_signal(String::new);
+    let Some(all) = data.read().clone() else {
+        return rsx! {};
+    };
+    if all["enabled"] != true {
+        return rsx! {};
+    }
+    let p = all["prices"]
+        .as_array()
+        .and_then(|l| l.iter().find(|x| x["wishId"].as_i64() == Some(wish_id)))
+        .cloned()
+        .unwrap_or(Value::Null);
+    if p["checkedAt"].as_str().is_none_or(str::is_empty) {
+        return rsx! { small { class: "muted", "Price not checked yet" } };
+    }
+    let Some(price) = p["price"].as_f64() else {
+        let why = p["error"].as_str().unwrap_or("No price found").to_string();
+        return rsx! { small { class: "muted", "{why}" } };
+    };
+    let currency = p["currency"].as_str().map(str::to_string);
+    let money = |n: f64| format_money(n, currency.as_deref());
+    let cut = p["cut"].as_i64().unwrap_or(0);
+    let href = p["url"].as_str().or(p["itadUrl"].as_str()).unwrap_or("#").to_string();
+    let mut detail = String::new();
+    if let Some(shop) = p["shop"].as_str().filter(|x| !x.is_empty()) {
+        detail.push_str(&format!("at {shop}"));
+    }
+    if let Some(low) = p["low"].as_f64() {
+        detail.push_str(&format!(" · lowest {}", money(low)));
+    }
+    let set_target = p["target"].as_f64();
+    if let Some(t) = set_target {
+        detail.push_str(&format!(" · alert at {}", money(t)));
+    }
+    let itad = p["itadUrl"].as_str().map(str::to_string);
+    let save = move |e: FormEvent| {
+        e.prevent_default();
+        let client = client.clone();
+        let t = target.read().trim().to_string();
+        let body = json!({ "target": if t.is_empty() { Value::Null } else { t.parse::<f64>().map(Value::from).unwrap_or(Value::Null) } });
+        spawn(async move {
+            if let Ok(d) = client
+                .send_json("PUT", &format!("/api/wishlist/{wish_id}/target"), Some(&body))
+                .await
+            {
+                data.set(Some(d));
+                editing.set(false);
+            }
+        });
+    };
+    rsx! {
+        span { class: "wish-price",
+            a {
+                href: "{href}",
+                target: "_blank",
+                rel: "noreferrer",
+                class: if cut > 0 { "price on-sale" } else { "price" },
+                "{money(price)}"
+                if cut > 0 {
+                    span { class: "badge sale", "−{cut}%" }
+                }
+            }
+            small { class: "muted", "{detail}" }
+            if can_edit {
+                if *editing.read() {
+                    form { class: "inline", onsubmit: save,
+                        input {
+                            r#type: "number",
+                            min: 0,
+                            step: "0.01",
+                            value: "{target}",
+                            placeholder: "Price",
+                            aria_label: "Alert at this price or less",
+                            style: "width: 6rem",
+                            oninput: move |e| target.set(e.value()),
+                        }
+                        button { class: "small", r#type: "submit", "Save" }
+                    }
+                } else {
+                    button {
+                        class: "ghost small",
+                        onclick: move |_| {
+                            target.set(set_target.map(|t| t.to_string()).unwrap_or_default());
+                            editing.set(true);
+                        },
+                        if set_target.is_some() { "Change alert" } else { "Alert me at…" }
+                    }
+                }
+            }
+            if let Some(u) = itad {
+                a { class: "small muted", href: "{u}", target: "_blank", rel: "noreferrer", "Price history" }
+            }
+        }
+    }
+}
+
+/// Admin: the IsThereAnyDeal key and when to send sale alerts.
+#[component]
+fn PriceSettingsPanel(data: Signal<Option<Value>>) -> Element {
+    let client = use_context::<Client>();
+    let s = data
+        .read()
+        .as_ref()
+        .map(|d| d["settings"].clone())
+        .unwrap_or(Value::Null);
+    let has_key = s["hasKey"] == true;
+    let first_key = s["apiKey"].as_str().unwrap_or_default().to_string();
+    let first_country = s["country"].as_str().unwrap_or_default().to_string();
+    let first_cut = s["minCut"]
+        .as_i64()
+        .filter(|n| *n > 0)
+        .map(|n| n.to_string())
+        .unwrap_or_default();
+    let mut key = use_signal(|| first_key);
+    let mut country = use_signal(|| first_country);
+    let mut min_cut = use_signal(|| first_cut);
+    let mut msg = use_signal(|| None::<(String, bool)>);
+    let mut busy = use_signal(|| false);
+    let save = use_callback({
+        let client = client.clone();
+        move |patch: Value| {
+            let client = client.clone();
+            spawn(async move {
+                match client
+                    .send_json("PUT", "/api/wishlist/prices/settings", Some(&patch))
+                    .await
+                {
+                    Ok(d) => {
+                        data.set(Some(d));
+                        msg.set(None);
+                    }
+                    Err(e) => msg.set(Some((e.message(), true))),
+                }
+            });
+        }
+    });
+    let check = move |_| {
+        let client = client.clone();
+        spawn(async move {
+            busy.set(true);
+            match client.send_json("POST", "/api/wishlist/prices/check", None).await {
+                Ok(d) => {
+                    let n = d["checked"].as_i64().unwrap_or(0);
+                    let on_sale = d["onSale"].as_i64().unwrap_or(0);
+                    data.set(Some(d));
+                    msg.set(Some((
+                        format!("Checked {n} game{}; {on_sale} on sale.", if n == 1 { "" } else { "s" }),
+                        false,
+                    )));
+                }
+                Err(e) => msg.set(Some((e.message(), true))),
+            }
+            busy.set(false);
+        });
+    };
+    let saved_country = s["country"].as_str().unwrap_or_default().to_string();
+    let summary = if has_key {
+        format!("IsThereAnyDeal, {saved_country}")
+    } else {
+        "off".to_string()
+    };
+    rsx! {
+        details { class: "panel price-settings", open: !has_key,
+            summary {
+                strong { "Prices and sale alerts" }
+                " "
+                span { class: "muted small", "{summary}" }
+            }
+            p { class: "muted small",
+                "Get a free API key at "
+                a { href: "https://isthereanydeal.com/apps/my/", target: "_blank", rel: "noreferrer", "isthereanydeal.com/apps/my" }
+                " (sign in, Register an app, copy the API key). Prices are checked twice a day; alerts go to the bell and to Apprise when \"A wishlist game is on sale\" is on under Settings, Notifications."
+            }
+            form {
+                class: "inline wrap",
+                onsubmit: move |e| {
+                    e.prevent_default();
+                    let k = key.read().clone();
+                    save.call(json!({ "apiKey": k }));
+                },
+                input {
+                    r#type: "password",
+                    value: "{key}",
+                    placeholder: "IsThereAnyDeal API key",
+                    aria_label: "IsThereAnyDeal API key",
+                    style: "flex: 1; min-width: 220px",
+                    oninput: move |e| key.set(e.value()),
+                }
+                button { r#type: "submit", "Save key" }
+                label { class: "inline",
+                    "Country"
+                    input {
+                        value: "{country}",
+                        maxlength: 2,
+                        style: "width: 3.5rem; text-transform: uppercase",
+                        oninput: move |e| country.set(e.value()),
+                        onblur: move |_| {
+                            let c = country.read().clone();
+                            if c != saved_country {
+                                save.call(json!({ "country": c }));
+                            }
+                        },
+                    }
+                }
+            }
+            div { class: "inline wrap",
+                label { class: "check",
+                    input {
+                        r#type: "checkbox",
+                        checked: s["atLow"] == true,
+                        onchange: move |e| save.call(json!({ "atLow": e.checked() })),
+                    }
+                    " Alert when a game hits its lowest price ever"
+                }
+                label { class: "inline",
+                    "Alert at"
+                    input {
+                        r#type: "number",
+                        min: 0,
+                        max: 99,
+                        value: "{min_cut}",
+                        placeholder: "off",
+                        style: "width: 4.5rem",
+                        oninput: move |e| min_cut.set(e.value()),
+                        onblur: move |_| {
+                            let n = min_cut.read().trim().parse::<f64>().unwrap_or(0.0) as i64;
+                            save.call(json!({ "minCut": n }));
+                        },
+                    }
+                    "% off or more"
+                }
+                if has_key {
+                    button { disabled: *busy.read(), onclick: check,
+                        if *busy.read() { "Checking…" } else { "Check prices now" }
+                    }
+                }
+            }
+            p { class: "muted small", "Each game can also have its own alert price (\"Alert me at…\")." }
+            if let Some((text, error)) = msg.read().clone() {
+                p { class: if error { "error" } else { "notice" }, "{text}" }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -484,5 +797,15 @@ mod tests {
         assert_eq!(filtered(&items, "wanted", t).len(), 1);
         assert_eq!(today().len(), 10);
         assert_eq!(norm("Hollow Knight: Silksong!"), "hollowknightsilksong");
+    }
+
+    #[test]
+    fn prints_prices_like_an_english_browser() {
+        assert_eq!(format_money(12.49, Some("USD")), "$12.49");
+        assert_eq!(format_money(5.0, None), "$5.00");
+        assert_eq!(format_money(1234.5, Some("EUR")), "€1,234.50");
+        assert_eq!(format_money(1999.0, Some("JPY")), "¥1,999");
+        assert_eq!(format_money(9.99, Some("CHF")), "CHF\u{a0}9.99");
+        assert_eq!(format_money(19.99, Some("CAD")), "CA$19.99");
     }
 }

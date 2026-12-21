@@ -1,7 +1,7 @@
 //! The app: the connect screen until a server answers, then the shared LootDen UI
 //! (`lootden-ui`) against it, as the desktop app draws it.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
 use dioxus::prelude::*;
@@ -15,13 +15,13 @@ static FILE: OnceLock<PathBuf> = OnceLock::new();
 /// The settings as last read or written; every change is written straight away.
 static SETTINGS: Mutex<Option<Settings>> = Mutex::new(None);
 
-fn with_settings<R>(f: impl FnOnce(&mut Settings) -> R) -> R {
+pub(crate) fn with_settings<R>(f: impl FnOnce(&mut Settings) -> R) -> R {
     let mut guard = SETTINGS.lock().unwrap_or_else(|e| e.into_inner());
     let s = guard.get_or_insert_with(|| FILE.get().map(|f| Settings::load(f)).unwrap_or_default());
     f(s)
 }
 
-fn save_settings() {
+pub(crate) fn save_settings() {
     let Some(file) = FILE.get() else { return };
     with_settings(|s| {
         if let Err(e) = s.save(file) {
@@ -40,6 +40,7 @@ fn save_pref(key: &str, value: &str) {
 }
 
 fn save_token(token: Option<&str>) {
+    crate::worker::set_token(token);
     with_settings(|s| {
         let server = s.server.clone();
         match token {
@@ -50,11 +51,23 @@ fn save_token(token: Option<&str>) {
     save_settings();
 }
 
+/// The server, signed in as the app is now.
+pub(crate) fn client() -> lootden_client::Client {
+    let (server, token) = with_settings(|s| (s.server.clone(), s.token().map(String::from)));
+    let c = lootden_client::Client::new(server);
+    match token {
+        Some(t) => c.with_token(t),
+        None => c,
+    }
+}
+
 /// Hands the UI what it takes once, before it draws: the server, the saved sign-in and the
 /// store for device choices.
 fn configure_ui(server: &str) {
     lootden_ui::set_server(server.to_string());
-    if let Some(token) = with_settings(|s| s.token().map(String::from)) {
+    let token = with_settings(|s| s.token().map(String::from));
+    crate::worker::set_token(token.as_deref());
+    if let Some(token) = token {
         lootden_ui::set_token(token);
     }
     lootden_ui::set_token_saver(save_token);
@@ -65,6 +78,7 @@ fn configure_ui(server: &str) {
     // The UI's own navigation model (route + selected card, driven by keys), as on the
     // desktop: the browser-only paths (web-sys) aren't there outside wasm.
     lootden_ui::set_native_renderer();
+    lootden_ui::local::set_device_settings(crate::device_settings::DeviceSettings);
 }
 
 pub fn run() {
@@ -78,12 +92,19 @@ pub fn run() {
     if !server.is_empty() {
         configure_ui(&server);
     }
+    let files = FILE.get().and_then(|f| f.parent()).map(Path::to_path_buf);
     // reqwest needs a Tokio runtime around the futures Dioxus polls.
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .expect("tokio runtime");
     let _guard = rt.enter();
+    // Installs and playing on this handheld, for the UI (lootden_ui::local).
+    if !server.is_empty()
+        && let Some(files) = files
+    {
+        crate::worker::start(rt.handle(), server.clone(), files);
+    }
     // The runtime must outlive the UI, which never returns on Android.
     std::mem::forget(rt);
     dioxus::LaunchBuilder::mobile().launch(App);
@@ -99,6 +120,9 @@ fn App() -> Element {
                     with_settings(|s| s.server = base.clone());
                     save_settings();
                     configure_ui(&base);
+                    if let Some(files) = FILE.get().and_then(|f| f.parent()) {
+                        crate::worker::start(&tokio::runtime::Handle::current(), base.clone(), files.to_path_buf());
+                    }
                     server.set(base);
                 },
             }

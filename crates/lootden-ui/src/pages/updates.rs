@@ -1,5 +1,6 @@
 //! Updates (pages/Updates.tsx): patches and DLC on the server, grouped by the game they belong
-//! to. Applying one is the desktop app's job (Phase 3), so here each says how.
+//! to. Applying one is the desktop app's job (Phase 3), so here each says how. Admins also get
+//! newer copies and DLC found on the household's PCs (pages/pcshare.rs).
 
 use std::collections::HashMap;
 
@@ -71,6 +72,7 @@ pub fn group(list: Vec<GameSummary>, games: &HashMap<String, GameSummary>) -> Ve
 #[component]
 pub fn Updates() -> Element {
     let client = use_context::<Client>();
+    let admin = crate::layout::is_admin(&crate::layout::use_me());
     let data = use_resource(move || {
         let client = client.clone();
         async move {
@@ -104,6 +106,10 @@ pub fn Updates() -> Element {
             h1 { "Updates" }
             p { class: "muted",
                 "Patches and DLC on the server, apart from full games. Apply one to a game installed on this PC; the files it replaces are kept so it can be undone."
+            }
+            if admin {
+                crate::pages::pcshare::RefreshFromPc {}
+                crate::pages::pcshare::DlcFromPc {}
             }
             div { class: "tabs",
                 for (id , label) in [("all", "All"), ("updates", "Updates"), ("dlc", "DLC"), ("only", "Update only")] {

@@ -1,10 +1,12 @@
-//! A game's page (pages/GameDetail.tsx): art, details, badges, how to install it, then tabs:
-//! Overview (journal, achievements, screenshots, trending mods, Steam Workshop), Updates (its updates and DLC), Saves & files (the file list with
-//! downloads) and, for admins, Admin (what the entry is, metadata matching, overrides, artwork).
+//! A game's page (pages/GameDetail.tsx): art, details, badges (earn locks, ROM checks), Send
+//! to PC and chat buttons, how to install it, then tabs: Overview (journal, achievements, play
+//! history, screenshots, trending mods, Steam Workshop), Updates (its updates and DLC, the
+//! developer's latest posts), Saves & files (save backups, the file list with downloads) and,
+//! for admins, Admin (what the entry is, metadata matching, overrides, artwork, Den Duty
+//! earners, deleting the game). The panels from their own TS components are in `gamepanels`.
 //!
 //! The desktop app's Install button (download, unpack, install, play) comes in Phase 3. Not
-//! here yet: sessions, trailers, store updates, saves, Send to PC,
-//! streaming, deleting a game.
+//! here yet: trailers, streaming.
 
 use dioxus::prelude::*;
 use lootden_client::{Client, encode_component, with_query};
@@ -13,6 +15,7 @@ use lootden_shared::{GameDetail as Game, GameSummary, KindReason, SetupKind, TOG
 
 use crate::components::{Badges, Cover, EmptyState, LoadError, format_bytes};
 use crate::layout::{is_admin, use_me};
+use crate::pages::gamepanels as gp;
 use crate::{Nav, Query, Route, Select};
 
 /// "v1.2 → v1.3", "v1.3" or "" for an update or DLC (UpdateActions.tsx `versionLabel`).
@@ -203,15 +206,23 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                         }
                     }
                     Badges { game: s.clone() }
+                    if me.user.is_some() && !is_addon {
+                        gp::EarnLockBanner { game_id: s.id.clone() }
+                    }
                     if s.platform == "pc" {
                         if let Some(app) = g.metadata.as_ref().and_then(|m| m.steam_app_id.clone()) {
                             crate::pages::extras::CompatBadges { steam_app_id: app }
                         }
                     }
+                    if s.platform != "pc" && s.platform != "android" && !is_addon {
+                        gp::RomBadge { game_id: s.id.clone(), admin }
+                    }
                     if me.user.is_some() && !is_addon {
                         div { class: "inline wrap mark-row",
                             crate::pages::shelves::ShelfButton { game_id: s.id.clone() }
                             crate::marks::MarkButtons { game_key: s.id.clone() }
+                            gp::SendToPcButton { game_id: s.id.clone(), title: s.title.clone(), size_bytes: s.size_bytes, platform: s.platform.clone() }
+                            crate::chat_buttons::ChatButtons { game_id: s.id.clone() }
                         }
                     }
                     if let Some(m) = &m {
@@ -267,8 +278,14 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                     } else {
                         p { class: "muted", "No updates or DLC for this game on the server." }
                     }
+                    if !is_addon {
+                        gp::UpdatesPanel { game_id: s.id.clone() }
+                    }
                 },
                 "files" => rsx! {
+                    if !is_addon {
+                        gp::SavesPanel { game: g.clone(), on_change }
+                    }
                     section { class: "panel",
                         h2 { {crate::t("Files")} }
                         table { class: "table",
@@ -296,6 +313,7 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                     }
                     AdminTools { game: g.clone(), on_change }
                     if !is_addon {
+                        gp::EarnersAdmin { game_id: s.id.clone() }
                         crate::pages::extras::ManualAdmin { game_id: s.id.clone() }
                     }
                 },
@@ -306,6 +324,7 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                             path: format!("/api/games/{}/achievements", encode_component(&s.id)),
                             journal_id: Some(s.id.clone()),
                         }
+                        gp::GameSessionsPanel { game_id: s.id.clone() }
                         crate::marks::TagsPanel { game_key: s.id.clone() }
                     }
                     if !is_addon {

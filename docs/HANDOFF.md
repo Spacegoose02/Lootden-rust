@@ -262,8 +262,23 @@ WebView (Dioxus mobile, wry), with `lootden-client`'s engine behind it, built in
   `LOOTDEN_ANDROID_KEYSTORE*` env vars, minify off so JNI names survive).
 - Checked: `cargo clippy -p lootden-android --target aarch64-linux-android -D warnings` and the
   settings tests; the APK is built by CI. Not run on a device yet.
-- Next: step 2 in ANDROID.md (installs to the ROMs folder and emulator launches through
-  `lootden_ui::local`).
+
+### Step 2 (2026-12-21): installs and emulator launches
+
+- Console games install, play and uninstall from the game page's panel (the desktop's
+  `LocalPanel`, answered by `src/worker.rs`). Details in ANDROID.md, "How step 2 works".
+- Tests: platform and emulator rules (13 unit tests), `tests/install.rs` against a real server
+  (a SNES ROM, a zipped PS1 cue/bin unpacked, a PC game refused, cancel).
+
+### Step 3 (2026-12-21): handheld settings, BIOS, RetroArch saves
+
+- Settings, This PC shows the app's own cards through a new `lootden-ui` hook
+  (`local::set_device_settings`); install folder, emulator per system, BIOS from the server,
+  Change server. RetroArch saves are restored before play and backed up after. Details in
+  ANDROID.md, "How step 3 works".
+- Tests: 25 unit tests, `tests/install.rs` and `tests/saves.rs` against a real server.
+- Next: step 4 (PS3 licences and packages, the presence heartbeat, Android games and On this
+  handheld), then step 5 (offline library, app updates from `/api/clients`, browser, PS2 player).
 
 ## Workstream: Bandit, the AI helper (branch `bandit`)
 
@@ -1130,6 +1145,33 @@ For the server routes the emulation and family workstreams merged into main:
   so a kid paused by a grown-up but with no limits can still play in the browser there; Rust
   blocks them, as every other launcher does. Worth a one-line TS bug fix.
 - PARITY: `/api/home` ticked (the "Updates available" row came with the update checks port).
+
+### Milestone 12 (2026-12-21): web UI for features whose server side was done
+
+An audit of the TS web app against the Rust UI found these missing; all now ported from TS
+`packages/web/src` (same classes, wording and API calls). Browser-checked on `--demo`: 46 pages
+screenshot with no page errors (`docs/phase-2/report.json`), new shots `web-settings-pcs`,
+`web-settings-denduty`, `web-settings-chat`.
+
+- **Settings, PCs / Den Duty / Chat** (`pages/admin_family.rs` `PcsSection`, `DenDutySection`;
+  `pages/admin_chat.rs` `ChatSection`), which used to show "isn't in the new app yet".
+- **Wishlist prices** (`pages/wishlist.rs` `WishPriceLine`, `PriceSettingsPanel`): IsThereAnyDeal
+  prices, lowest ever, alert price; admins' key and Check prices now.
+- **Game page** (`pages/gamepanels.rs`): ROM badge, play history, Send to PC, earn-lock banner and
+  Earned by (admin), saves panel (list, upload, download, delete; "save state" label), latest
+  store updates. Chat buttons (`chat_buttons.rs`) on the game page and the game night pick.
+  `pages/setup.rs` `RomDats`: DAT upload, remove, check all.
+- **Home** (`pages/nowplaying.rs`, `home.rs`): Playing now (countdown, +15 min, close, message),
+  next game night card, screenshots strip.
+- **Library, Stats** (`pages/playstats.rs`): play history charts (per day/week, weekday, hour,
+  genre, PC with energy, latest sessions; Everyone for admins).
+- **Updates page** (`pages/pcshare.rs`): Refresh from PC and DLC from PCs (admins).
+- Differences from TS: dates and money are formatted in English rather than the browser's locale
+  (the desktop renderer has no Intl); browser `confirm()`s are `ConfirmButton`s; the saves panel
+  has no desktop "Back up now"/"Restore" (TS desktop bridge); the backlog roulette has no chat
+  buttons (TS only has them in the Roulette modal, not ported yet).
+- Not tried by hand: the in-player save-state slot, Send to PC / PCs with a real PC, Den Duty and
+  Dendrop against real servers.
 
 To check on Underwood-51 (native desktop, needs the GPU):
 
