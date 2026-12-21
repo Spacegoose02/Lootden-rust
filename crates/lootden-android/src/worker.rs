@@ -210,7 +210,10 @@ impl Worker {
                 LocalCommand::RunSetup(id) | LocalCommand::Apply(id) => {
                     self.notice(Some(&id), "That's for PC games, on a PC's LootDen app.", true)
                 }
-                LocalCommand::StartWithWindows(_) | LocalCommand::CheckForUpdate | LocalCommand::RestartToUpdate => {}
+                LocalCommand::StartWithWindows(_)
+                | LocalCommand::CheckForUpdate
+                | LocalCommand::RestartToUpdate
+                | LocalCommand::SetHandheld(_) => {}
             }
         }
     }

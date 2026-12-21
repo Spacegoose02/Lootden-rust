@@ -123,7 +123,9 @@ fn main() {
     let window = dioxus_native::WindowAttributes::default()
         .with_title("LootDen")
         .with_inner_size(dioxus_native::LogicalSize::new(1280.0, 820.0))
-        .with_min_inner_size(dioxus_native::LogicalSize::new(720.0, 480.0));
+        .with_min_inner_size(dioxus_native::LogicalSize::new(720.0, 480.0))
+        // Handheld mode: full screen on the main display, like a console's home screen.
+        .with_fullscreen(handheld().then_some(winit::window::Fullscreen::Borderless(None)));
     mark("launch");
     dioxus_native::launch_cfg(App, vec![], vec![Box::new(window)]);
 }
@@ -434,4 +436,19 @@ fn spatial_key(key: NavKey) -> bool {
     };
     request(cmd);
     true
+}
+
+/// Handheld mode (Settings, You, This PC): full screen with the UI's touch-size controls.
+pub(crate) fn handheld() -> bool {
+    settings_json()["handheld"].as_bool().unwrap_or(false)
+}
+
+/// Turns handheld mode on or off for the next start; on also turns on the big controls.
+pub(crate) fn set_handheld(on: bool) {
+    let mut v = settings_json();
+    v["handheld"] = on.into();
+    write_settings(&v);
+    if on {
+        save_pref("gm-touch", "on");
+    }
 }

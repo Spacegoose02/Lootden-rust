@@ -283,6 +283,17 @@ impl Worker {
             }
             LocalCommand::CheckForUpdate => self.check_update(true).await,
             LocalCommand::RestartToUpdate => self.restart_to_update(),
+            LocalCommand::SetHandheld(on) => {
+                if self.lock().running.is_some() {
+                    return self.notice(None, "Close the game first, then switch handheld mode.", true);
+                }
+                crate::set_handheld(on);
+                // The window is made full screen (or not) when it opens: start again.
+                if let Ok(me) = std::env::current_exe() {
+                    let _ = std::process::Command::new(me).arg(&self.server).spawn();
+                    std::process::exit(0);
+                }
+            }
             LocalCommand::OpenFolder(id) => match self.find(&id) {
                 Some(g) => open_folder(g.installed_dir.as_deref().map(Path::new).unwrap_or(&g.dir)),
                 None => self.notice(Some(&id), "It isn't installed on this PC", true),
@@ -301,6 +312,7 @@ impl Worker {
             version: env!("CARGO_PKG_VERSION").into(),
             installed: setup::running_installed(&names),
             start_with_windows: setup::starts_with_windows(&names),
+            handheld: crate::handheld(),
             update,
             update_note: note,
         }));

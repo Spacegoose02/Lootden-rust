@@ -233,6 +233,15 @@ drop-down's list isn't reachable with the d-pad yet (A opens it; the list's opti
 buttons, so the d-pad can reach them once it's open, but B doesn't close it). Not yet tried
 with the real controller.
 
+### Step 4c (2026-12-21): handheld mode
+
+Settings, You, This PC has a Handheld mode switch (the TS app's): the app restarts full screen
+on the main display (borderless, winit `Fullscreen::Borderless`), and turning it on also turns
+on the big touch-size controls (`gm-touch`). Kept as `"handheld"` in `desktop.json`. Checked:
+with it on, the window opens at 0,0–3440,1440 on Underwood-51. Not ported: starting in handheld
+mode by itself on a ROG Ally or Steam Deck (TS detects them), the splash and attract mode at
+login.
+
 ## Workstream: Android app (branch `android-*`, plan in [ANDROID.md](ANDROID.md))
 
 The TS Kotlin app is ported as `crates/lootden-android`: the shared Dioxus UI in Android's
