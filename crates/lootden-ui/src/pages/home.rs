@@ -3,7 +3,8 @@
 //! with a controller, and the rest of the server's rows. Above them, who's playing now and the
 //! next game night (pages/nowplaying.rs); below, the newest shots from the family wall.
 //!
-//! Not here yet: store games (Steam, Xbox...), news, videos, the release calendar and the
+//! Store games (Steam, Xbox...) join Continue playing and have rows of their own
+//! (pages/storegames.rs). Not here yet: news, videos, the release calendar and the
 //! play time card.
 
 use dioxus::prelude::*;
@@ -69,6 +70,7 @@ pub fn Home() -> Element {
     let look = use_context::<Appearance>();
     let poster = look.poster.read().clone();
     let nav = use_context::<Nav>();
+    let store = crate::pages::storegames::use_store_games();
 
     let data: HomeData = match &*data.read() {
         None => {
@@ -121,6 +123,7 @@ pub fn Home() -> Element {
 
     let resume = data.resume.clone().filter(|_| poster != "off");
     rsx! {
+        crate::pages::playtime::PlayTimeCard { compact: true }
         crate::pages::nowplaying::NowPlayingStrip {}
         crate::pages::nowplaying::NextGameNight {}
         if let Some(r) = resume {
@@ -128,16 +131,7 @@ pub fn Home() -> Element {
         } else if !data.featured.is_empty() && poster != "off" {
             Featured { featured: data.featured.clone(), poster: poster.clone() }
         }
-        if let Some(c) = continued {
-            section { class: "row",
-                h2 { {crate::t("Continue playing")} }
-                div { class: "row-track",
-                    for g in c.games.iter().take(20) {
-                        GameCard { key: "{g.summary.id}", game: g.summary.clone() }
-                    }
-                }
-            }
-        }
+        crate::pages::storegames::ContinueRow { games: continued.as_ref().map(|c| c.games.clone()).unwrap_or_default(), store }
         if let Some(i) = installed {
             section { class: "row row-installed",
                 div { class: "row-head",
@@ -151,6 +145,7 @@ pub fn Home() -> Element {
                 }
             }
         }
+        crate::pages::storegames::XboxRow { store }
         if let Some(t) = together {
             section { class: "row",
                 div { class: "row-head",
@@ -166,6 +161,7 @@ pub fn Home() -> Element {
             }
         }
         crate::pages::shelves::HomeShelves {}
+        crate::pages::storegames::StoreRecentRow { store, continued: continued.map(|c| c.games).unwrap_or_default() }
         for s in [recent, top, controller].into_iter().flatten().chain(rest) {
             GameRow { key: "{s.id}", title: s.title.clone(), games: games(&s), note: note(&s.id) }
         }

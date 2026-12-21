@@ -1,7 +1,7 @@
 //! Panels on a game's page that come from their own TS components: the ROM check badge
 //! (RomChecks.tsx), play history (Achievements.tsx `GameSessionsPanel`), Send to PC
-//! (SendToPc.tsx), earn locks (EarnLock.tsx), saves (SavesPanel.tsx) and the developer's
-//! latest updates (UpdatesPanel.tsx).
+//! (SendToPc.tsx), earn locks (EarnLock.tsx), saves (SavesPanel.tsx), the developer's
+//! latest updates (UpdatesPanel.tsx) and PS3 licences (Licences.tsx).
 
 use dioxus::prelude::*;
 use lootden_client::{Client, encode_component};
@@ -799,6 +799,129 @@ pub fn UpdatesPanel(game_id: String) -> Element {
             if items.len() > 3 {
                 button { class: "ghost small", onclick: move |_| all.toggle(),
                     if *all.read() { "Show fewer" } else { "Show all {items.len()}" }
+                }
+            }
+        }
+    }
+}
+
+/// A PS3 game's licence files (.rap), from Licences.tsx `LicencesPanel`. Admins upload them
+/// once; every PC's RPCS3 and every handheld's ARMSX3 gets them when the game is installed, so
+/// PSN games start without copying keys.
+#[component]
+pub fn LicencesPanel(game_id: String, is_admin: bool) -> Element {
+    let client = use_context::<Client>();
+    let loader = client.clone();
+    let mut reload = use_signal(|| 0u32);
+    let gid = game_id.clone();
+    let list = use_resource(use_reactive!(|gid| {
+        let client = loader.clone();
+        let _ = reload();
+        async move {
+            client
+                .send_as::<Vec<lootden_shared::licences::GameLicence>>("GET", &game_path(&gid, "/licences"), None)
+                .await
+                .unwrap_or_default()
+        }
+    }));
+    let mut busy = use_signal(|| false);
+    let mut error = use_signal(String::new);
+    let upload = {
+        let client = client.clone();
+        let gid = game_id.clone();
+        move |e: FormEvent| {
+            let client = client.clone();
+            let gid = gid.clone();
+            let files = e.files();
+            spawn(async move {
+                busy.set(true);
+                error.set(String::new());
+                for f in files {
+                    let name = f.name();
+                    let Ok(bytes) = f.read_bytes().await else { continue };
+                    let path = game_path(&gid, &format!("/licences/{}", encode_component(&name)));
+                    if let Err(e) = client
+                        .send_bytes::<Value>("PUT", &path, bytes.to_vec(), "application/octet-stream")
+                        .await
+                    {
+                        error.set(e.message());
+                        break;
+                    }
+                }
+                busy.set(false);
+                reload += 1;
+            });
+        }
+    };
+    let remove = use_callback({
+        let client = client.clone();
+        let gid = game_id.clone();
+        move |name: String| {
+            let client = client.clone();
+            let path = game_path(&gid, &format!("/licences/{}", encode_component(&name)));
+            spawn(async move {
+                busy.set(true);
+                error.set(String::new());
+                if let Err(e) = client.send_json("DELETE", &path, None).await {
+                    error.set(e.message());
+                }
+                busy.set(false);
+                reload += 1;
+            });
+        }
+    });
+    let Some(licences) = list.read().clone() else {
+        return rsx! {};
+    };
+    if licences.is_empty() && !is_admin {
+        return rsx! {};
+    }
+    let b = *busy.read();
+    rsx! {
+        section { class: "panel",
+            h2 { "Licences" }
+            p { class: "muted small",
+                if is_admin {
+                    "PSN games need their .rap licence to start. Upload it here once: it goes into RPCS3 on every PC and into ARMSX3 on every handheld when the game is installed or played. Name it after the content id it unlocks (UP0001-BLUS30001_00-….rap); a game that's one .pkg works it out from the package."
+                } else {
+                    "This game's licence goes to your emulator by itself when you install or play it."
+                }
+            }
+            if is_admin {
+                div { class: "inline",
+                    label { class: "button primary", aria_disabled: b,
+                        "Upload .rap files"
+                        input { r#type: "file", accept: ".rap", multiple: true, hidden: true, disabled: b, onchange: upload }
+                    }
+                }
+            }
+            if !error.read().is_empty() {
+                p { class: "error", "{error}" }
+            }
+            if !licences.is_empty() {
+                table { class: "table",
+                    tbody {
+                        for l in licences {
+                            tr { key: "{l.name}",
+                                td { "{l.content_id}" }
+                                td { class: "muted small", "Added {local_time(&l.uploaded_at, DATE_ONLY)}" }
+                                if is_admin {
+                                    td { class: "actions",
+                                        ConfirmButton {
+                                            label: "Delete",
+                                            class: "danger",
+                                            disabled: b,
+                                            question: "Delete the licence {l.name}?",
+                                            onconfirm: {
+                                                let name = l.name.clone();
+                                                move |_| remove.call(name.clone())
+                                            },
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

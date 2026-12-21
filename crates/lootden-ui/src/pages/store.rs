@@ -3,9 +3,10 @@
 //! journal, favourite/hide, tags and fields, achievements (Steam, Xbox), save backups, and the
 //! Steam Workshop.
 //!
+//! For ATS and ETS2 the truck mods and the household's mod list sit at the bottom (pages/truck.rs).
+//!
 //! The web has no view of what's installed on this PC (the desktop app's launcher scan), so
-//! Play here always hands over to the store. Not here yet: local screenshots (the desktop
-//! app's), and the truck mod list and load order.
+//! Play here always hands over to the store. Not here: local screenshots, the desktop app's.
 
 use dioxus::prelude::*;
 use lootden_client::{Client, encode_component, with_query};
@@ -218,14 +219,15 @@ pub fn StoreGame(addon: String, id: String, query: Query) -> Element {
             if steam_app && !kid {
                 WorkshopPanel { base: format!("/api/store-games/steam/{}/workshop", encode_component(&id)), on_steam: true, admin }
             }
+            if let Some(tg) = (steam_app && !kid).then(|| crate::pages::truck::truck_game_for(Some(id.as_str()), "")).flatten() {
+                crate::pages::truck::TruckModsPanel { game: tg }
+                crate::pages::truck::TruckModListPanel { game: tg }
+            }
             if me.user.is_some()
                 && !kid
                 && lootden_shared::stardewmods::is_stardew(if addon == "steam" { Some(id.as_str()) } else { None }, Some(&name))
             {
                 crate::pages::stardew::StardewModsPanel { admin }
-            }
-            if let Some(tg) = (steam_app && !kid).then(|| crate::pages::truck::truck_game_for(Some(id.as_str()), "")).flatten() {
-                crate::pages::truck::TruckModsPanel { game: tg }
             }
         }
     }

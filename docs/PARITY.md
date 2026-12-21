@@ -12,7 +12,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 
 - [x] Scans and watches a games folder, one folder or archive per game.
 - [x] Pulls covers, descriptions, genres, age ratings and controller support from IGDB, RAWG, Steam, PCGamingWiki and SteamGridDB, and for console games ScreenScra...
-- [~] Installers and disc images: Inno Setup installers (most GOG games) are installed on the server while a download is imported.
+- [x] Installers and disc images: Inno Setup installers (most GOG games) are installed on the server while a download is imported. _(Rust: `downloads/tidy.rs` with innoextract and 7-Zip; the Docker image ships both, as TS. Installing a disc image with the app is the desktop thread's.)_
 - [~] Updates and DLC are kept on their own page and applied over an installed game with a backup, so they can be undone. _(Rust: client side in `engine::updates`, `lootden apply/undo-update`; no page yet.)_
 - [x] Time to beat from HowLongToBeat, with IGDB's times as the fallback. _(server)_
 - [x] ProtonDB and Steam Deck badges on Steam games' pages.
@@ -23,7 +23,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 
 ### Web UI
 
-- [~] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), Profile, Updates, Downloads, Emulation, Requests, Wishlist, Game night, Family wall, Library Shelves, Family, Backlog and Stats tabs, Discover (with its Free games tab), the release calendar, News and videos, admins' alerts bell, store game pages (with journal, achievements, saves, Workshop, artwork), emulator and BIOS setup, in-browser play, Get the app, real URLs and keyboard/controller navigation, in the Rust web build. Not yet: the truck mod list and load order (they show "isn't in the new app yet"), favourites/hidden/tags, bulk edit, store games, the More menu's width fitting._
+- [x] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), Profile, Updates, Downloads, Emulation, Requests, Wishlist, Game night, Family wall, Library Shelves, Family, Backlog and Stats tabs, Discover (with its Free games tab), the release calendar, News and videos, admins' alerts bell, store game pages (with journal, achievements, saves, Workshop, artwork), emulator and BIOS setup, in-browser play, Get the app, real URLs and keyboard/controller navigation, in the Rust web build. Also Download Manager, held for review, store games in Library and Home, the truck mod list, the More menu's width fitting and every Settings section. The truck load order is the desktop app's._
 - [x] (Rust web UI: `preview.rs`; server `/api/games/:id/preview`; the native desktop renderer has no video.) Video previews and attract mode: resting on a game in the library plays its trailer muted (from Steam, IGDB or RAWG), and its page shows the trailer.
 - [x] Other languages (`crates/lootden-ui/src/i18n/`; strings of features not ported yet, like the in-game menu and attract mode, go through `t()` when they land): menus and the main pages in Spanish, French, German or Portuguese, picked per device under Settings, Appearance (the default follows the dev...
 - [x] (Rust: `pwa.rs`.) Install it as an app: on a phone or PC, Add to Home Screen or Install app in the browser menu.
@@ -56,14 +56,14 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 ### Emulation
 
-- [~] Emulation: console games in their own section. (Server: systems, emulators, BIOS uploads, in-browser play pages, PS2 via TabStationToo, PS3 licences, linked arcade races; the UI comes in Phase 2.)
+- [~] Emulation: console games in their own section. (Server and web done: Emulation, Emulators and BIOS with ROM check DATs, in-browser play, PS3 licences on game pages. Left: the connected-controller panel on Emulators and BIOS (browser gamepad API); arcade races are the desktop app's.)
 - [x] (Rust: server, the game page's ROM badge and the DAT panel under Emulators and BIOS.) ROM checks: upload No-Intro and Redump DATs under Emulation, Emulators and BIOS, and each console game gets a "Verified dump" badge when its files match a kn...
 - [~] (Server done: `runner=state:browser` backups kept apart; the game page's saves panel lists them as "save state". The in-player slot isn't tried by hand yet.) Save states follow you: in the browser player, Save State and Load State use a slot on your profile, so a state saved on the laptop loads on the TV.
 - [~] (Server done: list, admin-added recomps, GitHub release cache; installing them is the desktop client's.) Recomps: native PC versions of console games (Zelda 64: Recompiled, Star Fox 64: Recompiled).
 
 ### Family, kids and PCs
 
-- [~] Profiles: local accounts, OIDC or forward-auth sign-in, kid profiles that only see kid-safe games, per-profile play time, backlog and journal. (Local accounts, OIDC, forward-auth, kid filtering and per-device play time done; backlog and journal not yet.)
+- [x] Profiles: local accounts, OIDC or forward-auth sign-in, kid profiles that only see kid-safe games, per-profile play time, backlog and journal. (Rust: all of it; backlog and journal on the web too.)
 - [x] Two-step sign-in: an authenticator app (with recovery codes) or passkeys under Profile. (Server side done, passkeys included and compatible with keys the TS server stored; the sign-in page has the passkey button; Profile has the two-step section.)
 - [~] Playing now: Home shows who is playing what, on which PC, for how long and with how much play time left, including Steam, Epic, GOG and other launchers' game... (Server and web done: Home's Playing now strip. The desktop app side is the desktop thread's.)
 - [~] Send to PC: on a game's page, pick a PC in the house and its app downloads and installs the game by itself, or when that PC next comes on. (Server and web done: the game page's Send to PC button. The desktop app side is the desktop thread's.)
@@ -76,7 +76,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 - [~] (Server done: backups per player, pruning, save paths with PCGamingWiki suggestions; the backing up is the desktop client's.) Save backups to the server when a game closes, restored on another PC.
 - [~] (Server done: Ludusavi manifest lookups and store-game backups.) Save backups for other stores' games: the app finds Steam, GOG, Epic, Rockstar and other games' saves through Ludusavi's list of save locations, backs them u...
-- [~] Game achievements from Steam, Xbox (OpenXBL) and RetroAchievements (for emulated games) on each game's page, with rarity, a profile summary and a family "Ach... (server side done)
+- [x] Game achievements from Steam, Xbox (OpenXBL) and RetroAchievements (for emulated games) on each game's page, with rarity, a profile summary and a family "Ach... (Rust: server, game pages, Profile summary and the Family board.)
 - [x] (Rust: server, the game page's play history and Library, Stats charts.) Play history: every session per game (when, which PC, how long), and charts of play time per day, weekday, hour, genre and PC on Library, Stats.
 
 ### Other stores and streaming
@@ -88,7 +88,7 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 ### Wishlist, downloads and backups
 
 - [x] Wishlist prices: with a free IsThereAnyDeal key, each wishlist game shows its cheapest shop right now and its lowest price ever, and LootDen alerts you (bell... _(Rust server: `integrations/prices.rs`, checked 2 minutes after start and twice a day; Wishlist shows prices and admins' price settings.)_
-- [~] Optional download tools for admins: Prowlarr search, qBittorrent, Transmission, Deluge and SABnzbd, a download manager for direct file-host links, import cle...
+- [x] Optional download tools for admins: Prowlarr search, qBittorrent, Transmission, Deluge and SABnzbd, a download manager for direct file-host links, import cle... _(Rust: server and web: Prowlarr search, clients, SABnzbd, the Download Manager tab, held for review, Settings, Scanning & alerts and Wanted & rules.)_
 - [x] Export and backup: download your library as a spreadsheet (CSV) or JSON from Profile; daily database backups (kept for as many days as you choose), download,...
 
 ### Bandit (AI helper)
@@ -98,9 +98,9 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 ### Chat, smart home and alerts
 
 - [x] Den Duty link (the family chore tracker): Den Duty time-outs can lock games (or only Roblox), games can wait until today's chores are done, game time bought ... (Server and web done: Settings, Den Duty, the lock banner and Earned by on game pages.)
-- [~] Family chat (Dendrop): Share to chat and "Who wants to play?" on game pages, requests with Approve and Decline buttons, kids' more-time asks answered with +1... (server side done; web: Settings, Chat, Share to chat and "Who wants to play?" on game pages and the game night pick. Not yet checked end to end against a Dendrop server.)
-- [~] Home Assistant: sensors over MQTT (with discovery) for who's playing what, games, PCs online and downloads, plus controls: a "games allowed" switch and a +30... _(Rust server: `integrations/homeassistant.rs`, `mqtt.rs` (mqtt:// and mqtts://), `power.rs`; play sessions get their energy; no page yet.)_
-- [~] Discord: a channel webhook gets new games, game nights (with a reminder an hour before), rare achievements and finished games. _(Rust server: `integrations/discord.rs`; new games, new game nights, finished games and achievements are posted. Game night reminders wait for the house watch.)_
+- [x] Family chat (Dendrop): Share to chat and "Who wants to play?" on game pages, requests with Approve and Decline buttons, kids' more-time asks answered with +1... (Rust: server and web: Settings, Chat, Share to chat and "Who wants to play?" on game pages and the game night pick, kids' more-time asks from the play time card. The in-game overlay chat is the desktop app's. Not yet tried against a real Dendrop server.)
+- [x] Home Assistant: sensors over MQTT (with discovery) for who's playing what, games, PCs online and downloads, plus controls: a "games allowed" switch and a +30... _(Rust server: `integrations/homeassistant.rs`, `mqtt.rs` (mqtt:// and mqtts://), `power.rs`; play sessions get their energy; Settings, Home Assistant on the web.)_
+- [x] Discord: a channel webhook gets new games, game nights (with a reminder an hour before), rare achievements and finished games. _(Rust server: `integrations/discord.rs`; new games, new game nights, finished games and achievements are posted. Game night reminders go out an hour before from the house watch; Settings, Discord on the web.)_
 - [x] More alerts: a game installed on a PC, a kid reaching today's play time while playing, game night starting within the hour, and a save backup that failed.
 
 ## Server API routes (from packages/server/src/routes)

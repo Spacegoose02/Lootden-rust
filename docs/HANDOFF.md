@@ -1276,6 +1276,45 @@ screenshot with no page errors (`docs/phase-2/report.json`), new shots `web-sett
 - Not tried by hand: the in-player save-state slot, Send to PC / PCs with a real PC, Den Duty and
   Dendrop against real servers.
 
+### Milestone 13 (2026-12-21): the last web pages, and the Docker image's tools
+
+A second audit of PARITY.md against both apps found the remaining web/server gaps were all web
+pages on finished server routes, plus the Docker image. Ported from TS `packages/web/src`:
+
+- **Settings**: Home Assistant, Discord, Steam & wishlist (`pages/admin_integrations.rs`), Roblox
+  (`admin_roblox.rs`), News feeds and video rows (`admin_content.rs`), Wanted & rules and
+  Scanning & alerts (`settings.rs`), play limits and the family time zone card
+  (`admin_playtime.rs`), the Profiles row's Play time / Browser / TinyAuth / Merge editors
+  (`admin_profiles.rs`), and Services' "Other services" (itch.io, NexusMods, HowLongToBeat).
+  No Settings section shows "isn't in the new app yet" now.
+- **Downloads**: the Download Manager tab (`pages/linkdownloads.rs`, `/api/direct*`) and Held for
+  review (`/api/scans`).
+- **Top bar**: the "More ▾" menu keeps as many links as fit (web: ResizeObserver through
+  js_sys, falling back to window resize; native shows every link as before).
+- **Library and Home**: store games (`pages/storegames.rs`: Library filter "Library", grouped
+  copies, Xbox remote play links; Home's Continue mixes store games, "Play on your Xbox",
+  "Recently played on your other stores").
+- **Truck mod list** (`pages/truck.rs` `TruckModListPanel`): list, filters, paste from a
+  spreadsheet, Workshop link checks, edit, retire, remove. The load order stays the desktop's.
+- **Profile**: holo card and LootDen badges, game achievements summary, play time card (also on
+  Home and Requests; kids ask for more time), push notifications (`pages/push.rs`), Game
+  libraries (`pages/libraries.rs`, `/api/addons*`), the raccoon builder. **Family**: the
+  achievements board. **Game page**: PS3 licences.
+- **Docker image**: now `debian:bookworm-slim` (user 65532 as before) with the official static
+  7-Zip (RAR checked at build), innoextract, and TabStationToo at `/emulators/ps2`
+  (`LOOTDEN_PS2_EMULATOR_DIR`), as the TS image. Before this the image had no 7-Zip, so imports
+  in Docker couldn't unpack archives. Keep `TABSTATIONTOO_COMMIT` in step with the TS
+  `emulators/tabstationtoo.env`.
+- Left on PARITY for web/server: the connected-controller panel on Emulators and BIOS (browser
+  gamepad API). Everything else open is the desktop or Android app's.
+- Browser-checked on `--demo`: 53 pages screenshot with no page errors (`docs/phase-2/report.json`,
+  new shots for the Settings sections and `web-downloads-links`); the More menu at 820 px. Fixed
+  there: the bar slid sideways when More was clicked (`.topbar .nav { overflow: clip }` in
+  spike.css; styles.css's `overflow: hidden` still lets the page scroll it).
+- Not tried by hand: push notifications, store
+  sign-ins, Download Manager with real links, Roblox, Home Assistant and Discord against real
+  services.
+
 To check on Underwood-51 (native desktop, needs the GPU):
 
 1. `cargo run -p lootden-desktop --release -- http://localhost:8099` against `--demo`: Home

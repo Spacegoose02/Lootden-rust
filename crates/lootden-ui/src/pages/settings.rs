@@ -1,9 +1,12 @@
 //! Settings (pages/Settings.tsx): this person's choices on this device ("You"), and for admins
-//! the server's, in tabs of a few sections each. Ported: Appearance (themes), Controller &
-//! handheld (touch mode), Library (games folder, metadata, profiles), Downloads (Prowlarr,
-//! torrent client, SABnzbd, importing), Sign-in & services (public address, SSO, metadata keys,
-//! source priority), Backups, PCs and Den Duty (pages/admin_family.rs) and Chat
-//! (pages/admin_chat.rs). The other sections need server routes from later phases.
+//! the server's, in tabs of a few sections each. Here: Appearance (themes), Controller &
+//! handheld (touch mode), Library (games folder, metadata, profiles with play time), Downloads
+//! (Prowlarr, torrent client, SABnzbd, importing), Wanted & rules, Scanning & alerts, Sign-in &
+//! services (public address, SSO, metadata keys, source priority) and Backups. Elsewhere: Steam,
+//! Home Assistant and Discord (pages/admin_integrations.rs), Roblox (pages/admin_roblox.rs),
+//! News & apps (pages/admin_content.rs), play limits and the family card
+//! (pages/admin_playtime.rs), PCs and Den Duty (pages/admin_family.rs), Chat
+//! (pages/admin_chat.rs), Release sources (pages/sources.rs) and Bandit (bandit.rs).
 
 use dioxus::prelude::*;
 use lootden_client::{Client, encode_component};
@@ -274,12 +277,13 @@ pub fn Settings(section: String) -> Element {
                         "services" => rsx! { ServicesSection { say } },
                         "backups" => rsx! { BackupsSection { say } },
                         "sources" => rsx! { crate::pages::sources::SourcesSection { say } },
-                        "content" => rsx! {
-                            section { class: "panel",
-                                p { class: "muted small", "News feeds and video rows are edited in the TypeScript app for now; they come here in a later phase." }
-                            }
-                            crate::pages::apps::AdminApps { say }
-                        },
+                        "content" => rsx! { crate::pages::admin_content::ContentSection { say } },
+                        "steam" => rsx! { crate::pages::admin_integrations::SteamSection { say } },
+                        "roblox" => rsx! { crate::pages::admin_roblox::RobloxSection { say } },
+                        "wanted" => rsx! { WantedSection { say } },
+                        "safety" => rsx! { SafetySection { say } },
+                        "homeassistant" => rsx! { crate::pages::admin_integrations::HomeAssistantSection { say } },
+                        "discord" => rsx! { crate::pages::admin_integrations::DiscordSection { say } },
                         "helper" => rsx! { crate::bandit::HelperSection { say } },
                         "pcs" => rsx! { crate::pages::admin_family::PcsSection { say } },
                         "denduty" => rsx! { crate::pages::admin_family::DenDutySection { say } },
@@ -305,6 +309,9 @@ pub fn ConfirmButton(
     question: String,
     #[props(default)] class: String,
     #[props(default)] disabled: bool,
+    /// Hover text on the button.
+    #[props(default)]
+    title: String,
     onconfirm: EventHandler<()>,
 ) -> Element {
     let mut asking = use_signal(|| false);
@@ -325,7 +332,7 @@ pub fn ConfirmButton(
         };
     }
     rsx! {
-        button { class: "{class}", disabled, onclick: move |_| asking.set(true), "{label}" }
+        button { class: "{class}", title: (!title.is_empty()).then_some(title), disabled, onclick: move |_| asking.set(true), "{label}" }
     }
 }
 
@@ -527,6 +534,28 @@ fn LibrarySection(say: Say) -> Element {
             }
         }
         Profiles { say }
+        crate::pages::admin_playtime::FamilySettingsCard { say }
+    }
+}
+
+/// The TinyAuth button's hover text.
+fn sso_title(u: &User) -> String {
+    match &u.sso {
+        Some(s) if s.username.is_some() => format!(
+            "Linked to TinyAuth account {}",
+            s.username.as_deref().unwrap_or_default()
+        ),
+        Some(s) if s.oidc => "Linked to a TinyAuth sign-in".into(),
+        _ => "Link to a TinyAuth account".into(),
+    }
+}
+
+/// A tick on the TinyAuth button when the profile is linked.
+fn sso_tick(u: &User) -> &'static str {
+    if u.sso.as_ref().is_some_and(|s| s.username.is_some() || s.oidc) {
+        " ✓"
+    } else {
+        ""
     }
 }
 
@@ -534,8 +563,9 @@ fn avatar_url(seed: &str) -> String {
     format!("/api/avatars/{}.svg", encode_component(seed))
 }
 
-/// Who can sign in (Settings.tsx `Profiles`): kid profiles, roles, two-step reset, adding and
-/// deleting profiles. Play time limits, browser rules, TinyAuth links and merging come later.
+/// Who can sign in (Settings.tsx `Profiles`): kid profiles, roles, play time limits
+/// (pages/admin_playtime.rs), browser rules, TinyAuth links and merging (pages/admin_profiles.rs),
+/// two-step reset, adding and deleting profiles.
 #[component]
 fn Profiles(say: Say) -> Element {
     let client = use_context::<Client>();
@@ -559,6 +589,9 @@ fn Profiles(say: Say) -> Element {
     let mut username = use_signal(String::new);
     let mut password = use_signal(String::new);
     let mut kid = use_signal(|| false);
+    // Which editor is open under which profile: "limits", "browser", "sso" or "merge".
+    let mut open = use_signal(|| None::<(i64, &'static str)>);
+    let all = users.read().clone().unwrap_or_default();
     let update = {
         let client = client.clone();
         move |id: i64, patch: Value, done: &'static str| {
@@ -588,7 +621,7 @@ fn Profiles(say: Say) -> Element {
     rsx! {
         Card { title: "Profiles", description: "Who can sign in. Kid profiles only see games marked family friendly.",
             ul { class: "list users",
-                for u in users.read().clone().unwrap_or_default() {
+                for u in all.clone() {
                     li { key: "{u.id}",
                         span { class: "inline",
                             img { src: client.url(&avatar_url(&u.avatar)), alt: "", width: 32, height: 32, class: "avatar" }
@@ -616,9 +649,50 @@ fn Profiles(say: Say) -> Element {
                                     move |v: String| update(u.id, json!({ "role": v }), "Saved")
                                 },
                             }
+                            button {
+                                class: "ghost small",
+                                aria_expanded: *open.read() == Some((u.id, "limits")),
+                                title: "Daily play time, bedtime and bonus time",
+                                onclick: move |_| {
+                                    let was = *open.peek() == Some((u.id, "limits"));
+                                    open.set(if was { None } else { Some((u.id, "limits")) });
+                                },
+                                "Play time"
+                            }
+                            button {
+                                class: "ghost small",
+                                aria_expanded: *open.read() == Some((u.id, "browser")),
+                                title: "What they can open in the app's web browser",
+                                onclick: move |_| {
+                                    let was = *open.peek() == Some((u.id, "browser"));
+                                    open.set(if was { None } else { Some((u.id, "browser")) });
+                                },
+                                "Browser"
+                            }
+                            button {
+                                class: "ghost small",
+                                aria_expanded: *open.read() == Some((u.id, "sso")),
+                                title: sso_title(&u),
+                                onclick: move |_| {
+                                    let was = *open.peek() == Some((u.id, "sso"));
+                                    open.set(if was { None } else { Some((u.id, "sso")) });
+                                },
+                                "TinyAuth{sso_tick(&u)}"
+                            }
+                            button {
+                                class: "ghost small",
+                                aria_expanded: *open.read() == Some((u.id, "merge")),
+                                title: "Same person twice? Move another profile's play time, installs and settings into this one",
+                                onclick: move |_| {
+                                    let was = *open.peek() == Some((u.id, "merge"));
+                                    open.set(if was { None } else { Some((u.id, "merge")) });
+                                },
+                                "Merge"
+                            }
                             ConfirmButton {
                                 label: "Reset 2-step",
                                 class: "ghost small",
+                                title: "For someone who lost their phone or passkey: clears their authenticator app and passkeys so their password works alone",
                                 question: "Turn off two-step sign-in for {u.username}?",
                                 onconfirm: {
                                     let client = client.clone();
@@ -634,6 +708,29 @@ fn Profiles(say: Say) -> Element {
                                     move |_| act(client.clone(), say, busy, "Deleted".into(), Some(again), async move |c| c.send_json("DELETE", &format!("/api/users/{}", u.id), None).await)
                                 },
                             }
+                        }
+                        match *open.read() {
+                            Some((id, "limits")) if id == u.id => rsx! {
+                                crate::pages::admin_playtime::PlayLimitsEditor { user_id: u.id, name: u.display_name.clone(), say }
+                            },
+                            Some((id, "browser")) if id == u.id => rsx! {
+                                crate::pages::admin_profiles::BrowserRules { user_id: u.id, name: u.display_name.clone(), say }
+                            },
+                            Some((id, "sso")) if id == u.id => rsx! {
+                                crate::pages::admin_profiles::SsoEditor { user: u.clone(), say, done: move |_| again.call(()) }
+                            },
+                            Some((id, "merge")) if id == u.id => rsx! {
+                                crate::pages::admin_profiles::MergeEditor {
+                                    keep: u.clone(),
+                                    users: all.clone(),
+                                    say,
+                                    done: move |_| {
+                                        open.set(None);
+                                        again.call(());
+                                    },
+                                }
+                            },
+                            _ => rsx! {},
                         }
                     }
                 }
@@ -719,9 +816,19 @@ const CLIENTS: &[(&str, &str)] = &[
     ("deluge", "Deluge"),
 ];
 
+/// What to do once the connectors are saved.
+#[derive(Clone)]
+enum Then {
+    /// Say this.
+    Say(String),
+    /// Test the named connector ("prowlarr is reachable").
+    Test(String),
+    /// Call this check (a POST answering `{message}`) and say its message.
+    Check(&'static str),
+}
+
 /// The connectors settings, loaded once and saved whole (SettingsUi.tsx `useConnectors`).
-/// Saves the connectors and says a message, or tests the named one after saving.
-type SaveConnectors = Callback<(String, Option<String>)>;
+type SaveConnectors = Callback<Then>;
 
 fn use_connectors(say: Say) -> (Signal<Option<Value>>, Signal<bool>, SaveConnectors) {
     let client = use_context::<Client>();
@@ -738,8 +845,8 @@ fn use_connectors(say: Say) -> (Signal<Option<Value>>, Signal<bool>, SaveConnect
             });
         }
     });
-    // Saves the whole set, then says `done`, or tests a connector after saving.
-    let save = use_callback(move |(done, test): (String, Option<String>)| {
+    // Saves the whole set, then says a message, tests a connector or runs a check.
+    let save = use_callback(move |then: Then| {
         let client = client.clone();
         let Some(body) = c.peek().clone() else { return };
         spawn(async move {
@@ -747,18 +854,20 @@ fn use_connectors(say: Say) -> (Signal<Option<Value>>, Signal<bool>, SaveConnect
             match client.send_json("PUT", "/api/connectors", Some(&body)).await {
                 Ok(v) => {
                     c.set(Some(v));
-                    match test {
-                        Some(name) => match client
+                    let said = match then {
+                        Then::Say(done) => Ok(done),
+                        Then::Test(name) => client
                             .send_json("POST", &format!("/api/connectors/{name}/test"), None)
                             .await
-                        {
-                            Ok(r) => say.call((
-                                format!("{} is reachable", r["message"].as_str().unwrap_or(&name)),
-                                false,
-                            )),
-                            Err(e) => say.call((e.message(), true)),
-                        },
-                        None => say.call((done, false)),
+                            .map(|r| format!("{} is reachable", r["message"].as_str().unwrap_or(&name))),
+                        Then::Check(path) => client
+                            .send_json("POST", path, None)
+                            .await
+                            .map(|r| r["message"].as_str().unwrap_or_default().to_string()),
+                    };
+                    match said {
+                        Ok(m) => say.call((m, false)),
+                        Err(e) => say.call((e.message(), true)),
                     }
                 }
                 Err(e) => say.call((e.message(), true)),
@@ -838,7 +947,7 @@ fn DownloadsSection(say: Say) -> Element {
             .collect();
         set("import.pathMappings", Value::Array(maps));
         mapping.set(None);
-        save.call(("Import settings saved".into(), None));
+        save.call(Then::Say("Import settings saved".into()));
     };
     let hint = match tcs {
         "deluge" => "Deluge's web UI, usually port 8112",
@@ -856,7 +965,7 @@ fn DownloadsSection(say: Say) -> Element {
             title: "Prowlarr",
             description: "Searches your indexers. Add indexers, and FlareSolverr for sites behind Cloudflare, in Prowlarr itself.",
             status: configured(s_at(&v, "prowlarr.url")),
-            actions: rsx! { button { disabled: b, onclick: move |_| save.call((String::new(), Some("prowlarr".into()))), "Save and test" } },
+            actions: rsx! { button { disabled: b, onclick: move |_| save.call(Then::Test("prowlarr".into())), "Save and test" } },
             div { class: "field-grid",
                 Field { label: "Address", JsonInput { data: c, path: "prowlarr.url", placeholder: "http://tower:9696" } }
                 Field { label: "API key", JsonInput { data: c, path: "prowlarr.apiKey", secret: true } }
@@ -866,7 +975,7 @@ fn DownloadsSection(say: Say) -> Element {
             title: "Torrent client",
             description: "LootDen fetches the torrent from Prowlarr itself and hands the client the magnet or .torrent file, then checks the client really added it.",
             status: configured(s_at(&v, field("url"))),
-            actions: rsx! { button { disabled: b, onclick: move |_| save.call((String::new(), Some(tcs.into()))), "Save and test" } },
+            actions: rsx! { button { disabled: b, onclick: move |_| save.call(Then::Test(tcs.into())), "Save and test" } },
             div { class: "segmented", role: "tablist", aria_label: "Torrent client",
                 for (k , name) in CLIENTS.iter().copied() {
                     button {
@@ -897,7 +1006,7 @@ fn DownloadsSection(say: Say) -> Element {
             title: "SABnzbd",
             description: "Usenet downloads.",
             status: configured(s_at(&v, "sabnzbd.url")),
-            actions: rsx! { button { disabled: b, onclick: move |_| save.call((String::new(), Some("sabnzbd".into()))), "Save and test" } },
+            actions: rsx! { button { disabled: b, onclick: move |_| save.call(Then::Test("sabnzbd".into())), "Save and test" } },
             div { class: "field-grid",
                 Field { label: "Address", JsonInput { data: c, path: "sabnzbd.url", placeholder: "http://tower:8085" } }
                 Field { label: "API key", JsonInput { data: c, path: "sabnzbd.apiKey", secret: true } }
@@ -958,6 +1067,322 @@ fn DownloadsSection(say: Say) -> Element {
                     oninput: move |e| mapping.set(Some(e.value())),
                 }
             }
+        }
+    }
+}
+
+// ---- Wanted & rules ---------------------------------------------------------------------
+
+/// A word list as it's typed: "GOG, DRM-Free".
+fn list_text(v: &Value) -> String {
+    v.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The words in a typed list, split on commas or new lines.
+fn unlist(s: &str) -> Vec<String> {
+    s.split([',', '\n'])
+        .map(str::trim)
+        .filter(|x| !x.is_empty())
+        .map(String::from)
+        .collect()
+}
+
+/// A number box read the way JS `Number()` reads it: blank is 0, anything else not a number
+/// is NaN, which JSON sends as null.
+fn num(s: &str) -> Value {
+    let t = s.trim();
+    if t.is_empty() {
+        return json!(0);
+    }
+    if let Ok(n) = t.parse::<i64>() {
+        return json!(n);
+    }
+    t.parse::<f64>()
+        .ok()
+        .filter(|f| f.is_finite())
+        .map_or(Value::Null, Value::from)
+}
+
+/// A number as a number box shows it.
+fn num_text(v: &Value) -> String {
+    if v.is_number() { v.to_string() } else { String::new() }
+}
+
+/// Settings, Wanted & rules: auto-search of the wishlist, and the rules every search follows.
+#[component]
+fn WantedSection(say: Say) -> Element {
+    let client = use_context::<Client>();
+    let (mut c, busy, save) = use_connectors(say);
+    let mut text = use_signal(std::collections::BTreeMap::<&'static str, String>::new);
+    let Some(v) = c.read().clone() else {
+        return rsx! { p { class: "muted", "Loading…" } };
+    };
+    let b = *busy.read();
+    let mut set = move |path: &str, value: Value| {
+        if let Some(v) = c.write().as_mut() {
+            put(v, path, value);
+        }
+    };
+    let flag = |k: &str| b_at(&v, &format!("wanted.{k}")).unwrap_or(false);
+    let list_field = |k: &'static str, placeholder: &'static str| {
+        let value = text.read().get(k).cloned().unwrap_or_else(|| list_text(&v["rules"][k]));
+        rsx! {
+            input {
+                placeholder,
+                value: "{value}",
+                oninput: move |e| {
+                    let typed = e.value();
+                    set(&format!("rules.{k}"), json!(unlist(&typed)));
+                    text.write().insert(k, typed);
+                },
+            }
+        }
+    };
+    let number = |k: &'static str, min: i64, max: Option<i64>| {
+        let value = num_text(&v["rules"][k]);
+        rsx! {
+            input {
+                r#type: "number",
+                min,
+                max: max.map(|m| m.to_string()),
+                value: "{value}",
+                oninput: move |e| set(&format!("rules.{k}"), num(&e.value())),
+            }
+        }
+    };
+    let run_now = move |_| {
+        let client = client.clone();
+        spawn(async move {
+            match client.send_json("POST", "/api/wanted/run", None).await {
+                Ok(_) => say.call(("Searching due games now".into(), false)),
+                Err(e) => say.call((e.message(), true)),
+            }
+        });
+    };
+    let no_prowlarr = s_at(&v, "prowlarr.url").is_empty();
+    rsx! {
+        Card {
+            title: "Wanted list",
+            description: "Wishlist games you don't own yet are searched through Prowlarr. The best release your rules allow shows on the Wishlist page.",
+            status: no_prowlarr.then(|| rsx! { Pill { tone: "warn", "Prowlarr not set up" } }),
+            actions: rsx! {
+                button { class: "ghost", disabled: b, onclick: run_now, "Search now" }
+                button { class: "primary", disabled: b, onclick: move |_| save.call(Then::Say("Wanted settings saved".into())), "Save" }
+            },
+            Toggle {
+                checked: flag("autoSearch"),
+                onchange: move |x| set("wanted.autoSearch", json!(x)),
+                label: "Search automatically",
+                hint: "Monitored games are searched on a schedule, one at a time.",
+            }
+            Toggle {
+                checked: flag("autoGrab"),
+                disabled: !flag("autoSearch"),
+                onchange: move |x| set("wanted.autoGrab", json!(x)),
+                label: "Send the best match to the download client",
+                hint: "Off: you get an alert and press Grab yourself.",
+            }
+            Toggle {
+                checked: flag("onlyReleased"),
+                onchange: move |x| set("wanted.onlyReleased", json!(x)),
+                label: "Only search games that are out",
+            }
+            div { class: "field-grid",
+                Field { label: "Search each game every (hours)",
+                    input {
+                        r#type: "number",
+                        min: 1,
+                        max: 168,
+                        value: "{num_text(&v[\"wanted\"][\"intervalHours\"])}",
+                        oninput: move |e| set("wanted.intervalHours", num(&e.value())),
+                    }
+                }
+            }
+        }
+        Card {
+            title: "Release rules",
+            description: "Applied to every search, by hand or automatic. Comma separated; whole words, any case.",
+            actions: rsx! {
+                button { class: "primary", disabled: b, onclick: move |_| save.call(Then::Say("Rules saved".into())), "Save" }
+            },
+            div { class: "field-grid",
+                Field { label: "Must contain", hint: "Every word here must be in the name", {list_field("mustContain", "e.g. GOG")} }
+                Field { label: "Must not contain", {list_field("mustNotContain", "")} }
+                Field { label: "Preferred words", hint: "Earlier words rank higher", {list_field("preferred", "e.g. GOG, DRM-Free")} }
+                Field { label: "Blocked indexers", {list_field("blockedIndexers", "")} }
+                Field { label: "Smallest size (MB)", hint: "0 for no limit", {number("minSizeMb", 0, None)} }
+                Field { label: "Largest size (MB)", hint: "0 for no limit", {number("maxSizeMb", 0, None)} }
+                Field { label: "Fewest seeders (torrents)", {number("minSeeders", 0, None)} }
+                Field { label: "Prefer",
+                    Select {
+                        value: s_at(&v, "rules.preferProtocol"),
+                        options: opts([("any", "Either"), ("torrent", "Torrents"), ("usenet", "Usenet")]),
+                        onchange: move |x| set("rules.preferProtocol", Value::String(x)),
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---- Scanning & alerts ------------------------------------------------------------------
+
+/// The alerts that can be switched on: setting, label, hint (Settings.tsx `ALERT_KINDS`).
+const ALERT_KINDS: [(&str, &str, &str); 13] = [
+    (
+        "released",
+        "A wishlist game comes out",
+        "Once per game, when its release date passes",
+    ),
+    (
+        "found",
+        "A wanted game is found",
+        "The search found a release your rules allow",
+    ),
+    ("grabbed", "A download starts", "Sent to the torrent or usenet client"),
+    ("imported", "A game joins the library", "After importing and scanning"),
+    (
+        "updates",
+        "A game has an update",
+        "This copy is behind GOG, itch.io or Steam",
+    ),
+    ("flagged", "The virus scan flags something", "Held for review"),
+    (
+        "sources",
+        "A wishlist game shows up in a release source",
+        "From the sources under Release sources",
+    ),
+    (
+        "requests",
+        "Someone asks for a game",
+        "Approve or decline it under Requests",
+    ),
+    (
+        "deals",
+        "A wishlist game is on sale",
+        "Prices from IsThereAnyDeal, set up on the Wishlist page",
+    ),
+    (
+        "installed",
+        "A game is installed on a PC",
+        "Which game, which PC and who",
+    ),
+    (
+        "timeLimit",
+        "A kid reaches today's play time",
+        "While they're playing, once a day",
+    ),
+    (
+        "gameNight",
+        "Game night starts in an hour",
+        "Players get a reminder on their phones too",
+    ),
+    (
+        "saveFailed",
+        "A save backup fails",
+        "The desktop app couldn't back up a game's saves",
+    ),
+];
+
+/// Settings, Scanning & alerts: the virus scan on import, and which alerts are sent where.
+#[component]
+fn SafetySection(say: Say) -> Element {
+    let (mut c, busy, save) = use_connectors(say);
+    let Some(v) = c.read().clone() else {
+        return rsx! { p { class: "muted", "Loading…" } };
+    };
+    let b = *busy.read();
+    let mut set = move |path: &str, value: Value| {
+        if let Some(v) = c.write().as_mut() {
+            put(v, path, value);
+        }
+    };
+    let clamav = s_at(&v, "scan.clamav");
+    let scan_off = clamav == "off" && s_at(&v, "scan.virusTotalKey").is_empty();
+    let no_apprise = s_at(&v, "notify.appriseUrl").is_empty();
+    let scan_pill = if scan_off {
+        rsx! { Pill { tone: "muted", "Off" } }
+    } else {
+        rsx! { Pill { tone: "good", "On" } }
+    };
+    rsx! {
+        Card {
+            title: "Virus scan on import",
+            description: "Every finished download is scanned before it joins the library.",
+            status: scan_pill,
+            actions: rsx! {
+                Link { class: "button ghost", to: Route::Downloads { query: crate::Query::default() }, "Held items" }
+                button { disabled: b, onclick: move |_| save.call(Then::Check("/api/scans/test")), "Save and test" }
+            },
+            div { class: "field-grid",
+                Field { label: "ClamAV",
+                    Select {
+                        value: clamav.clone(),
+                        options: opts([("off", "Off"), ("clamd", "ClamAV container (clamd)"), ("clamscan", "clamscan in this container")]),
+                        onchange: move |x| set("scan.clamav", Value::String(x)),
+                    }
+                }
+                if clamav == "clamd" {
+                    Field { label: "ClamAV host", JsonInput { data: c, path: "scan.clamdHost" } }
+                    Field { label: "Port",
+                        input {
+                            r#type: "number",
+                            value: "{num_text(&v[\"scan\"][\"clamdPort\"])}",
+                            oninput: move |e| set("scan.clamdPort", num(&e.value())),
+                        }
+                    }
+                }
+                Field {
+                    label: "VirusTotal API key (optional)",
+                    hint: "Looks up the main programs by hash; nothing is uploaded. Free keys allow 4 lookups a minute.",
+                    JsonInput { data: c, path: "scan.virusTotalKey", secret: true }
+                }
+            }
+            if clamav == "clamd" {
+                p { class: "muted small", "Mount the games folder into the ClamAV container at the same path as here, so ClamAV can read the files." }
+            }
+            Toggle {
+                checked: b_at(&v, "scan.hold").unwrap_or(false),
+                onchange: move |x| set("scan.hold", json!(x)),
+                label: "Hold flagged games for review",
+                hint: "They wait in .held/ until you release or delete them on the Downloads page.",
+            }
+        }
+        Card {
+            title: "Alerts",
+            description: "Shown under the bell at the top, and sent through Apprise to Discord, Telegram, ntfy, email and the rest.",
+            actions: rsx! {
+                button { class: "ghost", disabled: b || no_apprise, onclick: move |_| save.call(Then::Check("/api/alerts/test")), "Send a test" }
+                button { class: "primary", disabled: b, onclick: move |_| save.call(Then::Say("Alert settings saved".into())), "Save" }
+            },
+            div { class: "field-grid",
+                Field { label: "Apprise address", hint: "An Apprise API server; add /notify/<key> to use a saved config",
+                    JsonInput { data: c, path: "notify.appriseUrl", placeholder: "http://tower:8000" }
+                }
+                Field { label: "Targets (without a saved config)", hint: "Apprise URLs, comma separated",
+                    JsonInput { data: c, path: "notify.appriseTargets", placeholder: "discord://id/token, ntfys://topic" }
+                }
+                Field { label: "Chat webhook", hint: "A Dendrop or Discord webhook address, for sharing Surprise us picks to the family chat",
+                    JsonInput { data: c, path: "notify.chatWebhook", placeholder: "https://chat.example.com/api/hooks/3/…" }
+                }
+            }
+            div { class: "toggle-list",
+                for (k , label , hint) in ALERT_KINDS {
+                    Toggle {
+                        key: "{k}",
+                        checked: b_at(&v, &format!("notify.{k}")).unwrap_or(false),
+                        onchange: move |x| set(&format!("notify.{k}"), json!(x)),
+                        label,
+                        hint,
+                    }
+                }
+            }
+            p { class: "muted small", "Failed downloads always alert." }
         }
     }
 }
@@ -1053,7 +1478,7 @@ fn path_vec(v: &Value, list: &str) -> Vec<Value> {
 }
 
 /// Sign-in & services: public address, single sign-on, metadata keys and source priority
-/// (AdminIntegrations.tsx). itch.io, NexusMods and HowLongToBeat come with their features.
+/// (AdminIntegrations.tsx), then itch.io, NexusMods and HowLongToBeat (`OtherServices`).
 #[component]
 fn ServicesSection(say: Say) -> Element {
     let client = use_context::<Client>();
@@ -1275,6 +1700,58 @@ fn ServicesSection(say: Say) -> Element {
                 }
             }
         }
+        OtherServices { say }
+    }
+}
+
+/// Settings, Sign-in & services, "Other services": itch.io and NexusMods keys, and
+/// HowLongToBeat (Settings.tsx `ServicesSection`). They live in the connectors settings.
+#[component]
+fn OtherServices(say: Say) -> Element {
+    let (mut c, busy, save) = use_connectors(say);
+    let Some(v) = c.read().clone() else {
+        return rsx! {};
+    };
+    let b = *busy.read();
+    let no_nexus = s_at(&v, "nexus.apiKey").is_empty();
+    rsx! {
+        Card {
+            title: "Other services",
+            actions: rsx! {
+                button { disabled: b || no_nexus, onclick: move |_| save.call(Then::Check("/api/mods/test")), "Save and test NexusMods" }
+                button { class: "primary", disabled: b, onclick: move |_| save.call(Then::Say("Saved".into())), "Save" }
+            },
+            div { class: "field-grid",
+                label { class: "field",
+                    span { class: "field-label", "itch.io API key" }
+                    JsonInput { data: c, path: "itch.apiKey", secret: true }
+                    small { class: "muted",
+                        "Adds free itch.io games from Discover straight into the library, and checks them for updates. "
+                        a { href: "https://itch.io/user/settings/api-keys", target: "_blank", rel: "noreferrer", "Get a key" }
+                    }
+                }
+                label { class: "field",
+                    span { class: "field-label", "NexusMods API key" }
+                    JsonInput { data: c, path: "nexus.apiKey", secret: true }
+                    small { class: "muted",
+                        "Shows a Trending mods row on each PC game's page, under the game details. Save and test NexusMods checks the key. "
+                        a { href: "https://next.nexusmods.com/settings/api-keys", target: "_blank", rel: "noreferrer", "Get a key" }
+                    }
+                }
+            }
+            div { class: "toggle-list",
+                Toggle {
+                    checked: b_at(&v, "hltb.enabled") != Some(false),
+                    onchange: move |x| {
+                        if let Some(v) = c.write().as_mut() {
+                            put(v, "hltb.enabled", json!(x));
+                        }
+                    },
+                    label: "Time to beat from HowLongToBeat",
+                    hint: "Main story, extras and completionist hours on game pages. HowLongToBeat has no official API, so when it can't be reached IGDB's times show instead (with IGDB keys).",
+                }
+            }
+        }
     }
 }
 
@@ -1480,6 +1957,19 @@ mod tests {
         assert_eq!(b_at(&v, "import.tidy.extract"), Some(true));
         put(&mut v, "prowlarr.apiKey", json!("k"));
         assert_eq!(v["prowlarr"], json!({ "url": "http://x", "apiKey": "k" }));
+    }
+
+    #[test]
+    fn rule_words_and_numbers() {
+        assert_eq!(list_text(&json!(["GOG", "DRM-Free"])), "GOG, DRM-Free");
+        assert_eq!(list_text(&Value::Null), "");
+        assert_eq!(unlist(" GOG,, DRM-Free\nrepack "), ["GOG", "DRM-Free", "repack"]);
+        assert_eq!(num(""), json!(0));
+        assert_eq!(num("12"), json!(12));
+        assert_eq!(num("1.5"), json!(1.5));
+        assert_eq!(num("x"), Value::Null);
+        assert_eq!(num_text(&json!(24)), "24");
+        assert_eq!(num_text(&Value::Null), "");
     }
 
     #[test]

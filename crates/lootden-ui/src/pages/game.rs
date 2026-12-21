@@ -1,12 +1,13 @@
 //! A game's page (pages/GameDetail.tsx): art, details, badges (earn locks, ROM checks), Send
 //! to PC and chat buttons, how to install it, then tabs: Overview (journal, achievements, play
 //! history, screenshots, trending mods, Steam Workshop), Updates (its updates and DLC, the
-//! developer's latest posts), Saves & files (save backups, the file list with downloads) and,
+//! developer's latest posts), Saves & files (save backups, PS3 licences, the file list with
+//! downloads) and,
 //! for admins, Admin (what the entry is, metadata matching, overrides, artwork, Den Duty
 //! earners, deleting the game). The panels from their own TS components are in `gamepanels`.
 //!
-//! The desktop app's Install button (download, unpack, install, play) comes in Phase 3. Not
-//! here yet: trailers, streaming.
+//! The desktop app's Install button (download, unpack, install, play) comes in Phase 3.
+//! Trailers are in `preview`; streaming is desktop-only and not on this page.
 
 use dioxus::prelude::*;
 use lootden_client::{Client, encode_component, with_query};
@@ -286,6 +287,9 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                     if !is_addon {
                         gp::SavesPanel { game: g.clone(), on_change }
                     }
+                    if s.platform == "ps3" && !is_addon {
+                        gp::LicencesPanel { game_id: s.id.clone(), is_admin: admin }
+                    }
                     section { class: "panel",
                         h2 { {crate::t("Files")} }
                         table { class: "table",
@@ -360,6 +364,7 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                             .flatten()
                         {
                             crate::pages::truck::TruckModsPanel { game: tg }
+                            crate::pages::truck::TruckModListPanel { game: tg }
                         }
                     }
                 },
