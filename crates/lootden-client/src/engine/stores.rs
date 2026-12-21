@@ -2,7 +2,8 @@
 //! gog, folders, windows): Steam's library folders, the Epic Games Launcher's manifests, GOG
 //! Galaxy's registry entries, Heroic's lists on Linux, and folders someone picked. The desktop app
 //! lists them beside LootDen's own games and starts them through the store's launcher link.
-//! Not ported yet: EA, Ubisoft, Xbox, Amazon, Battle.net, Rockstar and Riot.
+//! Also the EA app, Ubisoft Connect and the Xbox app. Not ported yet: Amazon, Battle.net,
+//! Rockstar and Riot.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -554,6 +555,292 @@ pub fn reg_query(key: &str, recursive: bool) -> BTreeMap<String, BTreeMap<String
     }
 }
 
+// ---- Ubisoft Connect ----------------------------------------------------------------------
+
+/// Proper names for Ubisoft Connect's games, from Windows' installed programs ("Uplay Install
+/// <game id>" keys).
+pub fn ubisoft_names(keys: &BTreeMap<String, BTreeMap<String, String>>) -> BTreeMap<String, String> {
+    let re = regex::Regex::new(r"(?i)\\Uplay Install (\d+)$").expect("regex");
+    keys.iter()
+        .filter_map(|(k, v)| Some((re.captures(k)?[1].to_string(), v.get("DisplayName")?.trim().to_string())))
+        .collect()
+}
+
+/// Games Ubisoft Connect installed, from its registry keys (Installs\<game id>\InstallDir).
+pub fn ubisoft_from_registry(
+    keys: &BTreeMap<String, BTreeMap<String, String>>,
+    names: &BTreeMap<String, String>,
+) -> Vec<LocalStoreGame> {
+    let re = regex::Regex::new(r"(?i)\\Installs\\(\d+)$").expect("regex");
+    keys.iter()
+        .filter_map(|(k, v)| {
+            let id = re.captures(k)?[1].to_string();
+            let dir = v.get("InstallDir")?.trim_end_matches(['\\', '/']).to_string();
+            Some(LocalStoreGame {
+                addon: "ubisoft".into(),
+                store: Some("Ubisoft Connect".into()),
+                title: names.get(&id).cloned().unwrap_or_else(|| base_name(&dir)),
+                launch_url: Some(format!("uplay://launch/{id}/0")),
+                external_id: id,
+                install_dir: dir,
+            })
+        })
+        .collect()
+}
+
+fn ubisoft_scan() -> Vec<LocalStoreGame> {
+    if !cfg!(windows) {
+        return Vec::new();
+    }
+    ubisoft_from_registry(
+        &reg_query(r"HKLM\SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs", true),
+        &ubisoft_names(&reg_query(
+            r"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+            true,
+        )),
+    )
+}
+
+// ---- Xbox app ----------------------------------------------------------------------------
+
+/// The game folders the Xbox app uses on a drive, from its .GamingRoot file: "RGBX", two 32-bit
+/// numbers, then the folder names in UTF-16, each ending in a zero.
+pub fn gaming_root_folders(data: &[u8]) -> Vec<String> {
+    if data.len() < 8 || &data[..4] != b"RGBX" {
+        return Vec::new();
+    }
+    let units: Vec<u16> = data[8..]
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes(*c))
+        .collect();
+    String::from_utf16_lossy(&units)
+        .split('\0')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty() && !s.chars().any(|c| (c as u32) < 0x20))
+        .collect()
+}
+
+fn xml_unescape(s: &str) -> String {
+    s.replace("&amp;", "&").replace("&apos;", "'").replace("&quot;", "\"")
+}
+
+/// A game installed by the Xbox app, from its MicrosoftGame.config.
+pub fn xbox_from_config(xml: &str, dir: &Path) -> Option<LocalStoreGame> {
+    let title_id = regex::Regex::new(r"<TitleId>\s*([0-9A-Fa-f]{1,8})\s*</TitleId>").expect("regex");
+    let hex = title_id.captures(xml)?[1].to_string();
+    let name = regex::Regex::new(r#"DefaultDisplayName="([^"]+)""#)
+        .expect("regex")
+        .captures(xml)
+        .or_else(|| {
+            regex::Regex::new(r#"<Identity[^>]*Name="([^"]+)""#)
+                .expect("regex")
+                .captures(xml)
+        })
+        .map(|c| c[1].to_string())
+        .unwrap_or_else(|| base_name(&dir.to_string_lossy()));
+    let store_id = regex::Regex::new(r"<StoreId>\s*([A-Z0-9]{12})\s*</StoreId>")
+        .expect("regex")
+        .captures(xml)
+        .map(|c| c[1].to_string());
+    Some(LocalStoreGame {
+        addon: "xbox".into(),
+        store: Some("Xbox".into()),
+        // Xbox Live gives the title id in decimal.
+        external_id: u64::from_str_radix(&hex, 16).ok()?.to_string(),
+        title: xml_unescape(&name),
+        install_dir: dir.to_string_lossy().into_owned(),
+        launch_url: store_id.map(|s| format!("msxbox://game/?productId={s}")),
+    })
+}
+
+fn xbox_game(dir: &Path) -> Option<LocalStoreGame> {
+    [
+        dir.join("Content").join("MicrosoftGame.config"),
+        dir.join("MicrosoftGame.config"),
+    ]
+    .iter()
+    .find_map(|c| xbox_from_config(&std::fs::read_to_string(c).ok()?, dir))
+}
+
+fn xbox_scan() -> Vec<LocalStoreGame> {
+    if !cfg!(windows) {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    for drive in super::drives::list_drives() {
+        let root = PathBuf::from(&drive.path);
+        let mut folders = std::fs::read(root.join(".GamingRoot"))
+            .map(|d| gaming_root_folders(&d))
+            .unwrap_or_default();
+        if folders.is_empty() {
+            folders.push("XboxGames".into());
+        }
+        for folder in folders {
+            for e in std::fs::read_dir(root.join(folder)).into_iter().flatten().flatten() {
+                if let Some(g) = xbox_game(&e.path()) {
+                    out.push(g);
+                }
+            }
+        }
+    }
+    out
+}
+
+// ---- EA app -----------------------------------------------------------------------------
+
+fn html_decode(s: &str) -> String {
+    let num = regex::Regex::new(r"&#(\d+);").expect("regex");
+    let s = num.replace_all(s, |c: &regex::Captures| {
+        c[1].parse::<u32>()
+            .ok()
+            .and_then(char::from_u32)
+            .map(String::from)
+            .unwrap_or_default()
+    });
+    s.replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+        .trim()
+        .to_string()
+}
+
+/// The link that starts (or installs) a game in the EA app, which still answers Origin's links.
+pub fn ea_launch_url(offer: &str) -> String {
+    format!(
+        "origin2://game/launch?offerIds={}&autoDownload=1",
+        crate::encode_component(offer)
+    )
+}
+
+/// A game from the EA app's __Installer\installerdata.xml: its offer id and name.
+pub fn ea_from_installer_data(xml: &str, dir: &Path) -> Option<LocalStoreGame> {
+    let ids: Vec<String> = regex::Regex::new(r"(?i)<contentID>\s*([^<]+?)\s*</contentID>")
+        .expect("regex")
+        .captures_iter(xml)
+        .map(|c| html_decode(&c[1]))
+        .collect();
+    let ofr = regex::Regex::new(r"^[A-Za-z]+\.OFR\.").expect("regex");
+    let offer = ids.iter().find(|i| ofr.is_match(i)).or(ids.first())?.clone();
+    let titles: Vec<(String, String)> = regex::Regex::new(r"(?i)<gameTitle\b([^>]*)>([^<]*)</gameTitle>")
+        .expect("regex")
+        .captures_iter(xml)
+        .map(|c| {
+            let locale = regex::Regex::new(r#"(?i)locale="([^"]*)""#)
+                .expect("regex")
+                .captures(&c[1])
+                .map(|l| l[1].to_string())
+                .unwrap_or_default();
+            (locale, html_decode(&c[2]))
+        })
+        .collect();
+    let us = regex::Regex::new(r"(?i)^en[_-]US$").expect("regex");
+    let older = regex::Regex::new(r"(?i)<title>([^<]+)</title>")
+        .expect("regex")
+        .captures(xml)
+        .map(|c| html_decode(&c[1]));
+    let title = titles
+        .iter()
+        .find(|(l, t)| us.is_match(l) && !t.is_empty())
+        .or_else(|| titles.iter().find(|(_, t)| !t.is_empty()))
+        .map(|(_, t)| t.clone())
+        .or(older)
+        .unwrap_or_else(|| base_name(&dir.to_string_lossy()));
+    Some(LocalStoreGame {
+        addon: "ea".into(),
+        store: Some("EA app".into()),
+        title: title.replace(['™', '®', '©'], "").trim().to_string(),
+        install_dir: dir.to_string_lossy().into_owned(),
+        launch_url: Some(ea_launch_url(&offer)),
+        external_id: offer,
+    })
+}
+
+/// Folders EA games are installed in, from Windows' installed programs (they uninstall through
+/// the EA app's EAInstaller, or Origin).
+pub fn ea_install_dirs(keys: &BTreeMap<String, BTreeMap<String, String>>) -> Vec<String> {
+    let by = regex::Regex::new(r"(?i)EAInstaller|\\Origin\\|Origin\.exe").expect("regex");
+    keys.values()
+        .filter_map(|v| {
+            let how = format!(
+                "{} {}",
+                v.get("UninstallString").map(String::as_str).unwrap_or(""),
+                v.get("QuietUninstallString").map(String::as_str).unwrap_or("")
+            );
+            let loc = v.get("InstallLocation")?;
+            by.is_match(&how)
+                .then(|| loc.trim_matches('"').trim_end_matches(['\\', '/']).to_string())
+        })
+        .collect()
+}
+
+/// Install folders set in the EA app (user.downloadinplacedir in its user_*.ini files).
+pub fn ea_library_dirs(ini: &str) -> Vec<String> {
+    regex::Regex::new(r"(?im)^\s*user\.downloadinplacedir\s*=\s*(.+?)\s*$")
+        .expect("regex")
+        .captures_iter(ini)
+        .map(|c| c[1].trim_end_matches(['\\', '/']).to_string())
+        .collect()
+}
+
+fn ea_game(dir: &Path) -> Option<LocalStoreGame> {
+    let xml = std::fs::read_to_string(dir.join("__Installer").join("installerdata.xml")).ok()?;
+    ea_from_installer_data(&xml, dir)
+}
+
+fn ea_scan() -> Vec<LocalStoreGame> {
+    if !cfg!(windows) {
+        return Vec::new();
+    }
+    let mut dirs: BTreeMap<String, PathBuf> = BTreeMap::new();
+    for key in [
+        r"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall",
+        r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+    ] {
+        for d in ea_install_dirs(&reg_query(key, true)) {
+            dirs.insert(d.to_lowercase(), PathBuf::from(d));
+        }
+    }
+    let program_files = std::env::var_os("ProgramFiles")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"C:\Program Files"));
+    let mut roots = vec![program_files.join("EA Games")];
+    let local = std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home().join("AppData").join("Local"));
+    for e in std::fs::read_dir(local.join("Electronic Arts").join("EA Desktop"))
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        let n = e.file_name().to_string_lossy().to_lowercase();
+        if n.starts_with("user_") && n.ends_with(".ini") {
+            roots.extend(
+                ea_library_dirs(&std::fs::read_to_string(e.path()).unwrap_or_default())
+                    .into_iter()
+                    .map(PathBuf::from),
+            );
+        }
+    }
+    for root in roots {
+        for e in std::fs::read_dir(&root).into_iter().flatten().flatten() {
+            if e.path().is_dir() {
+                dirs.insert(e.path().to_string_lossy().to_lowercase(), e.path());
+            }
+        }
+    }
+    let mut found: BTreeMap<String, LocalStoreGame> = BTreeMap::new();
+    for d in dirs.values() {
+        if let Some(g) = ea_game(d) {
+            found.entry(g.external_id.clone()).or_insert(g);
+        }
+    }
+    found.into_values().collect()
+}
+
 // ---- Picked folders --------------------------------------------------------------------------
 
 fn gog_game(dir: &Path) -> Option<LocalStoreGame> {
@@ -632,7 +919,11 @@ pub fn scan_folder(dir: &Path) -> Vec<LocalStoreGame> {
         if is_steamapps(&d) {
             continue;
         }
-        if let Some(g) = gog_game(&d).or_else(|| epic_game(&d)) {
+        if let Some(g) = gog_game(&d)
+            .or_else(|| epic_game(&d))
+            .or_else(|| xbox_game(&d))
+            .or_else(|| ea_game(&d))
+        {
             out.push(g);
         }
     }
@@ -652,6 +943,15 @@ pub fn scan_store_games(folders: &[PathBuf], disabled: &[String]) -> Vec<LocalSt
     }
     if !off("epic") {
         all.extend(epic_scan());
+    }
+    if !off("xbox") {
+        all.extend(xbox_scan());
+    }
+    if !off("ubisoft") {
+        all.extend(ubisoft_scan());
+    }
+    if !off("ea") {
+        all.extend(ea_scan());
     }
     for f in folders {
         all.extend(scan_folder(f));
@@ -752,5 +1052,55 @@ mod tests {
         assert!(is_store_launch_url("HEROIC://launch?x"));
         assert!(!is_store_launch_url("file:///C:/evil.exe"));
         assert!(!is_store_launch_url("https://example.com"));
+    }
+
+    #[test]
+    fn reads_ubisoft_xbox_and_ea() {
+        let mut keys: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+        keys.insert(
+            r"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Ubisoft\Launcher\Installs\5595".into(),
+            [("InstallDir".to_string(), r"C:\Games\FarCry6\".to_string())].into(),
+        );
+        let mut names: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
+        names.insert(
+            r"HKEY_LOCAL_MACHINE\SOFTWARE\x\Uplay Install 5595".into(),
+            [("DisplayName".to_string(), "Far Cry 6".to_string())].into(),
+        );
+        let u = ubisoft_from_registry(&keys, &ubisoft_names(&names));
+        assert_eq!(u[0].title, "Far Cry 6");
+        assert_eq!(u[0].install_dir, r"C:\Games\FarCry6");
+        assert_eq!(u[0].launch_url.as_deref(), Some("uplay://launch/5595/0"));
+
+        let mut root = b"RGBX".to_vec();
+        root.extend([1, 0, 0, 0, 2, 0, 0, 0]);
+        for c in "XboxGames\0Other\0".encode_utf16() {
+            root.extend(c.to_le_bytes());
+        }
+        assert_eq!(gaming_root_folders(&root), ["XboxGames", "Other"]);
+        let x = xbox_from_config(
+            r#"<Game><Identity Name="Studio.Game"/><TitleId>4E3B1A2C</TitleId><StoreId>9NBLGGH4R315</StoreId><ShellVisuals DefaultDisplayName="Halo &amp; Co"/></Game>"#,
+            Path::new(r"C:\XboxGames\Halo"),
+        )
+        .unwrap();
+        assert_eq!(x.external_id, u64::from_str_radix("4E3B1A2C", 16).unwrap().to_string());
+        assert_eq!(x.title, "Halo & Co");
+        assert_eq!(x.launch_url.as_deref(), Some("msxbox://game/?productId=9NBLGGH4R315"));
+
+        let e = ea_from_installer_data(
+            r#"<DiPManifest><contentIDs><contentID>71171</contentID><contentID>Origin.OFR.50.0002694</contentID></contentIDs><gameTitles><gameTitle locale="de_DE">Spiel</gameTitle><gameTitle locale="en_US">Battlefield&#8482; 2042</gameTitle></gameTitles></DiPManifest>"#,
+            Path::new(r"C:\Program Files\EA Games\BF2042"),
+        )
+        .unwrap();
+        assert_eq!(e.external_id, "Origin.OFR.50.0002694");
+        assert_eq!(e.title, "Battlefield 2042");
+        assert!(
+            e.launch_url
+                .unwrap()
+                .starts_with("origin2://game/launch?offerIds=Origin.OFR.50.0002694")
+        );
+        assert_eq!(
+            ea_library_dirs("user.downloadinplacedir=D:\\EA Games\\\nother=1"),
+            [r"D:\EA Games"]
+        );
     }
 }
