@@ -1,0 +1,20 @@
+[package]
+name = "lootden-android"
+description = "The LootDen Android app: the shared Dioxus UI in Android's WebView, with lootden-client's engine for installs and play."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+lootden-client.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+lootden-ui.workspace = true
+dioxus = { workspace = true, features = ["mobile", "launch"] }
+jni = "0.21"
+ndk-context = "0.1"
+tokio = { workspace = true }
