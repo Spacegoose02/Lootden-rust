@@ -235,7 +235,8 @@ impl Worker {
                 | LocalCommand::SetRunner { .. }
                 | LocalCommand::GetProton
                 | LocalCommand::LaunchStore(_)
-                | LocalCommand::ScanStores => {}
+                | LocalCommand::ScanStores
+                | LocalCommand::SyncStardewMods => {}
             }
         }
     }

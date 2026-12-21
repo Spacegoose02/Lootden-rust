@@ -5207,6 +5207,7 @@ dependencies = [
  "gilrs",
  "jiff",
  "lootden-client",
+ "lootden-shared",
  "lootden-ui",
  "mslnk",
  "reqwest 0.12.28",

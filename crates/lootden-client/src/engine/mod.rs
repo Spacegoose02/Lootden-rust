@@ -20,6 +20,7 @@ pub mod queue;
 pub mod rate;
 pub mod runners;
 pub mod saves;
+pub mod stardew;
 pub mod stores;
 pub mod throttle;
 pub mod updates;
