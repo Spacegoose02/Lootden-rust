@@ -272,6 +272,17 @@ the test game within ~40 s; the message reached the app.
   AppImage update are compiled and unit-tested only. The release workflow can be run by hand
   (workflow_dispatch) to build the packages.
 
+### Step 4f (2026-12-21): single sign-on in the system browser
+
+When the server has single sign-on (OIDC), the desktop sign-in page now shows "Sign in with
+<provider>" (`lootden_ui::set_sso_starter`). It opens the provider's page in the system browser
+with a one-time nonce (providers refuse app windows), as the TS app does. The server sends the
+browser back to `lootden://auth?code=...`, which reaches the running app (`setup::parse_link`
+→ `sso::finish`). The app trades code and nonce at `/api/auth/oidc/app` for a session, uses it
+once to create a personal API token (`POST /api/me/tokens`, named "LootDen app (<PC>)"), ends
+that session, keeps the token and starts again signed in. Not tried end to end: the demo
+server has no OIDC provider. Link parsing is unit-tested.
+
 ## Workstream: Android app (branch `android-*`, plan in [ANDROID.md](ANDROID.md))
 
 The TS Kotlin app is ported as `crates/lootden-android`: the shared Dioxus UI in Android's

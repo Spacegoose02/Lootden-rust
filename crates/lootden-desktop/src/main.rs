@@ -16,6 +16,7 @@ mod links;
 mod local;
 mod setup;
 mod single;
+mod sso;
 mod update;
 
 fn main() {
@@ -100,6 +101,8 @@ fn main() {
         lootden_ui::set_token(token);
     }
     lootden_ui::set_token_saver(save_token);
+    // Single sign-on runs in the system browser and comes back as a lootden://auth link.
+    lootden_ui::set_sso_starter(sso::start);
     // Theme, layout and other device choices live in the same file as the sign-in.
     lootden_ui::set_pref_store(lootden_ui::PrefStore {
         get: load_pref,
@@ -479,4 +482,15 @@ pub(crate) fn set_runner(game_id: &str, runner: &str) {
     }
     v["runners"][game_id] = runner.into();
     write_settings(&v);
+}
+
+/// Opens a web page in the system browser.
+pub(crate) fn open_in_browser(url: &str) {
+    let _ = if cfg!(windows) {
+        std::process::Command::new("explorer").arg(url).spawn()
+    } else if cfg!(target_os = "macos") {
+        std::process::Command::new("open").arg(url).spawn()
+    } else {
+        std::process::Command::new("xdg-open").arg(url).spawn()
+    };
 }

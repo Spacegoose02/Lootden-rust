@@ -41,6 +41,13 @@ pub fn Links() -> Element {
                 let Some(link) = parse_link(&msg, &schemes) else {
                     continue;
                 };
+                // A finished single sign-on: no page needed (the app isn't signed in yet).
+                if let Link::Auth(code) = &link {
+                    if let Err(e) = crate::sso::finish(code).await {
+                        eprintln!("Sign-in failed: {e}");
+                    }
+                    continue;
+                }
                 // A link the app was started with waits for sign-in and the first page.
                 while !nav.ready() {
                     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
@@ -61,6 +68,7 @@ pub fn Links() -> Element {
                         }
                     }
                     Link::Game(id) => nav.open(&format!("/games/{id}")),
+                    Link::Auth(_) => {}
                 }
             }
         });

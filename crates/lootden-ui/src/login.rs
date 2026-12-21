@@ -350,14 +350,25 @@ pub fn Login(on_signed_in: EventHandler<()>) -> Element {
                         if pairing_mode { {t("Sign in with a password")} } else { {t("Sign in with a code")} }
                     }
                 }
-                // Single sign-on opens the provider's page; the desktop app's system-browser
-                // hand-off comes with the OIDC milestone.
-                if let Some(name) = oidc.filter(|_| !setup && !token_mode()) {
+                // Single sign-on opens the provider's page. The desktop app runs it in the system
+                // browser (providers refuse app windows) and gets the sign-in back by a link.
+                if let Some(name) = oidc.clone().filter(|_| !setup && !token_mode()) {
                     a { class: "button secondary", href: "/api/auth/oidc/login?returnTo=%2F", "Sign in with {name}" }
+                }
+                if let (Some(name), Some(start)) = (oidc.filter(|_| !setup && token_mode()), SSO.get().copied()) {
+                    button { class: "secondary", onclick: move |_| start(), "Sign in with {name}" }
                 }
             }
         }
     }
+}
+
+static SSO: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
+/// The desktop app's single sign-on: start opens the provider's page in the system browser.
+/// Without it the desktop's sign-in page has no single sign-on button.
+pub fn set_sso_starter(start: fn()) {
+    let _ = SSO.set(start);
 }
 
 /// The LootDen raccoon in the theme's colours (BrandLogo.tsx `logoSvg` with `FROM_CSS`).

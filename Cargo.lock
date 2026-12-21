@@ -5202,6 +5202,7 @@ dependencies = [
  "dioxus-native",
  "futures-channel",
  "futures-util",
+ "getrandom 0.3.4",
  "gilrs",
  "jiff",
  "lootden-client",
