@@ -242,6 +242,18 @@ with it on, the window opens at 0,0–3440,1440 on Underwood-51. Not ported: sta
 mode by itself on a ROG Ally or Steam Deck (TS detects them), the splash and attract mode at
 login.
 
+### Step 4d (2026-12-21): Send to PC, Now Playing, parents' messages
+
+The desktop app now reports to `/api/me/presence` (every `nextInSeconds`, 30 s by default): this
+PC's name, the game it's playing (for Now Playing and parents' controls), its disks, platform
+and app version (the PCs page), and the `pcKey` the server handed it (kept in `desktop.json`).
+From the answer it carries out what others sent this PC: **Send to PC** (`install`: installs
+the game through the queue), a parent's **message** (shown in the dock), and **close** (a
+warning, then the running game is closed a minute later). `refresh-copy` and `share-dlc` only
+say they aren't supported yet. Checked against the demo server: the PC shows online on
+`/api/pcs` with platform, version and 6 disks; `POST /api/pcs/Underwood-51/install` installed
+the test game within ~40 s; the message reached the app.
+
 ## Workstream: Android app (branch `android-*`, plan in [ANDROID.md](ANDROID.md))
 
 The TS Kotlin app is ported as `crates/lootden-android`: the shared Dioxus UI in Android's

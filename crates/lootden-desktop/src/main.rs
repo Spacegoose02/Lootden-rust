@@ -452,3 +452,17 @@ pub(crate) fn set_handheld(on: bool) {
         save_pref("gm-touch", "on");
     }
 }
+
+/// The key the server gave this PC's name (`peerKey`), sent back with each heartbeat so no other
+/// app can report under the same name.
+pub(crate) fn pc_key() -> Option<String> {
+    settings_json()["pcKey"].as_str().map(String::from)
+}
+
+pub(crate) fn set_pc_key(key: &str) {
+    let mut v = settings_json();
+    if v["pcKey"].as_str() != Some(key) {
+        v["pcKey"] = key.into();
+        write_settings(&v);
+    }
+}
