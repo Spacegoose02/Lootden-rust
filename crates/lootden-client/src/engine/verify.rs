@@ -285,6 +285,7 @@ pub async fn repair_game(
             let mut part = dest.as_os_str().to_owned();
             part.push(".part");
             super::installed::remove_if_there(Path::new(&part))?;
+            super::installed::remove_if_there(&super::downloader::etag_path(Path::new(&part)))?;
             let step = format!("Downloading {}", f.path);
             on_progress(&step, Some(0), Some(f.size));
             download_file(

@@ -236,6 +236,19 @@ async fn serves_files_with_ranges() {
     assert_eq!(h["content-range"], "bytes 4-9/10");
     assert_eq!(h["content-length"], "6");
 
+    // If-Range: the same version resumes; a replaced file comes whole.
+    let etag = app.raw(&url, &[]).await.1["etag"].to_str().unwrap().to_string();
+    assert!(
+        etag.starts_with('"') && etag.ends_with('"') && etag.trim_matches('"').split_once('-').is_some(),
+        "{etag}"
+    );
+    let (status, _, body) = app.raw(&url, &[("range", "bytes=4-"), ("if-range", &etag)]).await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(body, b"456789");
+    let (status, _, body) = app.raw(&url, &[("range", "bytes=4-"), ("if-range", "\"a-1\"")]).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, b"0123456789");
+
     // A client resuming in pieces gets back exactly the file.
     let mut joined = Vec::new();
     for r in ["bytes=0-2", "bytes=3-6", "bytes=7-"] {

@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use anthropic::types::beta::messages::{
-    BetaCacheControlEphemeral, BetaCitationsDeltaCitation, BetaContentBlockDelta,
+    BetaCacheControlEphemeral, BetaCitationsDeltaCitation, BetaContentBlock, BetaContentBlockDelta,
     BetaContentBlockStartEventContentBlock, BetaEffortLevel, BetaFallbacksParam, BetaMessageParam,
     BetaMessageStreamEvent, BetaMetadata, BetaOutputConfig, BetaStopReason, BetaTextBlockParam, BetaToolUnion,
     BetaWebFetchTool20250910, BetaWebFetchTool20260209, BetaWebSearchTool20250305, BetaWebSearchTool20260209,
@@ -40,7 +40,14 @@ pub struct HelperPrompt {
     pub web: Option<HelperWeb>,
     /// An opaque id for the person, so the provider can spot abuse without knowing who it is.
     pub user_ref: String,
+    /// Runs the search_library tool for this person (its raw input from the AI); None where
+    /// there's no library to search. Errs on bad input, with words for the model.
+    pub library: Option<LibrarySearchFn>,
 }
+
+/// The search_library tool for one person: the AI's raw input in, the result's text out.
+pub type LibrarySearchFn =
+    Arc<dyn Fn(serde_json::Value) -> futures_util::future::BoxFuture<'static, Result<String, String>> + Send + Sync>;
 
 // The key never goes into logs.
 impl std::fmt::Debug for HelperPrompt {
@@ -136,6 +143,9 @@ pub trait HelperAi: Send + Sync {
 }
 
 pub type SharedAi = Arc<dyn HelperAi>;
+
+/// Most rounds of library searches in one answer, so a confused model can't loop on our tools.
+const MAX_TOOL_ROUNDS: usize = 4;
 
 /// Most times one answer resumes after the API pauses a long search (pause_turn).
 const MAX_RESUMES: usize = 3;
@@ -257,8 +267,19 @@ async fn run(
             BetaTextBlockParam::new(p.context.clone()),
         ]))
         .metadata(BetaMetadata::new().user_id(p.user_ref.clone()));
-    if let Some(web) = &p.web {
-        params = params.tools(web_tools(web));
+    // The library is a tool rather than a list in the prompt, so a big library fits and each
+    // answer reads only what it needs.
+    let mut tools = p.web.as_ref().map(web_tools).unwrap_or_default();
+    if p.library.is_some() {
+        tools.push(BetaToolUnion::from_raw(serde_json::json!({
+            "name": super::actions::LIBRARY_TOOL_NAME,
+            "description": super::actions::library_tool_description(),
+            "input_schema": super::actions::library_tool_schema(),
+            "eager_input_streaming": true,
+        })));
+    }
+    if !tools.is_empty() {
+        params = params.tools(tools);
     }
 
     let mut total = HelperTokens::default();
@@ -267,6 +288,7 @@ async fn run(
     let mut model: String;
     let mut wrote = false;
     let mut turn = 0;
+    let mut tool_rounds = 0;
     loop {
         let mut stream = client
             .beta()
@@ -322,11 +344,37 @@ async fn run(
             turn += 1;
             continue;
         }
+        // Library searches run here; every result goes back in one message, then the answer
+        // carries on.
+        if matches!(stop, Some(BetaStopReason::ToolUse)) && tool_rounds < MAX_TOOL_ROUNDS {
+            tool_rounds += 1;
+            let mut results = Vec::new();
+            for block in &message.content {
+                let BetaContentBlock::ToolUse(t) = block else { continue };
+                let answer = match &p.library {
+                    Some(run) if t.name == super::actions::LIBRARY_TOOL_NAME => run(t.input.clone()).await,
+                    _ => Err(format!("There is no tool called {}", t.name)),
+                };
+                let mut r = serde_json::json!({ "type": "tool_result", "tool_use_id": t.id });
+                match answer {
+                    Ok(text) => r["content"] = text.into(),
+                    Err(text) => {
+                        r["content"] = text.into();
+                        r["is_error"] = true.into();
+                    }
+                }
+                results.push(r);
+            }
+            params = params.add_message(message).add_message(BetaMessageParam::from_raw(
+                serde_json::json!({ "role": "user", "content": results }),
+            ));
+            continue;
+        }
         let ending = match stop {
             Some(BetaStopReason::Refusal) => {
                 Some("\n\nSorry, I can't help with that one. Ask me something else about your games!")
             }
-            Some(BetaStopReason::MaxTokens | BetaStopReason::PauseTurn) => Some("…"),
+            Some(BetaStopReason::MaxTokens | BetaStopReason::PauseTurn | BetaStopReason::ToolUse) => Some("…"),
             _ => None,
         };
         if let Some(text) = ending

@@ -90,6 +90,15 @@ async fn file_named(
     serve(state, p, id, index, headers).await
 }
 
+/// A file's version for ETag and If-Range: its size and modification time (whole milliseconds, as
+/// TS `fileEtag` floors `mtimeMs`), so a replaced file gets a new one.
+pub fn file_etag(size: u64, modified: Option<std::time::SystemTime>) -> String {
+    let ms = modified
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_millis());
+    format!("\"{size:x}-{ms:x}\"")
+}
+
 /// `Number(index)` for the index forms clients send ("3", " 3", "3.0").
 fn file_index(s: &str) -> Option<usize> {
     let n: f64 = s.trim().parse().ok()?;
@@ -118,18 +127,31 @@ async fn serve(
     .ok_or_else(|| AppError::Internal(anyhow::anyhow!("Path escapes the games folder")))?;
     let gone = || AppError::NotFound("File is gone from disk; rescan the library".into());
     let mut f = tokio::fs::File::open(&full).await.map_err(|_| gone())?;
-    let size = f.metadata().await.map_err(|_| gone())?.len();
+    let meta = f.metadata().await.map_err(|_| gone())?;
+    let size = meta.len();
+    let etag = file_etag(size, meta.modified().ok());
 
     let name = entry.path.rsplit('/').next().unwrap_or(&entry.path);
     let mut res = Response::builder()
         .header(header::ACCEPT_RANGES, "bytes")
+        .header(header::ETAG, &etag)
         .header(header::CONTENT_TYPE, "application/octet-stream")
         .header(
             header::CONTENT_DISPOSITION,
             HeaderValue::from_str(&format!("attachment; filename*=UTF-8''{}", uri_component(name)))
                 .map_err(|e| AppError::Internal(e.into()))?,
         );
-    let range = parse_range(headers.get(header::RANGE).and_then(|v| v.to_str().ok()), size);
+    // If-Range: a PC resuming a download of a file that has since been replaced gets the whole
+    // new file, not the new file's tail glued onto the old one's head.
+    let if_range = headers
+        .get(header::IF_RANGE)
+        .and_then(|v| v.to_str().ok())
+        .filter(|v| !v.is_empty());
+    let range = if if_range.is_some_and(|v| v != etag) {
+        ByteRange::Full
+    } else {
+        parse_range(headers.get(header::RANGE).and_then(|v| v.to_str().ok()), size)
+    };
     let body = match range {
         ByteRange::Invalid => {
             return Ok((

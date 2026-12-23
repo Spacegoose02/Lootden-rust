@@ -95,6 +95,8 @@ yet; the renderer verdict and its limits are in HANDOFF.md._
 
 ### Bandit (AI helper)
 
+- [x] Bandit searches the library with a `search_library` tool instead of a game list in the prompt (TS #239). _(Rust: `bandit/actions.rs` `search_library`, the tool loop in `bandit/ai.rs`; `tests/bandit.rs`.)_
+- [x] MCP endpoint at `/api/mcp` for AI apps: search_library, game_details, household_status, send_to_pc, wake_pc, as the token's person (TS #240). _(Rust: `mcp.rs`; `tests/mcp.rs`.)_
 - [x] _(Rust: server and web panel. Browser-checked against a stand-in API (`ANTHROPIC_BASE_URL`, screenshots `docs/phase-2/web-bandit-*.png`); compare-servers matches the TS server on every GET route. Controller X belongs to the desktop thread.)_ Bandit, an AI gaming helper (a raccoon, of course) in the corner of every page: tips and hints for the game you're looking at, with kid-safe answers on kid p...
 
 ### Chat, smart home and alerts
@@ -338,7 +340,7 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `GET /api/platforms`
 - [x] `GET /api/home` (every row, "Updates available" from `versions.rs`; TS test ported in tests/auth.rs)
 - [x] `GET /api/games/:id` (404 for kid profiles unless kid-safe)
-- [x] `GET /api/games/:id/files/:index` and `GET /api/games/:id/files/:index/:name` (ranges, 416, kid profiles 404)
+- [x] `GET /api/games/:id/files/:index` and `GET /api/games/:id/files/:index/:name` (ranges, 416, kid profiles 404; ETag and If-Range, TS #237)
 - [x] `GET /api/games/:id/updates`
 - [x] `GET /api/games/:id/screenshots/:index`
 - [x] `GET /api/games/:id/artwork/:kind`
@@ -375,6 +377,14 @@ _Rust: `crates/lootden-server/src/guides.rs`; tests in `tests/guides.rs`._
 - [x] `POST /api/games/:id/guides`
 - [x] `PATCH /api/guides/:id`
 - [x] `DELETE /api/guides/:id`
+
+### mcp.ts
+
+_Rust: `crates/lootden-server/src/mcp.rs`; tests in `tests/mcp.rs`._
+
+- [x] `POST /api/mcp`
+- [x] `GET /api/mcp` (405)
+- [x] `DELETE /api/mcp` (405)
 
 ### helper.ts
 

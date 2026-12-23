@@ -419,10 +419,30 @@ async fn offers_only_actions_the_person_may_take_and_makes_shelves() {
     let t = &s.t;
     t.put("/api/helper/settings", &s.admin.h(), json!({ "apiKey": KEY }))
         .await;
-    // The house list goes into the prompt: the library's games by id.
+    // The library is searched with a tool, not pasted into the prompt (TS #239).
     t.post("/api/helper/chat", &s.sam.h(), ask("hi", Value::Null)).await;
     let portal = t.game_id("portal").await;
-    assert!(s.asked(0).context.contains(&format!("{portal} | Portal 2")));
+    assert!(!s.asked(0).context.contains(&portal), "no game list in the prompt");
+    assert!(s.asked(0).context.contains("search_library"));
+    let search = s.asked(0).library.expect("the chat can search the library");
+    let found = search(json!({ "query": "Portal 2" })).await.unwrap();
+    assert!(found.contains(&format!("{portal} | Portal 2")), "{found}");
+    assert!(
+        search(json!({ "query": "no such game anywhere" }))
+            .await
+            .unwrap()
+            .contains("No games")
+    );
+    let one = search(json!({ "limit": 1 })).await.unwrap();
+    assert!(one.contains("showing 1") || one.contains("1 game matched"), "{one}");
+    assert_eq!(
+        search(json!({ "together": "yes" })).await.unwrap_err(),
+        "together is true or false"
+    );
+    assert_eq!(
+        search(json!("zelda")).await.unwrap_err(),
+        "search_library takes an object"
+    );
     assert!(
         s.asked(0)
             .context
@@ -554,6 +574,7 @@ async fn talks_to_the_messages_api_sends_the_web_tools_resumes_a_paused_search_a
             show_sources: true,
         }),
         user_ref: "lootden-1".into(),
+        library: None,
     };
     let pieces: Vec<HelperPiece> = ai.answer(prompt).map(|p| p.expect("no error")).collect().await;
 
@@ -644,4 +665,150 @@ async fn a_provider_failure_is_a_json_error_and_doesnt_use_up_a_question() {
         "The AI key was turned down. An admin can check it in Settings, Bandit (AI helper)."
     );
     assert_eq!(t.get("/api/me/helper", &s.sam.h()).await.json()["remaining"], 50);
+}
+
+/// The fake Messages API for the library tool: the first answer asks for two searches (one
+/// with bad input), the second answers.
+async fn fake_tool_api(bodies: Arc<Mutex<Vec<Value>>>) -> String {
+    fn sse(events: Vec<Value>) -> String {
+        events
+            .iter()
+            .map(|e| format!("event: {}\ndata: {}\n\n", e["type"].as_str().unwrap(), e))
+            .collect()
+    }
+    let usage = json!({ "input_tokens": 300, "output_tokens": 20, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0 });
+    let app = Router::new().route(
+        "/v1/messages",
+        post(move |body: Bytes| {
+            let (bodies, usage) = (bodies.clone(), usage.clone());
+            async move {
+                let body: Value = serde_json::from_slice(&body).unwrap();
+                let model = body["model"].clone();
+                let n = {
+                    let mut b = bodies.lock().unwrap();
+                    b.push(body);
+                    b.len()
+                };
+                let message = |content: Vec<Value>, stop: &str| {
+                    let mut start = usage.clone();
+                    start["output_tokens"] = json!(1);
+                    let mut all = vec![json!({ "type": "message_start", "message": { "id": "m", "type": "message", "role": "assistant", "model": model, "content": [], "stop_reason": null, "stop_sequence": null, "usage": start } })];
+                    all.extend(content);
+                    all.push(json!({ "type": "message_delta", "delta": { "stop_reason": stop, "stop_sequence": null }, "usage": usage }));
+                    all.push(json!({ "type": "message_stop" }));
+                    sse(all)
+                };
+                let tool_use = |index: i64, id: &str, input: &str| {
+                    vec![
+                        json!({ "type": "content_block_start", "index": index, "content_block": { "type": "tool_use", "id": id, "name": "search_library", "input": {} } }),
+                        json!({ "type": "content_block_delta", "index": index, "delta": { "type": "input_json_delta", "partial_json": input } }),
+                        json!({ "type": "content_block_stop", "index": index }),
+                    ]
+                };
+                let text = if n == 1 {
+                    let mut blocks = tool_use(0, "toolu_1", r#"{"genre":"Racing","together":true}"#);
+                    blocks.extend(tool_use(1, "toolu_2", r#"{"limit":"lots"}"#));
+                    message(blocks, "tool_use")
+                } else {
+                    message(
+                        vec![
+                            json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "text", "text": "" } }),
+                            json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "text_delta", "text": "Try Kart Party!" } }),
+                            json!({ "type": "content_block_stop", "index": 0 }),
+                        ],
+                        "end_turn",
+                    )
+                };
+                ([("content-type", "text/event-stream")], text)
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    format!("http://{addr}")
+}
+
+#[tokio::test]
+async fn searches_the_library_with_a_tool_and_returns_every_result_in_one_message() {
+    let bodies = Arc::new(Mutex::new(Vec::new()));
+    let url = fake_tool_api(bodies.clone()).await;
+    let asked = Arc::new(Mutex::new(Vec::<Value>::new()));
+    let seen = asked.clone();
+    let library: lootden_server::bandit::LibrarySearchFn = Arc::new(move |input: Value| {
+        seen.lock().unwrap().push(input.clone());
+        Box::pin(async move {
+            if input["limit"].is_string() {
+                Err("limit is a whole number from 1 to 25".to_string())
+            } else {
+                Ok("1 game matched:\nkart1 | Kart Party | pc | Racing | 2024 | 80 | split screen | DEN".to_string())
+            }
+        })
+    });
+    let prompt = HelperPrompt {
+        api_key: KEY.into(),
+        model: "claude-sonnet-5-5".into(),
+        effort: "low".into(),
+        max_tokens: 6000,
+        system: "s".into(),
+        context: "c".into(),
+        messages: vec![HelperChatMessage {
+            role: "user".into(),
+            content: "Something to race together?".into(),
+        }],
+        web: None,
+        user_ref: "lootden-1".into(),
+        library: Some(library),
+    };
+    let pieces: Vec<HelperPiece> = AnthropicAi::new(Some(url))
+        .answer(prompt)
+        .map(|p| p.expect("no error"))
+        .collect()
+        .await;
+    let text: String = pieces
+        .iter()
+        .filter_map(|p| match p {
+            HelperPiece::Text(t) => Some(t.as_str()),
+            HelperPiece::Usage { .. } => None,
+        })
+        .collect();
+    assert_eq!(text, "Try Kart Party!");
+    let bodies = bodies.lock().unwrap();
+    let names: Vec<&str> = bodies[0]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, vec!["search_library"]);
+    assert_eq!(asked.lock().unwrap()[0], json!({ "genre": "Racing", "together": true }));
+    assert_eq!(bodies.len(), 2);
+    let results = &bodies[1]["messages"][2];
+    assert_eq!(results["role"], "user");
+    let summary: Vec<(String, String, bool)> = results["content"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| {
+            (
+                c["type"].as_str().unwrap().to_string(),
+                c["tool_use_id"].as_str().unwrap().to_string(),
+                c["is_error"].as_bool().unwrap_or(false),
+            )
+        })
+        .collect();
+    assert_eq!(
+        summary,
+        vec![
+            ("tool_result".into(), "toolu_1".into(), false),
+            ("tool_result".into(), "toolu_2".into(), true)
+        ],
+        "both results, in one message, the bad input marked as an error"
+    );
+    assert!(
+        results["content"][0]["content"]
+            .as_str()
+            .unwrap()
+            .contains("Kart Party")
+    );
 }

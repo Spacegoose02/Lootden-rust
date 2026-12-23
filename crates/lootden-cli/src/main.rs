@@ -602,6 +602,26 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
                         || base_title(a).is_some_and(|t| t.to_lowercase().contains(&q))
                 })
                 .collect();
+            if cli.json {
+                // TS #238: each update with its game's title and whether it fits this PC's install.
+                let mut out = Vec::new();
+                for a in &shown {
+                    let local = installed.iter().find(|g| Some(&g.game_id) == a.base_game_id.as_ref());
+                    let problem = match (&a.base_game_id, local) {
+                        (Some(_), Some(l)) => update_problem(&client.game(&a.id).await?, l),
+                        _ => None,
+                    };
+                    let mut v = serde_json::to_value(a)?;
+                    v["gameTitle"] = base_title(a).into();
+                    v["installedVersion"] = local.and_then(|l| l.version.clone()).into();
+                    v["installed"] = local.is_some().into();
+                    v["ready"] = (local.is_some() && problem.is_none()).into();
+                    v["problem"] = problem.into();
+                    out.push(v);
+                }
+                println!("{}", serde_json::to_string_pretty(&out)?);
+                return Ok(());
+            }
             for a in &shown {
                 let local = installed.iter().find(|g| Some(&g.game_id) == a.base_game_id.as_ref());
                 let versions = match (&a.from_version, &a.version) {
