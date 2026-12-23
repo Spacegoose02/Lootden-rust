@@ -333,6 +333,7 @@ pub fn GameDetail(id: String, query: Query) -> Element {
                     }
                     if !is_addon {
                         crate::pages::extras::ManualsPanel { game_id: s.id.clone(), title: s.title.clone() }
+                        crate::pages::guides::GuidesPanel { game_id: s.id.clone(), title: s.title.clone(), is_admin: admin, can_add: me.user.is_some() }
                     }
                     if let Some(m) = m.filter(|m| !m.screenshots.is_empty()) {
                         section { class: "row",

@@ -25,6 +25,7 @@ pub mod family;
 pub mod family_gate;
 pub mod files;
 pub mod gamenight;
+pub mod guides;
 pub mod home;
 pub mod housewatch;
 pub mod http;
@@ -336,6 +337,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(screenshots::routes())
         .merge(denduty::routes())
         .merge(gamenight::routes())
+        .merge(guides::routes())
         .merge(achievements::routes())
         .merge(chat::routes())
         .merge(emulation::routes())

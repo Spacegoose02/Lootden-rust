@@ -798,7 +798,11 @@ mod imp {
                 });
                 let ry = axes.get(3).copied().unwrap_or(0.0);
                 if standard && ry.abs() > 0.25 {
-                    window().scroll_by_with_x_and_y(0.0, ry * 18.0);
+                    // A full-screen reader (a guide) scrolls its own text; everything else scrolls the page.
+                    match document().query_selector("[data-pad-scroll]").ok().flatten() {
+                        Some(el) => el.scroll_by_with_x_and_y(0.0, ry * 18.0),
+                        None => window().scroll_by_with_x_and_y(0.0, ry * 18.0),
+                    }
                 }
             }
         }

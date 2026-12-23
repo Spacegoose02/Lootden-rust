@@ -17,6 +17,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 - [x] Time to beat from HowLongToBeat, with IGDB's times as the fallback. _(server)_
 - [x] ProtonDB and Steam Deck badges on Steam games' pages.
 - [x] Manuals: PDFs that come with a game show as "Read the manual" on its page and open full screen (B closes them).
+- [x] Guides & links on each game's page (TS #236, owner-approved exception to the freeze): shared ones admins add, each profile's own, kids on kid-safe games; written guides open full screen (B/Esc closes, the right stick scrolls). _(Rust: server `guides.rs` + migration 50, `tests/guides.rs`; web `pages/guides.rs`.)_
 - [x] Organizing: your own tags and custom fields (like "Mods installed"), favourites, hiding games, and Select… on the Library page to tag, favourite, hide, set a...
 - [x] Admins can delete a game from its page. _(Server: `DELETE /api/games/:id`, to .deleted/ or for good; the button is under Admin.)_
 - [~] (Server done: settings, item lookup and browsing; adding them is the desktop client's.) Steam Workshop items for PC games, added to the game's mods folder by the desktop app (games whose Workshop allows anonymous downloads).
@@ -26,6 +27,7 @@ Generated in Phase 0 from the TS `docs/FEATURES.md` and `packages/server/src/rou
 - [x] Web UI with grid, cover wall and list views, filters, a release calendar, news, videos, a Discover page and 50 themes. _Phase 2 (2026-12-20): Home, Library (grid, compact, cover wall, list, grouping, search, filters, sorts in the URL), a game's page, Settings (Appearance with all 50 themes, Library, Downloads, Sign-in & services, Backups), Profile, Updates, Downloads, Emulation, Requests, Wishlist, Game night, Family wall, Library Shelves, Family, Backlog and Stats tabs, Discover (with its Free games tab), the release calendar, News and videos, admins' alerts bell, store game pages (with journal, achievements, saves, Workshop, artwork), emulator and BIOS setup, in-browser play, Get the app, real URLs and keyboard/controller navigation, in the Rust web build. Also Download Manager, held for review, store games in Library and Home, the truck mod list, the More menu's width fitting and every Settings section. The truck load order is the desktop app's._
 - [x] (Rust web UI: `preview.rs`; server `/api/games/:id/preview`; the native desktop renderer has no video.) Video previews and attract mode: resting on a game in the library plays its trailer muted (from Steam, IGDB or RAWG), and its page shows the trailer.
 - [x] Other languages (`crates/lootden-ui/src/i18n/`; strings of features not ported yet, like the in-game menu and attract mode, go through `t()` when they land): menus and the main pages in Spanish, French, German or Portuguese, picked per device under Settings, Appearance (the default follows the dev...
+- [x] Release calendar month grid (TS #231): Calendar/List switch (remembered), one month per page with prev/next up to 11 months either way, pick a day to list it; past days in the list no longer dimmed. _(Rust: `pages/discover.rs` `MonthGrid`.)_
 - [x] (Rust: `pwa.rs`.) Install it as an app: on a phone or PC, Add to Home Screen or Install app in the browser menu.
 
 ### Desktop app (Windows and Linux)
@@ -364,6 +366,15 @@ The app.ts sign-in hook is ported (`http.rs`): bearer tokens (header or `?token=
 - [x] `DELETE /api/games/:id/metadata`
 - [x] `GET /api/library/stats`
 - [x] `POST /api/library/rescan` (admin only)
+
+### guides.ts
+
+_Rust: `crates/lootden-server/src/guides.rs`; tests in `tests/guides.rs`._
+
+- [x] `GET /api/games/:id/guides`
+- [x] `POST /api/games/:id/guides`
+- [x] `PATCH /api/guides/:id`
+- [x] `DELETE /api/guides/:id`
 
 ### helper.ts
 
