@@ -16,6 +16,27 @@ below), the game page was made readable with desktop-only CSS, and startup is ~1
 [GPU test](#gpu-test-underwood-51-2026-12-19) below. The owner then tested the Xbox controller:
 it "works pretty good"; Down in a non-full-screen window moved diagonally, which is now fixed.
 
+## Catch-up with the TS app, round 2 (2026-12-23, branch `ts-catchup-mcp-bandit`)
+
+Ports what TS merged after round 1 (lootden #237 to #240):
+
+- **#237 fixes**: app sign-ins (`POST /api/auth/login` and the pairing code) now use
+  `auth::create_device_token`, which replaces the same device's earlier token; `prune_sessions`
+  also drops API tokens unused for 180 days. Game files send an `ETag` (size and mtime in hex)
+  and honour `If-Range`, so a resumed download of a replaced file comes whole. The client's
+  `engine::downloader` keeps the ETag in `<dest>.part.etag` and sends it when resuming
+  (`tests/downloader.rs`); repair removes it with the `.part`. `engine::peer` reuses a game's file
+  list for 10 minutes instead of statting every file on every file request.
+- **#238**: the Rust CLI already had `--json` everywhere TS added it except `updates`, which now
+  has it (same extra fields as TS: gameTitle, installedVersion, installed, ready, problem).
+- **#239**: Bandit gets a `search_library` tool (`bandit/actions.rs`) instead of up to 500 games
+  pasted into the prompt; `bandit/ai.rs` runs tool rounds (at most 4) and sends every result
+  back in one message. `HelperPrompt.library` carries the search for the chat route.
+- **#240**: `mcp.rs`, a stateless MCP server at `POST /api/mcp` (JSON-RPC, protocol versions
+  2025-11-25, 2025-06-18, 2025-03-26), with the same five tools and Origin check as TS.
+
+Not tried against a real Anthropic key or a real MCP client yet; both are tested against stand-ins.
+
 ## Catch-up with the TS app (2026-12-23, branch `ts-catchup-guides-calendar`)
 
 A route-by-route check of the TS server (`packages/server/src/routes/*.ts` on `origin/main`) against
@@ -35,9 +56,6 @@ ports what TS merged since:
   the month maths; `assets/styles.css` refreshed from TS `origin/main` (calendar grid and guides
   CSS, past days no longer dimmed). Dates use the same UTC "today" the list view already used, and
   weekday and month names are English like the rest of the Rust calendar page.
-
-Waiting in TS and not ported yet (not merged when this was written): lootden#239 (Bandit
-library-search tool) and lootden#240 (MCP server at `/api/mcp`). Port them once they merge.
 
 Note: the GitHub default branch of this repo is still `phase-0` (1 of 406 items), so tools and
 fresh clones that read the default branch see a stale picture. `main` is the real state.

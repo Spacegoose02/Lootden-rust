@@ -247,6 +247,61 @@ async fn logs_in_with_a_password_issues_client_tokens_and_blocks_wrong_passwords
     assert_eq!(tokens.json()[0]["name"], "Ally");
     let forged = t.get("/api/games", &[("authorization", "Bearer gmt_forged")]).await;
     assert_eq!(forged.status, StatusCode::UNAUTHORIZED);
+
+    // Signing in again on the same device replaces its token instead of adding one.
+    let client_login = |device: &'static str| {
+        t.post(
+            "/api/auth/login",
+            &[],
+            json!({ "username": "sam", "password": "password1", "client": true, "device": device }),
+        )
+    };
+    let fresh = format!(
+        "Bearer {}",
+        client_login("Ally").await.json()["token"].as_str().unwrap()
+    );
+    assert_eq!(
+        t.get("/api/me", &[("authorization", &bearer)]).await.status,
+        StatusCode::UNAUTHORIZED,
+        "the old token is gone"
+    );
+    let den = format!(
+        "Bearer {}",
+        client_login("Den-PC").await.json()["token"].as_str().unwrap()
+    );
+    let mut names: Vec<String> = t
+        .get("/api/me/tokens", &[("authorization", &fresh)])
+        .await
+        .json()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x["name"].as_str().unwrap().to_string())
+        .collect();
+    names.sort();
+    assert_eq!(names, vec!["Ally", "Den-PC"]);
+
+    // Tokens nobody has used for half a year are cleaned up with old sessions.
+    let long_ago =
+        lootden_server::scanner::iso_time(std::time::SystemTime::now() - std::time::Duration::from_secs(200 * 86_400));
+    t.state
+        .with_db(move |c, _| {
+            c.execute(
+                "UPDATE api_tokens SET last_used_at = ?1, created_at = ?1 WHERE name = 'Den-PC'",
+                [&long_ago],
+            )?;
+            Ok(auth::prune_sessions(c)?)
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        t.get("/api/me", &[("authorization", &den)]).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        t.get("/api/me", &[("authorization", &fresh)]).await.status,
+        StatusCode::OK
+    );
 }
 
 #[tokio::test]

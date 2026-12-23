@@ -1,6 +1,7 @@
 //! Copying games between PCs at home (TS `peer.ts`): a PC shares its installed games over the
 //! LAN, and another copies a game from it, already unpacked, with a ticket the server signed.
 
+use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -97,10 +98,41 @@ pub struct PeerShareOptions {
     pub limiter: Option<RateLimiter>,
 }
 
+/// How long a game's file list is reused for file requests (a copy asks for the list again at
+/// its start).
+const LIST_TTL: Duration = Duration::from_secs(10 * 60);
+
+/// A game's files (path, size), keyed by its folder, with when the list was made.
+type FileLists = Arc<std::sync::Mutex<HashMap<PathBuf, (std::time::Instant, Arc<Vec<(String, u64)>>)>>>;
+
 #[derive(Clone)]
 struct Shared {
     opts: PeerShareOptions,
     active: Arc<AtomicUsize>,
+    /// Each game's file list, kept while another PC copies it. Building the list stats every
+    /// file, so doing it for every file request made a copy of an N-file game cost N² stats.
+    lists: FileLists,
+}
+
+impl Shared {
+    /// The game's files that are still there: a damaged install shares what it has, and the
+    /// copying PC checks sizes.
+    fn file_list(&self, dir: &Path, fresh: bool) -> Result<Arc<Vec<(String, u64)>>> {
+        let at = std::time::Instant::now();
+        {
+            let mut lists = self.lists.lock().unwrap_or_else(|e| e.into_inner());
+            lists.retain(|_, (made, _)| at.duration_since(*made) <= LIST_TTL);
+            if !fresh && let Some((_, files)) = lists.get(dir) {
+                return Ok(files.clone());
+            }
+        }
+        let files = Arc::new(list_game_files(dir)?);
+        self.lists
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(dir.to_path_buf(), (at, files.clone()));
+        Ok(files)
+    }
 }
 
 /// Shares this PC's installed LootDen games with the other PCs in the house: they copy a game
@@ -137,12 +169,11 @@ async fn handle(
     let Some(dir) = (s.opts.game_dir)(id.clone()).await else {
         return fail(StatusCode::NOT_FOUND, "That game isn't installed here any more");
     };
-    // Only files that are still there: a damaged install shares what it has, and the copying
-    // PC checks sizes.
-    let Ok(files) = list_game_files(&dir) else {
-        return fail(StatusCode::INTERNAL_SERVER_ERROR, "Couldn't share that file");
-    };
     if what == "files" {
+        // A copy starts here, so the list is always made fresh.
+        let Ok(files) = s.file_list(&dir, true) else {
+            return fail(StatusCode::INTERNAL_SERVER_ERROR, "Couldn't share that file");
+        };
         let list: Vec<_> = files
             .iter()
             .map(|(p, size)| serde_json::json!({ "path": p, "size": size }))
@@ -153,7 +184,11 @@ async fn handle(
         return fail(StatusCode::NOT_FOUND, "Not found");
     }
     let rel = q.p.unwrap_or_default();
-    if !files.iter().any(|(p, _)| *p == rel) {
+    let listed = |fresh: bool| {
+        s.file_list(&dir, fresh)
+            .is_ok_and(|files| files.iter().any(|(p, _)| *p == rel))
+    };
+    if !listed(false) && !listed(true) {
         return fail(StatusCode::NOT_FOUND, "Not one of the game's files");
     }
     if rel.split('/').any(|x| x == ".." || x.is_empty()) || rel.contains(':') {
@@ -234,6 +269,7 @@ impl PeerShare {
             shared: Shared {
                 opts,
                 active: Arc::new(AtomicUsize::new(0)),
+                lists: FileLists::default(),
             },
             server: None,
         }

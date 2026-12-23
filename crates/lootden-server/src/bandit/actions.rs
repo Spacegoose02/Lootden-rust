@@ -41,45 +41,199 @@ pub const ACTION_PROMPT: &str = r#"You can also offer to do things in LootDen fo
 [[action {"type":"wake","pc":"<PC name>"}]]   switch a PC on (Wake-on-LAN)
 [[action {"type":"shelf","name":"<name>","emoji":"<one emoji>","gameIds":["<id>",...]}]]   a shelf with these games
 [[action {"type":"shelf","name":"<name>","rules":{...}}]]   a smart shelf that fills itself; rules can have genres (list), platform, tags (list), played (true/false), installed (true/false), together (true for co-op/party games), kidSafe, minRating (0-100), fromYear, toYear, addedDays, search, sort (title/added/rating/release/random), limit
-Only use game ids and PC names from the house list below. Say in words what the button will do, ask if they'd like it, and never say it's done. Offer at most one action per answer, and only when they ask for something to be done."#;
+Only use PC names from the house list below, and only game ids that search_library gave you. Say in words what the button will do, ask if they'd like it, and never say it's done. Offer at most one action per answer, and only when they ask for something to be done."#;
 
-const MAX_GAMES: usize = 500;
+/// Most games one library search returns to the AI.
+pub const MAX_RESULTS: usize = 25;
 
-/// What the house has, for the prompt: games with ids, which PCs have them, and the PCs.
-pub fn house_context(
-    c: &Connection,
-    lib: &Library,
-    presence: &Presence,
-    user: &UserRecord,
-) -> rusqlite::Result<String> {
+/// What the AI may ask search_library for. Every field is optional; all of them narrow the list.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct LibrarySearch {
+    pub query: Option<String>,
+    pub genre: Option<String>,
+    pub platform: Option<String>,
+    pub together: Option<bool>,
+    pub installed_on: Option<String>,
+    /// title, added, release or rating.
+    pub sort: Option<String>,
+    pub limit: Option<usize>,
+}
+
+pub const LIBRARY_TOOL_NAME: &str = "search_library";
+
+/// The search_library tool's description, for Bandit's API calls and the MCP endpoint.
+pub fn library_tool_description() -> String {
+    format!(
+        "Searches the family's LootDen game library and returns matching games, one per line: id | title | platform | genres | release year | rating (0-100) | ways to play together | PCs it's installed on. \
+         Use it before recommending or offering to install a game, to find what the family actually has and the game's id. Call it with no fields for a sample of the newest games. \
+         Returns at most {MAX_RESULTS} games per call and says how many matched, so narrow the search (genre, together, platform) rather than paging."
+    )
+}
+
+/// The tool's input schema (JSON Schema), as TS `LIBRARY_TOOL.input_schema`.
+pub fn library_tool_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "query": { "type": "string", "description": "Words in the title, e.g. \"zelda\"" },
+            "genre": { "type": "string", "description": "One genre, e.g. \"Racing\", \"Platform\", \"Puzzle\"" },
+            "platform": { "type": "string", "description": "\"pc\", \"emulated\" (any console) or a console id such as \"snes\" or \"ps2\"" },
+            "together": { "type": "boolean", "description": "true for games people can play together (co-op, split screen, party)" },
+            "installedOn": { "type": "string", "description": "Only games installed on this PC (a name from the PC list)" },
+            "sort": { "type": "string", "enum": ["title", "added", "release", "rating"], "description": "Order; the default is newest added first" },
+            "limit": { "type": "integer", "minimum": 1, "maximum": MAX_RESULTS },
+        },
+        "additionalProperties": false,
+    })
+}
+
+/// `Number(v)` for the values JSON can carry; None where JavaScript gives NaN.
+fn js_number(v: &Value) -> Option<f64> {
+    match v {
+        Value::Number(n) => n.as_f64(),
+        Value::Bool(b) => Some(f64::from(u8::from(*b))),
+        Value::String(s) => {
+            let t = s.trim();
+            if t.is_empty() { Some(0.0) } else { t.parse().ok() }
+        }
+        _ => None,
+    }
+}
+
+/// The tool's input, checked: it came from the AI, so nothing is trusted. Errs on a wrong type.
+pub fn clean_library_search(raw: &Value) -> Result<LibrarySearch, String> {
+    let Some(r) = raw.as_object() else {
+        return Err("search_library takes an object".into());
+    };
+    let mut out = LibrarySearch::default();
+    for k in ["query", "genre", "platform", "installedOn"] {
+        let v = match r.get(k) {
+            None | Some(Value::Null) => continue,
+            Some(Value::String(s)) if s.is_empty() => continue,
+            Some(Value::String(s)) => slice_utf16(s.trim(), 100),
+            Some(_) => return Err(format!("{k} is text")),
+        };
+        match k {
+            "query" => out.query = Some(v),
+            "genre" => out.genre = Some(v),
+            "platform" => out.platform = Some(v),
+            _ => out.installed_on = Some(v),
+        }
+    }
+    match r.get("together") {
+        None | Some(Value::Null) => {}
+        Some(Value::Bool(b)) => out.together = Some(*b),
+        Some(_) => return Err("together is true or false".into()),
+    }
+    match r.get("sort") {
+        None | Some(Value::Null) => {}
+        Some(Value::String(s)) if ["title", "added", "release", "rating"].contains(&s.as_str()) => {
+            out.sort = Some(s.clone())
+        }
+        Some(_) => return Err("sort is title, added, release or rating".into()),
+    }
+    match r.get("limit") {
+        None | Some(Value::Null) => {}
+        Some(v) => match js_number(v).filter(|n| n.fract() == 0.0 && *n >= 1.0) {
+            Some(n) => out.limit = Some((n.min(MAX_RESULTS as f64)) as usize),
+            None => return Err(format!("limit is a whole number from 1 to {MAX_RESULTS}")),
+        },
+    }
+    Ok(out)
+}
+
+/// Which PCs have each game installed (by game id).
+fn installed_on(c: &Connection) -> rusqlite::Result<HashMap<String, Vec<String>>> {
     let mut installed: HashMap<String, Vec<String>> = HashMap::new();
     for (pc, _, copies) in presence::copies_by_pc(c)? {
         for copy in copies {
             installed.entry(copy.game_id).or_default().push(pc.clone());
         }
     }
+    Ok(installed)
+}
+
+/// Runs search_library for this person: kid profiles only find kid-safe games.
+pub fn search_library(
+    c: &Connection,
+    lib: &Library,
+    user: &UserRecord,
+    search: &LibrarySearch,
+) -> rusqlite::Result<String> {
+    let installed = installed_on(c)?;
+    let sort = search.sort.clone().unwrap_or_else(|| "added".into());
     let query = GameQuery {
         kid_safe: user.kid_mode,
+        search: search.query.clone().filter(|q| !q.is_empty()),
+        genre: search.genre.clone().filter(|g| !g.is_empty()),
+        platform: search.platform.clone().filter(|p| !p.is_empty()),
+        desc: sort != "title",
+        sort: Some(sort),
         ..Default::default()
     };
     let mut games = lib.list(c, &query)?;
-    games.truncate(MAX_GAMES);
-    let lines: Vec<String> = games
+    if search.together == Some(true) {
+        games.retain(|g| !g.together.is_empty());
+    }
+    if let Some(pc) = search.installed_on.as_ref().filter(|p| !p.is_empty()) {
+        let pc = pc.to_lowercase();
+        games.retain(|g| {
+            installed
+                .get(&g.id)
+                .is_some_and(|on| on.iter().any(|d| d.to_lowercase() == pc))
+        });
+    }
+    if games.is_empty() {
+        return Ok("No games in the library match that. Try fewer or broader filters.".into());
+    }
+    let shown = &games[..games.len().min(search.limit.unwrap_or(MAX_RESULTS))];
+    let dash = |s: String| if s.is_empty() { "-".to_string() } else { s };
+    let lines: Vec<String> = shown
         .iter()
         .map(|g| {
-            let mut bits = vec![g.id.clone(), g.title.clone()];
-            if g.platform != "pc" {
-                bits.push(g.platform.clone());
-            }
-            if !g.together.is_empty() {
-                bits.push(format!("together: {}", g.together.join(", ")));
-            }
-            if let Some(on) = installed.get(&g.id).filter(|on| !on.is_empty()) {
-                bits.push(format!("installed on: {}", on.join(", ")));
-            }
-            bits.join(" | ")
+            [
+                g.id.clone(),
+                g.title.clone(),
+                g.platform.clone(),
+                dash(g.genres.join(", ")),
+                g.release_year.map_or("-".into(), |y| y.to_string()),
+                g.rating.map_or("-".into(), |r| r.to_string()),
+                dash(g.together.join(", ")),
+                dash(installed.get(&g.id).map(|on| on.join(", ")).unwrap_or_default()),
+            ]
+            .join(" | ")
         })
         .collect();
+    let n = games.len();
+    let showing = if n > shown.len() {
+        format!(", showing {}", shown.len())
+    } else {
+        String::new()
+    };
+    Ok(format!(
+        "{n} game{} matched{showing}:\n{}",
+        if n == 1 { "" } else { "s" },
+        lines.join("\n")
+    ))
+}
+
+/// What the house has, for the prompt: the PCs, and how to find games (the library is a tool,
+/// not a list).
+pub fn house_context(
+    c: &Connection,
+    lib: &Library,
+    presence: &Presence,
+    user: &UserRecord,
+) -> rusqlite::Result<String> {
+    let count = lib
+        .list(
+            c,
+            &GameQuery {
+                kid_safe: user.kid_mode,
+                ..Default::default()
+            },
+        )?
+        .len();
     let pcs: Vec<String> = presence
         .pcs(c)?
         .iter()
@@ -102,21 +256,12 @@ pub fn house_context(
     } else {
         pcs.join("\n")
     };
-    let lines = if lines.is_empty() {
-        "(empty)".to_string()
-    } else {
-        lines.join("\n")
-    };
-    let first = if games.len() == MAX_GAMES {
-        format!(", the first {MAX_GAMES}")
-    } else {
-        String::new()
-    };
     Ok([
         ACTION_PROMPT.to_string(),
         format!("The family's PCs:\n{pcs}"),
         format!(
-            "The game library (id | title | platform | ways to play together | PCs it's installed on){first}:\n{lines}"
+            "The game library has {count} game{}. Use search_library to see what's in it before you recommend, name or offer to install one of the family's games.",
+            if count == 1 { "" } else { "s" }
         ),
     ]
     .join("\n\n"))

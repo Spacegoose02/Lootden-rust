@@ -35,6 +35,7 @@ pub mod library;
 pub mod live;
 pub mod manage;
 pub mod marks;
+pub mod mcp;
 pub mod media;
 pub mod metadata;
 pub mod mfa;
@@ -338,6 +339,7 @@ pub fn app(state: AppState, web_dir: Option<&std::path::Path>) -> Router {
         .merge(denduty::routes())
         .merge(gamenight::routes())
         .merge(guides::routes())
+        .merge(mcp::routes())
         .merge(achievements::routes())
         .merge(chat::routes())
         .merge(emulation::routes())

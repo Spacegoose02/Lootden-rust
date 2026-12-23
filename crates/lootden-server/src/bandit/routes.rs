@@ -14,7 +14,7 @@ use futures_util::StreamExt;
 use lootden_shared::helper::{HELPER_NAME, HelperAccess, HelperSettingsView, HelperStatus, HelperUsageReport};
 use serde_json::{Value, json};
 
-use super::actions::{clean_action, house_context, run_action};
+use super::actions::{clean_action, clean_library_search, house_context, run_action, search_library};
 use super::{AiError, HelperGameContext, HelperPiece};
 use crate::AppState;
 use crate::auth::Principal;
@@ -198,6 +198,21 @@ fn game_context(
 }
 
 impl AppState {
+    /// The search_library tool for one person: kid profiles only find kid-safe games.
+    pub fn library_search_for(&self, user: UserRecord) -> super::LibrarySearchFn {
+        let state = self.clone();
+        std::sync::Arc::new(move |input: Value| {
+            let (state, user) = (state.clone(), user.clone());
+            Box::pin(async move {
+                let search = clean_library_search(&input)?;
+                state
+                    .with_db(move |c, lib| Ok(search_library(c, lib, &user, &search)?))
+                    .await
+                    .map_err(|e| e.message())
+            })
+        })
+    }
+
     /// Bandit's answer to one chat, as text pieces (the first already waited for, so a bad key or
     /// a busy provider is an error and not half an answer). What the answer used is added to the
     /// person's tally when it finishes.
@@ -231,6 +246,10 @@ impl AppState {
                 )
             })
             .await?;
+        let mut prompt = prompt;
+        if with_house {
+            prompt.library = Some(self.library_search_for(user.clone()));
+        }
         let mut pieces = self.bandit.ai().answer(prompt);
         let (tx, rx) = tokio::sync::mpsc::channel::<Result<String, AiError>>(64);
         let state = self.clone();

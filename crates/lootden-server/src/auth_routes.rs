@@ -138,11 +138,9 @@ async fn login(State(state): State<AppState>, client: Client, body: Body) -> Res
     }
     state.failures.clear(&key);
     if is_client {
-        let device = Some(body.text("device"))
-            .filter(|d| !d.is_empty())
-            .unwrap_or("LootDen client".into());
+        let device = device_name(&body);
         let t = state
-            .with_db(move |c, _| Ok(auth::create_api_token(c, id, &device)?))
+            .with_db(move |c, _| Ok(auth::create_device_token(c, id, device.as_deref())?))
             .await?;
         return Ok(Json(json!({ "token": t.token, "user": user.public() })).into_response());
     }
@@ -368,12 +366,10 @@ async fn pair_redeem(State(state): State<AppState>, client: Client, body: Body) 
         ));
     };
     if body.truthy("client") {
-        let device = Some(body.text("device"))
-            .filter(|d| !d.is_empty())
-            .unwrap_or("LootDen client".into());
+        let device = device_name(&body);
         let id = user.id;
         let t = state
-            .with_db(move |c, _| Ok(auth::create_api_token(c, id, &device)?))
+            .with_db(move |c, _| Ok(auth::create_device_token(c, id, device.as_deref())?))
             .await?;
         return Ok(Json(json!({ "token": t.token, "user": user.public() })).into_response());
     }
@@ -389,4 +385,13 @@ async fn logout(State(state): State<AppState>, client: Client) -> Result<Respons
         Json(json!({ "ok": true })),
     )
         .into_response())
+}
+
+/// The `device` a signing-in app sent, as TS's `String(device)` reads it (None when missing).
+fn device_name(body: &Body) -> Option<String> {
+    match body.get("device")? {
+        Value::String(s) => Some(s.clone()),
+        Value::Null => Some("null".into()),
+        other => Some(other.to_string()),
+    }
 }

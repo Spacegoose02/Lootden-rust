@@ -154,8 +154,19 @@ fn user_from_session(conn: &Connection, token: &str) -> rusqlite::Result<Option<
     users::by_id(conn, user_id)
 }
 
+/// API tokens nobody has used for this long are removed (a lost PC's, or one replaced long ago).
+pub const TOKEN_IDLE_DAYS: u64 = 180;
+
 pub fn prune_sessions(conn: &Connection) -> rusqlite::Result<usize> {
-    conn.execute("DELETE FROM sessions WHERE expires_at < ?", [now()])
+    let gone = conn.execute("DELETE FROM sessions WHERE expires_at < ?", [now()])?;
+    let idle = crate::scanner::iso_time(
+        std::time::SystemTime::now() - std::time::Duration::from_secs(TOKEN_IDLE_DAYS * 86_400),
+    );
+    conn.execute(
+        "DELETE FROM api_tokens WHERE COALESCE(last_used_at, created_at) < ?",
+        [idle],
+    )?;
+    Ok(gone)
 }
 
 // ---- API tokens (clients, scripts) -------------------------------------------------------
@@ -182,6 +193,22 @@ pub fn create_api_token(conn: &Connection, user_id: i64, name: &str) -> rusqlite
         id: conn.last_insert_rowid(),
         token,
     })
+}
+
+/// A token for an app signing in on a device. Signing in again on the same device replaces that
+/// device's earlier token, so a PC that signs in now and then doesn't pile up live tokens.
+/// Without a device name nothing is replaced.
+pub fn create_device_token(conn: &Connection, user_id: i64, device: Option<&str>) -> rusqlite::Result<NewToken> {
+    let trimmed = device.unwrap_or("").trim();
+    let name = lootden_shared::organize::slice_utf16(trimmed, 100);
+    let made = create_api_token(conn, user_id, if name.is_empty() { "LootDen client" } else { &name })?;
+    if !name.is_empty() {
+        conn.execute(
+            "DELETE FROM api_tokens WHERE user_id = ? AND name = ? AND id != ?",
+            params![user_id, name, made.id],
+        )?;
+    }
+    Ok(made)
 }
 
 pub fn revoke_api_token(conn: &Connection, user_id: i64, id: i64) -> rusqlite::Result<bool> {

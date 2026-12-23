@@ -25,7 +25,9 @@ use crate::mfa::Vault;
 use crate::users::UserRecord;
 use crate::{family, settings_row};
 
-pub use ai::{AiError, AiErrorKind, AnthropicAi, HelperAi, HelperPiece, HelperPrompt, HelperWeb, SharedAi};
+pub use ai::{
+    AiError, AiErrorKind, AnthropicAi, HelperAi, HelperPiece, HelperPrompt, HelperWeb, LibrarySearchFn, SharedAi,
+};
 pub use routes::routes;
 
 const KEY: &str = "helper";
@@ -649,6 +651,7 @@ pub fn prepare(
         messages,
         web: web_for(kid, &s),
         user_ref: format!("lootden-{}", user.id),
+        library: None,
     })
 }
 
