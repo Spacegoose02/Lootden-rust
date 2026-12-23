@@ -44,6 +44,8 @@ The Rust server replaces the TS server in place, so:
   exactly as TS does. Never edit a shipped migration. When the TS app adds a migration, copy it
   here with the next number; a Rust-only schema change must also be added to the TS app first
   (or agreed), or the two can no longer share a database.
+  CI's `migrations` job runs `scripts/check-migrations.py` against the TS app's `main` to catch drift;
+  run it locally with `python3 scripts/check-migrations.py <ts checkout>/packages/server/src/db/database.ts`.
 - **Environment**: `LOOTDEN_DATA_DIR` (/data), `LOOTDEN_GAMES_DIR` (/games), `LOOTDEN_PORT` (8080),
   `LOOTDEN_HOST`; the old `GM_*` names still work, `LOOTDEN_*` wins.
 - Port the TS tests for a feature before or with the feature: they are the spec.
