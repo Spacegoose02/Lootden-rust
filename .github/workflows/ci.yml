@@ -83,6 +83,19 @@ jobs:
           path: target/android/*.apk
           if-no-files-found: error
 
+  migrations:
+    name: migrations match the TS server
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Spacegoose02/lootden
+          path: ts-app
+          sparse-checkout: packages/server/src/db/database.ts
+          sparse-checkout-cone-mode: false
+      - run: python3 scripts/check-migrations.py ts-app/packages/server/src/db/database.ts
+
   docker:
     runs-on: ubuntu-latest
     steps:
