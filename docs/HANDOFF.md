@@ -16,6 +16,32 @@ below), the game page was made readable with desktop-only CSS, and startup is ~1
 [GPU test](#gpu-test-underwood-51-2026-12-19) below. The owner then tested the Xbox controller:
 it "works pretty good"; Down in a non-full-screen window moved diagonally, which is now fixed.
 
+## Catch-up with the TS app (2026-12-23, branch `ts-catchup-guides-calendar`)
+
+A route-by-route check of the TS server (`packages/server/src/routes/*.ts` on `origin/main`) against
+the Rust router found every route ported except the ones TS gained after the freeze. This branch
+ports what TS merged since:
+
+- **TS #236 Guides & links** (owner-approved exception): migration 50 (`game_guides`, the same
+  file as PR #55), `crates/lootden-server/src/guides.rs` (the four routes; same JSON, status codes
+  and limits as TS), `GameGuide` in `lootden-shared::guides`, `tests/guides.rs` (guides.test.ts
+  ported), the web panel `crates/lootden-ui/src/pages/guides.rs` on the Overview tab after
+  Manuals, its strings in `i18n/strings.rs`, and the right stick scrolling a `[data-pad-scroll]`
+  reader in `nav_web.rs`. Not tried by hand in a browser yet; the native desktop renderer's look
+  of the reader is untested.
+- **TS #235 paused kid in browser play**: the Rust route already checked `can_play` without the
+  `limited` condition, so only the TS test was ported (`tests/family.rs`).
+- **TS #231 release calendar month grid**: `MonthGrid` in `pages/discover.rs` with a unit test for
+  the month maths; `assets/styles.css` refreshed from TS `origin/main` (calendar grid and guides
+  CSS, past days no longer dimmed). Dates use the same UTC "today" the list view already used, and
+  weekday and month names are English like the rest of the Rust calendar page.
+
+Waiting in TS and not ported yet (not merged when this was written): lootden#239 (Bandit
+library-search tool) and lootden#240 (MCP server at `/api/mcp`). Port them once they merge.
+
+Note: the GitHub default branch of this repo is still `phase-0` (1 of 406 items), so tools and
+fresh clones that read the default branch see a stale picture. `main` is the real state.
+
 ## Workstream: Phase 4 desktop app (branch `phase-4-desktop`, Underwood-51)
 
 Native desktop app work on the GPU PC, in `C:\code\lootden-rust` (no other session uses this

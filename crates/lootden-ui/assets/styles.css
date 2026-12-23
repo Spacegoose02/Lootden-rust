@@ -1705,10 +1705,7 @@ button.small,
   padding-bottom: 12px;
 }
 
-/* Calendar: past days, today, your own dates */
-.cal-day.past {
-  opacity: 0.55;
-}
+/* Calendar: today, your own dates. Past days stay full strength so they're easy to look back on. */
 .cal-day.today .cal-num {
   color: var(--accent);
 }
@@ -1739,6 +1736,149 @@ button.small,
   display: grid;
   gap: 0.6rem;
   margin: 1rem 0;
+}
+
+/* Calendar: month grid */
+.cal-grid-wrap {
+  margin: 1.25rem 0;
+}
+.cal-grid-nav {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+.cal-grid-nav h2 {
+  margin: 0;
+  min-width: 11rem;
+  text-align: center;
+}
+.cal-grid-nav > button:not(.small) {
+  font-size: 1.4rem;
+  line-height: 1;
+  padding: 0.2rem 0.7rem;
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+.cal-grid-dow {
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  text-align: center;
+  padding: 0.25rem 0;
+}
+.cal-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0.3rem;
+  min-height: 7.5rem;
+  padding: 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  min-width: 0;
+}
+.cal-cell.blank {
+  background: none;
+  border-color: transparent;
+  cursor: default;
+}
+.cal-cell:hover:not(.blank) {
+  border-color: var(--accent);
+}
+.cal-cell.today {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.cal-cell.today .cal-cell-num {
+  color: var(--accent);
+}
+.cal-cell.picked {
+  border-color: var(--accent-2);
+  box-shadow: inset 0 0 0 2px var(--accent-2);
+}
+.cal-cell-num {
+  font-weight: 800;
+  font-size: 1rem;
+  line-height: 1;
+}
+.cal-cell-count {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+}
+.cal-cell-games {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+.cal-cell-game {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+  font-size: 0.78rem;
+}
+.cal-cell-game img,
+.cal-cell-pin {
+  width: 18px;
+  height: 24px;
+  object-fit: cover;
+  border-radius: 3px;
+  flex: none;
+  background: var(--panel-solid);
+  display: grid;
+  place-items: center;
+  color: var(--accent-2);
+  font-size: 0.7rem;
+}
+.cal-cell-game.owned .cal-cell-name {
+  color: var(--accent);
+}
+.cal-cell-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cal-cell-more {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.cal-picked {
+  margin-top: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+.cal-picked h3 {
+  margin: 0 0 0.6rem;
+}
+@media (max-width: 700px) {
+  .cal-cell {
+    min-height: 3.2rem;
+  }
+  .cal-cell-games {
+    display: none;
+  }
+  .cal-cell-count {
+    top: auto;
+    bottom: 0.3rem;
+  }
 }
 
 /* Wishlist */
@@ -5480,6 +5620,15 @@ html[data-lootden-frame] .lightbox {
 .manual-bar strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .manual-viewer iframe { flex: 1; width: 100%; border: 0; background: #fff; }
 
+/* Guides & links on the game page */
+.guides-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.guide-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.guide-list li { display: flex; align-items: center; gap: 0.35rem; }
+.guide-open { max-width: 22rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.guide-form { display: flex; flex-direction: column; gap: 0.6rem; margin-top: 0.75rem; }
+.guide-form .row-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.guide-text { flex: 1; overflow: auto; padding: 1.25rem max(1rem, calc((100% - 50rem) / 2)); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; font-size: 1.05rem; }
+
 /* Video previews on cards */
 .card { position: relative; }
 .card-preview { position: absolute; inset: 0; bottom: auto; aspect-ratio: var(--cover-aspect, 3 / 4); overflow: hidden; border-radius: inherit; background: #000; pointer-events: none; z-index: 2; }
@@ -5627,6 +5776,12 @@ html[data-lootden-frame] .lightbox {
   width: 56px;
   height: 56px;
   object-fit: contain;
+}
+/* A picture picked for the app: any shape, as big as the tile allows. */
+.app-launch img.app-picture {
+  width: 100%;
+  height: 88px;
+  border-radius: calc(var(--radius) * 0.6);
 }
 .app-initial {
   display: grid;

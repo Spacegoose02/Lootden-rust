@@ -31,6 +31,7 @@ this file tracks phases.
 - [x] File downloads for clients (ranges, resume)
 - [x] Downloads (torrent and usenet clients), the Download Manager for file-host links, the virus scan before import, settings, backups and restore
 - [x] Side-by-side check: same requests against TS and Rust servers on a copy of /data, compare responses (scripts/compare-servers.mjs; matches on a built test library and on a copy of the real /data with placeholder game files: 7,864 requests, no unexplained differences)
+- [x] TS features merged after the freeze (2026-12-23): Guides & links with migration 50 (TS #236), release calendar month grid (TS #231), paused-kid browser play test (TS #235). Next: Bandit library-search tool and the MCP server (TS #239, #240) once they merge.
 
 ## Phase 2. UI core (6 to 8 weeks)
 

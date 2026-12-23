@@ -522,11 +522,32 @@ pub fn Calendar() -> Element {
     let mut past = use_signal(|| 0u32);
     let mut reload = use_signal(|| 0u32);
     let mut adding = use_signal(|| false);
+    let mut view = use_signal(|| {
+        if crate::prefs::get(VIEW_KEY).as_deref() == Some("list") {
+            "list"
+        } else {
+            "grid"
+        }
+    });
+    // The month the grid shows, counted from this month.
+    let mut offset = use_signal(|| 0i64);
+    let mut picked = use_signal(|| None::<String>);
+    let mut pick_view = move |v: &'static str| {
+        view.set(v);
+        crate::prefs::set(VIEW_KEY, v);
+    };
     let data = use_resource({
         let client = client.clone();
         move || {
             let client = client.clone();
-            let (d, p, ps) = (days.read().to_string(), *platform.read(), past.read().to_string());
+            // The grid asks for exactly the month on screen; the list for its chosen range.
+            let (qd, qp) = if *view.read() == "grid" {
+                let m = shown_month(&today(), *offset.read());
+                (m.days, m.past)
+            } else {
+                (*days.read(), *past.read())
+            };
+            let (d, p, ps) = (qd.to_string(), *platform.read(), qp.to_string());
             let _ = reload();
             async move {
                 client
@@ -562,25 +583,37 @@ pub fn Calendar() -> Element {
         .and_then(|r| r.as_ref().ok())
         .and_then(|v| v["items"].as_array().cloned())
         .unwrap_or_default();
-    let (months, later) = group_by_month(&items);
+    let grid_view = (*view.read() == "grid").then(|| shown_month(&today, *offset.read()));
+    let (months, later) = if grid_view.is_some() {
+        (Vec::new(), Vec::new())
+    } else {
+        group_by_month(&items)
+    };
     rsx! {
         div { class: "calendar",
             div { class: "inline", style: "justify-content: space-between",
                 h1 { "Release calendar" }
                 div { class: "inline",
+                    div { class: "segmented", role: "tablist", aria_label: "View",
+                        for (v , l) in [("grid", "Calendar"), ("list", "List")] {
+                            button { key: "{v}", role: "tab", aria_selected: *view.read() == v, class: if *view.read() == v { "active" }, onclick: move |_| pick_view(v), "{l}" }
+                        }
+                    }
                     div { class: "segmented", role: "tablist", aria_label: "Platforms",
                         for (p , l) in [("pc", "PC"), ("all", "All platforms")] {
                             button { key: "{p}", role: "tab", aria_selected: *platform.read() == p, class: if *platform.read() == p { "active" }, onclick: move |_| platform.set(p), "{l}" }
                         }
                     }
-                    div { class: "segmented", role: "tablist", aria_label: "Past",
-                        for (p , l) in [(0u32, "From today"), (30, "Last month too"), (90, "Last 3 months too")] {
-                            button { key: "{p}", role: "tab", aria_selected: *past.read() == p, class: if *past.read() == p { "active" }, onclick: move |_| past.set(p), "{l}" }
+                    if *view.read() == "list" {
+                        div { class: "segmented", role: "tablist", aria_label: "Past",
+                            for (p , l) in [(0u32, "From today"), (30, "Last month too"), (90, "Last 3 months too")] {
+                                button { key: "{p}", role: "tab", aria_selected: *past.read() == p, class: if *past.read() == p { "active" }, onclick: move |_| past.set(p), "{l}" }
+                            }
                         }
-                    }
-                    div { class: "segmented", role: "tablist", aria_label: "Range",
-                        for (n , l) in [(30u32, "Month"), (90, "3 months"), (180, "6 months")] {
-                            button { key: "{n}", role: "tab", aria_selected: *days.read() == n, class: if *days.read() == n { "active" }, onclick: move |_| days.set(n), "{l}" }
+                        div { class: "segmented", role: "tablist", aria_label: "Range",
+                            for (n , l) in [(30u32, "Month"), (90, "3 months"), (180, "6 months")] {
+                                button { key: "{n}", role: "tab", aria_selected: *days.read() == n, class: if *days.read() == n { "active" }, onclick: move |_| days.set(n), "{l}" }
+                            }
                         }
                     }
                     if !kid {
@@ -612,10 +645,27 @@ pub fn Calendar() -> Element {
                             }
                         }
                     }
-                    if items.is_empty() {
+                    if grid_view.is_none() && items.is_empty() {
                         p { class: "muted", "Nothing announced for this range." }
                     }
                 },
+            }
+            if let Some(month) = grid_view {
+                MonthGrid {
+                    month,
+                    today: today.clone(),
+                    items: items.clone(),
+                    loading: d.is_none(),
+                    offset: *offset.read(),
+                    on_move: move |n: i64| {
+                        offset.set(n);
+                        picked.set(None);
+                    },
+                    picked: picked.read().clone(),
+                    on_pick: move |day: Option<String>| picked.set(day),
+                    can_request: !admin,
+                    on_delete: remove,
+                }
             }
             for (month , days_) in months {
                 section { key: "{month}", class: "cal-month",
@@ -628,7 +678,7 @@ pub fn Calendar() -> Element {
                     for (date , list) in days_ {
                         div {
                             key: "{date}",
-                            class: if date < today { "cal-day past" } else if date == today { "cal-day today" } else { "cal-day" },
+                            class: if date == today { "cal-day today" } else { "cal-day" },
                             div { class: "cal-date",
                                 span { class: "cal-dow", "{dow(&date)}" }
                                 span { class: "cal-num", {date.get(8..10).map(|d| d.trim_start_matches('0').to_string()).unwrap_or_default()} }
@@ -653,6 +703,229 @@ pub fn Calendar() -> Element {
                 }
             }
         }
+    }
+}
+
+const VIEW_KEY: &str = "lootden.calendarView";
+/// How far the month grid can page: the server looks at most a year either way.
+const MONTH_LIMIT: i64 = 11;
+const MAX_IN_CELL: usize = 3;
+const GRID_DOW: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/// Days since 1970-01-01 for a civil date (the inverse of `ymd`).
+fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y - era * 400;
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146097 + doe - 719468
+}
+
+/// The month the grid shows: its first day (days since 1970), how many days it has, and the
+/// `days` and `past` that make the server's range cover all of it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShownMonth {
+    pub year: i64,
+    pub month: i64,
+    pub first: i64,
+    pub len: i64,
+    pub days: u32,
+    pub past: u32,
+}
+
+pub fn shown_month(today: &str, offset: i64) -> ShownMonth {
+    let part = |r: std::ops::Range<usize>| today.get(r).and_then(|x| x.parse::<i64>().ok()).unwrap_or(1);
+    let (y, m, d) = (part(0..4), part(5..7), part(8..10));
+    let index = y * 12 + (m - 1) + offset;
+    let (year, month) = (index.div_euclid(12), index.rem_euclid(12) + 1);
+    let first = days_from_civil(year, month, 1);
+    let next = days_from_civil((index + 1).div_euclid(12), (index + 1).rem_euclid(12) + 1, 1);
+    let now = days_from_civil(y, m, d);
+    ShownMonth {
+        year,
+        month,
+        first,
+        len: next - first,
+        past: (now - first + 1).max(0) as u32,
+        days: (next - 1 - now + 1).max(7) as u32,
+    }
+}
+
+/// "Monday, December 23" for a YYYY-MM-DD day.
+fn long_day(day: &str) -> String {
+    const LONG: [&str; 7] = [
+        "Thursday",
+        "Friday",
+        "Saturday",
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+    ];
+    let part = |r: std::ops::Range<usize>| day.get(r).and_then(|x| x.parse::<i64>().ok()).unwrap_or(1);
+    let n = days_from_civil(part(0..4), part(5..7), part(8..10));
+    let m = part(5..7).clamp(1, 12) as usize;
+    format!("{}, {} {}", LONG[n.rem_euclid(7) as usize], MONTHS[m - 1], part(8..10))
+}
+
+/// One month as a grid of weeks; pick a day to see everything out on it.
+#[component]
+fn MonthGrid(
+    month: ShownMonth,
+    today: String,
+    items: Vec<Value>,
+    loading: bool,
+    offset: i64,
+    on_move: EventHandler<i64>,
+    picked: Option<String>,
+    on_pick: EventHandler<Option<String>>,
+    can_request: bool,
+    on_delete: Callback<String>,
+) -> Element {
+    let client = use_context::<Client>();
+    let mut by_day: Vec<(String, Vec<Value>)> = Vec::new();
+    for i in &items {
+        let Some(date) = i["releaseDate"].as_str().filter(|d| !d.is_empty()) else {
+            continue;
+        };
+        match by_day.iter_mut().find(|(k, _)| k == date) {
+            Some((_, list)) => list.push(i.clone()),
+            None => by_day.push((date.to_string(), vec![i.clone()])),
+        }
+    }
+    let games_on = |day: &str| {
+        by_day
+            .iter()
+            .find(|(k, _)| k == day)
+            .map(|(_, l)| l.clone())
+            .unwrap_or_default()
+    };
+    // Sunday first.
+    let lead = (month.first + 4).rem_euclid(7);
+    let mut cells: Vec<Option<String>> = vec![None; lead as usize];
+    cells.extend((0..month.len).map(|n| Some(ymd(month.first + n))));
+    while !cells.len().is_multiple_of(7) {
+        cells.push(None);
+    }
+    let picked_items = picked.as_deref().map(games_on).unwrap_or_default();
+    rsx! {
+        section { class: "cal-grid-wrap",
+            div { class: "cal-grid-nav",
+                button { class: "ghost", disabled: offset <= -MONTH_LIMIT, aria_label: "Previous month", onclick: move |_| on_move.call(offset - 1), "‹" }
+                h2 { "{MONTHS[(month.month - 1) as usize]} {month.year}" }
+                button { class: "ghost", disabled: offset >= MONTH_LIMIT, aria_label: "Next month", onclick: move |_| on_move.call(offset + 1), "›" }
+                if offset != 0 {
+                    button { class: "ghost small", onclick: move |_| on_move.call(0), "This month" }
+                }
+                if loading {
+                    span { class: "muted small", "Loading…" }
+                }
+            }
+            div { class: "cal-grid", role: "grid",
+                for w in GRID_DOW {
+                    div { key: "{w}", class: "cal-grid-dow", role: "columnheader", "{w}" }
+                }
+                for (n , cell) in cells.into_iter().enumerate() {
+                    match cell {
+                        None => rsx! { div { key: "blank-{n}", class: "cal-cell blank" } },
+                        Some(day) => {
+                            let games = games_on(&day);
+                            let is_picked = picked.as_deref() == Some(day.as_str());
+                            let mut class = String::from("cal-cell");
+                            if day == today { class.push_str(" today"); }
+                            if is_picked { class.push_str(" picked"); }
+                            if !games.is_empty() { class.push_str(" has"); }
+                            let label = format!("{}: {} {}", long_day(&day), games.len(), if games.len() == 1 { "release" } else { "releases" });
+                            let num = day.get(8..10).map(|d| d.trim_start_matches('0').to_string()).unwrap_or_default();
+                            let more = games.len().saturating_sub(MAX_IN_CELL);
+                            let target = (!is_picked).then(|| day.clone());
+                            rsx! {
+                                button { key: "{day}", class: "{class}", aria_pressed: is_picked, aria_label: "{label}", onclick: move |_| on_pick.call(target.clone()),
+                                    span { class: "cal-cell-num", "{num}" }
+                                    if !games.is_empty() {
+                                        span { class: "cal-cell-count", "{games.len()}" }
+                                    }
+                                    span { class: "cal-cell-games",
+                                        for g in games.iter().take(MAX_IN_CELL) {
+                                            {
+                                                let custom = g["provider"] == "custom";
+                                                let owned = !s(g, "libraryId").is_empty();
+                                                let image = g["coverUrl"].as_str().or(g["imageUrl"].as_str()).map(|u| client.url(u));
+                                                let mut gc = String::from("cal-cell-game");
+                                                if custom { gc.push_str(" custom"); }
+                                                if owned { gc.push_str(" owned"); }
+                                                rsx! {
+                                                    span { key: "{s(g, \"provider\")}:{s(g, \"providerId\")}", class: "{gc}",
+                                                        match image {
+                                                            Some(src) => rsx! { img { src, alt: "", loading: "lazy", referrerpolicy: "no-referrer" } },
+                                                            None => rsx! { span { class: "cal-cell-pin", if custom { "★" } } },
+                                                        }
+                                                        span { class: "cal-cell-name", "{s(g, \"name\")}" }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if more > 0 {
+                                            span { class: "cal-cell-more", "+{more} more" }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(day) = picked.clone() {
+                div { class: "cal-picked",
+                    h3 {
+                        "{long_day(&day)}"
+                        if day == today { " · today" }
+                    }
+                    if picked_items.is_empty() {
+                        p { class: "muted small", "Nothing out this day." }
+                    } else {
+                        div { class: "cal-games",
+                            for i in picked_items {
+                                CalendarGame { key: "{s(&i, \"provider\")}:{s(&i, \"providerId\")}", item: i, can_request, on_delete }
+                            }
+                        }
+                    }
+                }
+            }
+            if picked.is_none() && !loading && !by_day.is_empty() {
+                p { class: "muted small", "Pick a day to see everything out on it." }
+            }
+            if !loading && by_day.is_empty() {
+                p { class: "muted", "Nothing announced for this month." }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod month_tests {
+    use super::*;
+
+    #[test]
+    fn the_grid_asks_for_exactly_the_month_on_screen() {
+        let m = shown_month("2026-12-23", 0);
+        assert_eq!((m.year, m.month, m.len), (2026, 12, 31));
+        assert_eq!(ymd(m.first), "2026-12-01");
+        assert_eq!((m.past, m.days), (23, 9));
+        let next = shown_month("2026-12-23", 1);
+        assert_eq!(
+            (next.year, next.month, next.len, next.past, next.days),
+            (2027, 1, 31, 0, 40)
+        );
+        let feb = shown_month("2028-01-31", 1);
+        assert_eq!((feb.month, feb.len), (2, 29));
+        let back = shown_month("2026-01-05", -1);
+        assert_eq!((back.year, back.month, back.past, back.days), (2025, 12, 36, 7));
+        // 2026-12-01 is a Tuesday: two blanks before it in a Sunday-first week.
+        assert_eq!((m.first + 4).rem_euclid(7), 2);
+        assert_eq!(long_day("2026-12-23"), "Wednesday, December 23");
     }
 }
 

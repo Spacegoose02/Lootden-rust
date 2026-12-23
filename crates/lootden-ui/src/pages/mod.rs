@@ -17,6 +17,7 @@ pub mod family;
 pub mod game;
 pub mod gamenight;
 pub mod gamepanels;
+pub mod guides;
 pub mod home;
 pub mod libraries;
 pub mod library;

@@ -194,6 +194,30 @@ async fn counts_sessions_lets_kids_ask_for_bonus_time_and_admins_grant_it() {
 }
 
 #[tokio::test]
+async fn keeps_a_paused_kid_out_of_games_in_the_browser_even_with_no_time_limits() {
+    // TS #235: in-browser play checked the allowance only when limits were set.
+    let t = make_app(None).await;
+    let admin = t.person("papa", Role::Admin, false).await;
+    let kid = t.person("lea", Role::User, false).await;
+    let portal = t.game_id("portal").await;
+    let play = format!("/api/games/{portal}/play");
+    assert_eq!(
+        t.get(&play, &kid.h()).await.code(),
+        400,
+        "not paused: Portal just isn't a browser game"
+    );
+    t.put(
+        &format!("/api/users/{}/paused", kid.id),
+        &admin.h(),
+        json!({ "paused": true }),
+    )
+    .await;
+    let blocked = t.get(&play, &kid.h()).await;
+    assert_eq!(blocked.code(), 403);
+    assert!(blocked.json()["error"].as_str().unwrap().contains("paused"));
+}
+
+#[tokio::test]
 async fn pausing_and_earned_games_block_play() {
     let t = make_app(None).await;
     let admin = t.person("mum", Role::Admin, false).await;
